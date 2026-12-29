@@ -1,12 +1,10 @@
-import type {
-  ChatLike,
-  InboundHandler,
-  InboundHandlerOptions,
-  InboxWebhookOptions,
-} from "./channels.ts";
+import type { ChatLike, InboxWebhookOptions } from "./channels.ts";
+import type { InboundHandler, InboundHandlerOptions } from "./inbound.ts";
 import type { ChatInboundEvent, ChatWebhookResult } from "./store.ts";
 
-import { inboundHandler, webhook } from "./channels.ts";
+import { sha256Hex } from "../core/sha256.ts";
+import { webhook } from "./channels.ts";
+import { inboundHandler } from "./inbound.ts";
 import { isInboundStore } from "./store.ts";
 
 export interface ChatWebhookPipelineOptions
@@ -15,7 +13,20 @@ export interface ChatWebhookPipelineOptions
       InboundHandlerOptions,
       "chat" | "propagateHandlerErrors" | "deduplicate"
     >,
-    Omit<InboxWebhookOptions, "adapter" | "inbox" | "passthroughHandler"> {
+    Omit<
+      InboxWebhookOptions,
+      "adapter" | "inbox" | "passthroughHandler" | "externalId"
+    > {
+  /**
+   * The platform's event id. A delivery without one is stored under the SHA-256
+   * of the adapter name and the body, so a platform's retry, which repeats the
+   * body, is stored once either way. `process` replays with Chat SDK's
+   * duplicate check off, which makes this the only place a retry is dropped.
+   */
+  readonly externalId?: (
+    body: string,
+    request: Request,
+  ) => string | undefined | PromiseLike<string | undefined>;
   /**
    * The Chat instance with your handlers. `process` replays stored events into
    * it, so the handlers run in the worker.
@@ -78,6 +89,9 @@ function prefixOf(chat: ChatLike): string | undefined {
  * Chat instance that has your handlers, once per queue attempt. Both instances
  * need their own state prefix: a shared one makes the replay look like a
  * duplicate. That throws a `TypeError` here, when the prefixes match.
+ *
+ * A platform's retry of a delivery is stored once: under `externalId`, or under
+ * a hash of the body when the platform has no event id.
  */
 export function chatWebhookPipeline(
   options: ChatWebhookPipelineOptions,
@@ -116,6 +130,9 @@ export function chatWebhookPipeline(
     ...(isInboundStore(inbox) ? {} : { inbox }),
     adapter,
     passthroughHandler: receiver,
+    externalId: async (body, request) =>
+      (await options.externalId?.(body, request)) ??
+      sha256Hex(`${adapter}\n${body}`),
     verify: async (request, body) => {
       if (
         options.verify !== undefined &&

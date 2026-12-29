@@ -1,17 +1,32 @@
 import type { ModelCallStreamPart } from "@ai-sdk/workflow";
-import type { LanguageModelUsage, ModelMessage } from "ai";
+import type { ModelMessage } from "ai";
 
-import type {
-  AiRunStatus,
-  AiStoredMessageStatus,
-} from "../../blocks/ai-chat/ai-chat.ts";
 import type { AiMessage } from "../../blocks/ai-chat/message.ts";
-import type { AiUsage, GatewayOptions } from "../gateway.ts";
+import type { GatewayOptions } from "../gateway-options.ts";
 import type { ModelApproval, ModelSource } from "../model-messages.ts";
+import type { TurnDecision, TurnRunStatus } from "../turn-store.ts";
+import type {
+  StopSignal,
+  TurnInbox,
+  TurnPassResult,
+  TurnPassStep,
+  TurnResume,
+  TurnRuntime,
+} from "./turn-blocks.ts";
 
 import { WORKFLOW_ATTRIBUTES } from "../../workflow-sdk/attributes.ts";
-import { usageOf } from "../gateway.ts";
 import { fromModelMessages } from "../model-messages.ts";
+import {
+  approvalRequests,
+  approvalResponses,
+  awaitApprovals,
+  claimTurn,
+  persistStep,
+  settleTurn,
+  startTurn,
+  streamTurn,
+  turnInbox,
+} from "./turn-blocks.ts";
 
 /**
  * What `durableChat` starts the turn's workflow with. Every field is
@@ -37,6 +52,11 @@ export interface DurableTurnInput<CONTEXT = undefined> {
   readonly messages: ModelMessage[];
   readonly providerOptions: { readonly gateway: GatewayOptions };
   /**
+   * The tools every call of the chat shares, in the order they are sent, from
+   * the route's `promptCache`. It reaches the agent as `args.pinnedTools`.
+   */
+  readonly toolOrder?: readonly string[];
+  /**
    * What the app's `context(request, turn)` returned (`durableChat`). It must
    * be JSON-serializable, because it travels through the workflow's event log,
    * and reaches the agent as `args.context`.
@@ -44,17 +64,11 @@ export interface DurableTurnInput<CONTEXT = undefined> {
   readonly context?: CONTEXT;
 }
 
-/** The hook payload that continues a turn once its approvals are decided. */
-export interface DurableResume {
-  /** The next segment's stream, claimed by the caller. */
-  readonly streamId: string;
-  /** The next segment's `ai_runs` row. */
-  readonly runId: string;
-}
-
-/** The stop hook's payload. */
-export interface DurableStop {
-  readonly reason?: string;
+/** One finished step of a pass, with the sources it cited. */
+export interface DurableTurnStep extends TurnPassStep {
+  readonly sources?:
+    | readonly (ModelSource & { readonly type?: string })[]
+    | undefined;
 }
 
 /** What the agent function gets for one segment. */
@@ -73,155 +87,62 @@ export interface DurableTurnAgentOptions<CONTEXT = undefined> {
   readonly abortSignal: AbortSignal;
   readonly model: string;
   readonly providerOptions: { readonly gateway: GatewayOptions };
-}
-
-/** The part of a `WorkflowAgent.stream` result the turn reads. */
-export interface DurableTurnAgentResult {
-  readonly messages: ModelMessage[];
-  readonly steps: readonly {
-    readonly sources?: readonly (ModelSource & { readonly type?: string })[];
-    readonly providerMetadata?: unknown;
-  }[];
-  readonly totalUsage?: Partial<LanguageModelUsage>;
   /**
-   * The error of a pass that ended in one (`streamText` and the Workflow SDK's
-   * agent return it instead of throwing). The turn then ends `failed` and the
-   * run keeps the message.
+   * The pinned tool order of the chat's prompt cache, when one is set. Pass it
+   * to the agent as `toolOrder`. It has its own name so `agent.stream(args)`
+   * still type checks for an agent whose tool names are typed.
    */
-  readonly error?: unknown;
-}
-
-/** An approval the agent asked for, to record in `ai_tool_approvals`. */
-export interface DurableApprovalRequest {
-  readonly approvalId: string;
-  readonly toolCallId: string;
-  readonly toolName: string;
-  readonly input: unknown;
-  readonly signature?: string;
-}
-
-/** A decided approval, read back from the database. */
-export interface DurableDecision {
-  readonly approvalId: string;
-  readonly approved: boolean;
-  readonly reason?: string;
-}
-
-export interface DurableSaveInput {
-  readonly chatId: string;
-  readonly message: AiMessage;
-  readonly parentId: string;
-  readonly model: string;
-  readonly runId: string;
-  readonly status: AiStoredMessageStatus;
+  readonly pinnedTools?: readonly string[];
   /**
-   * Where the segments' streams are, so the save step can add what only the UI
-   * stream carries: `data-*` parts and message metadata.
+   * Tells the turn about each step the agent finished, so a pass that throws
+   * later still records their usage and saves their messages. An agent called
+   * as `agent.stream(args)` passes it on; one that sets its own `onStepEnd`
+   * calls this one from it.
    */
-  readonly streams?: {
-    readonly workflowRunId: string;
-    readonly streamIds: readonly string[];
-  };
+  readonly onStepEnd: (step: DurableTurnStep) => Promise<void>;
+  /**
+   * What the user sent while the turn runs (`durableChat`'s `steer`). Pass
+   * `steerStep(args.inbox)` as the agent's `prepareStep` to let the agent read
+   * it before its next model call.
+   */
+  readonly inbox: TurnInbox<string>;
 }
-
-export interface DurableApprovalsInput {
-  readonly chatId: string;
-  readonly runId: string;
-  readonly messageId: string;
-  readonly requests: readonly DurableApprovalRequest[];
-}
-
-export interface DurableDecisionsInput {
-  readonly chatId: string;
-  readonly approvalIds: readonly string[];
-}
-
-export interface DurableReleaseInput {
-  readonly chatId: string;
-  readonly streamId: string;
-  readonly organizationId?: string;
-  readonly status: AiRunStatus;
-  readonly usage?: AiUsage;
-  readonly error?: string;
-}
-
-interface DurableStepTypes {
-  readonly save: { readonly input: DurableSaveInput; readonly output: void };
-  readonly approvals: {
-    readonly input: DurableApprovalsInput;
-    readonly output: void;
-  };
-  readonly decisions: {
-    readonly input: DurableDecisionsInput;
-    readonly output: DurableDecision[];
-  };
-  readonly release: {
-    readonly input: DurableReleaseInput;
-    readonly output: void;
-  };
-}
-
-export type DurableStepName = keyof DurableStepTypes;
-
-export type DurableStepInput<K extends DurableStepName> =
-  DurableStepTypes[K]["input"];
-
-export type DurableStepOutput<K extends DurableStepName> =
-  DurableStepTypes[K]["output"];
-
-/** The database work of a turn (`durableSteps`), each run as a step. */
-export type DurableStepCalls = {
-  readonly [K in DurableStepName]: (
-    input: DurableStepInput<K>,
-  ) => Promise<DurableStepOutput<K>>;
-};
-
-/**
- * The app's one `"use step"` function: `(name, input) =>
- * runDurableStep(serviceChats(), name, input)`.
- */
-export type DurableStep = <K extends DurableStepName>(
-  name: K,
-  input: DurableStepInput<K>,
-) => Promise<DurableStepOutput<K>>;
-
-/**
- * A hook as `createHook` returns it: awaited once, or iterated for every
- * payload.
- */
-export type DurableHook<T> = PromiseLike<T> & AsyncIterable<T>;
 
 /** What `durableTurn` runs on; the workflow passes the Workflow SDK's functions. */
-export interface DurableTurnDeps<CONTEXT = undefined> {
-  /** `getWorkflowMetadata().workflowRunId`. */
-  readonly runId: string;
-  /** `createHook`. */
-  readonly createHook: <T>(options: {
-    readonly token: string;
-  }) => DurableHook<T>;
+export interface DurableTurnDeps<
+  CONTEXT = undefined,
+> extends TurnRuntime<AiMessage> {
   /** `getWritable`. */
   readonly getWritable: (options: {
     readonly namespace: string;
   }) => WritableStream<ModelCallStreamPart>;
-  /**
-   * `setAttributes` from `workflow`: records `bsb.phase` (`streaming` or
-   * `waiting`) on the run, so the runs list shows a turn waiting on approvals.
-   */
-  readonly setAttributes?: (
-    attributes: Record<string, string | undefined>,
-  ) => Promise<void>;
   /** Runs the agent for one segment: `(args) => agent.stream(args)`. */
   readonly agent: (
     args: DurableTurnAgentOptions<CONTEXT>,
-  ) => Promise<DurableTurnAgentResult>;
-  readonly step: DurableStep;
+  ) => Promise<TurnPassResult<DurableTurnStep>>;
+  /**
+   * How long the turn waits on approvals, in milliseconds. At the deadline it
+   * denies what is still pending and ends `cancelled`. Defaults to seven days.
+   */
+  readonly approvalTimeoutMs?: number;
+  /**
+   * Saves the answer so far after every step (`persistStep`), so a run that
+   * dies keeps what the user saw. Each save is one more workflow step and one
+   * database write. Default `false`: the answer is saved when a pass ends.
+   */
+  readonly persistSteps?: boolean;
 }
 
 export interface DurableTurnResult {
-  readonly status: AiRunStatus;
+  readonly status: TurnRunStatus;
   readonly messageId: string;
   /** How many agent passes the turn took: one more for each wait on approvals. */
   readonly segments: number;
+  /**
+   * `false` when another turn held the chat, or a stop was asked for, before
+   * this run claimed it. The run then wrote nothing.
+   */
+  readonly owned: boolean;
 }
 
 /** The token of the hook that stops a durable turn. */
@@ -234,141 +155,170 @@ export function durableTurnToken(workflowRunId: string): string {
   return `ai-chat-turn:${workflowRunId}`;
 }
 
-const STOPPED = Symbol("stopped");
-
-function messageOf(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause);
+/** The token of the hook that steers a running turn. */
+export function durableSteerToken(workflowRunId: string): string {
+  return `ai-chat-steer:${workflowRunId}`;
 }
 
-/** The approval requests in `messages` that `known` doesn't hold yet. */
-function newRequests(
-  messages: readonly ModelMessage[],
-  known: ReadonlyMap<string, ModelApproval>,
-): DurableApprovalRequest[] {
-  const calls = new Map<string, { toolName: string; input: unknown }>();
-  const requests: DurableApprovalRequest[] = [];
+function settled(
+  approvals: Map<string, ModelApproval>,
+  decisions: readonly TurnDecision[],
+): void {
+  for (const decision of decisions) {
+    const known = approvals.get(decision.approvalId);
 
-  for (const message of messages) {
-    if (message.role !== "assistant" || typeof message.content === "string") {
-      continue;
-    }
-
-    for (const part of message.content) {
-      if (part.type === "tool-call") {
-        calls.set(part.toolCallId, {
-          toolName: part.toolName,
-          input: part.input,
-        });
-      } else if (
-        part.type === "tool-approval-request" &&
-        !known.has(part.approvalId)
-      ) {
-        const call = calls.get(part.toolCallId);
-        const { signature } = part;
-        requests.push({
-          approvalId: part.approvalId,
-          toolCallId: part.toolCallId,
-          toolName: call?.toolName ?? "",
-          input: call?.input,
-          ...(signature === undefined ? {} : { signature }),
-        });
-      }
+    if (known !== undefined) {
+      approvals.set(decision.approvalId, {
+        ...known,
+        state: decision.approved ? "approved" : "denied",
+        ...(decision.reason === undefined ? {} : { reason: decision.reason }),
+      });
     }
   }
-
-  return requests;
-}
-
-function sourcesOf(result: DurableTurnAgentResult): ModelSource[] {
-  return result.steps.flatMap((step) => step.sources ?? []);
 }
 
 /**
- * One durable answer, inside a `"use workflow"` function. Each pass of the
- * agent writes one segment: a World stream namespace, claimed in `ai_runs`. The
- * answer is saved after each pass under `input.messageId`. When the agent asks
- * for approvals, they go to `ai_tool_approvals`, the segment is released and
- * the turn waits on its hook (`durableTurnToken`) for as long as the decisions
- * take; it reads them back from the database rather than from the hook payload.
- * The stop hook (`durableStopToken`) aborts it.
+ * One durable answer, inside a `"use workflow"` function, composed from the
+ * turn blocks. It claims the chat for the run (`claimTurn`), then repeats: run
+ * the agent for one segment (`streamTurn`), save the answer, record the
+ * approvals it asked for and release the segment (`settleTurn`), and wait for
+ * the decisions (`awaitApprovals`). The stop hook (`durableStopToken`) aborts a
+ * pass and ends a wait; the steer hook (`durableSteerToken`) fills
+ * `args.inbox`. A wait that ends without its decisions denies what is still
+ * pending, and a pass that throws keeps the steps it finished: their usage is
+ * recorded and their messages are saved.
  */
 export async function durableTurn<CONTEXT = undefined>(
   input: DurableTurnInput<CONTEXT>,
   deps: DurableTurnDeps<CONTEXT>,
 ): Promise<DurableTurnResult> {
-  const abort = new AbortController();
+  const { chatId: threadId, messageId, organizationId } = input;
+  const tenant = organizationId === undefined ? {} : { organizationId };
 
-  const stopped = Promise.resolve(
-    deps.createHook<DurableStop>({ token: durableStopToken(deps.runId) }),
-  ).then((): typeof STOPPED => {
-    abort.abort();
-
-    return STOPPED;
+  const lost = (segments: number): DurableTurnResult => ({
+    status: "cancelled",
+    messageId,
+    segments,
+    owned: false,
   });
 
-  const turnHook = deps.createHook<DurableResume>({
+  const started = await startTurn(deps, {
+    token: durableStopToken(deps.runId),
+  });
+
+  if (!started.started) {
+    return lost(0);
+  }
+
+  const stop: StopSignal = started.stop;
+
+  const resumeHook = deps.createHook<TurnResume>({
     token: durableTurnToken(deps.runId),
   });
 
-  const resumes = turnHook[Symbol.asyncIterator]();
+  const resumes = resumeHook[Symbol.asyncIterator]();
+
+  const inbox = turnInbox<string>(deps, {
+    token: durableSteerToken(deps.runId),
+  });
+
+  const claim = await claimTurn(deps, {
+    threadId,
+    streamId: input.streamId,
+    model: input.model,
+    messageId,
+  });
+
+  if (!claim.claimed) {
+    return lost(0);
+  }
 
   const historyLength = input.messages.length;
   const approvals = new Map<string, ModelApproval>();
   const sources: ModelSource[] = [];
   const streamIds: string[] = [input.streamId];
   let conversation = input.messages;
-  let segment: DurableResume = { streamId: input.streamId, runId: input.runId };
+  let segment: TurnResume = { streamId: input.streamId, runId: input.runId };
   let segments = 0;
+
+  const answer = (messages: readonly ModelMessage[]): AiMessage =>
+    fromModelMessages(messageId, messages.slice(historyLength), {
+      sources,
+      approvals: [...approvals.values()],
+    });
+
+  const streams = () => ({
+    workflowRunId: deps.runId,
+    streamIds: [...streamIds],
+  });
+
+  if (claim.stopRequested === true) {
+    await settleTurn(deps, {
+      threadId,
+      streamId: segment.streamId,
+      runId: segment.runId,
+      ...tenant,
+      message: answer(conversation),
+      parentId: input.parentId,
+      model: input.model,
+      status: "cancelled",
+    });
+
+    return { status: "cancelled", messageId, segments, owned: true };
+  }
 
   for (;;) {
     segments += 1;
-    let status: AiRunStatus = "completed";
-    let error: string | undefined;
-    let usage: AiUsage | undefined;
-    let requests: DurableApprovalRequest[] = [];
+    const before = conversation;
+    const { runId, streamId } = segment;
 
     await deps.setAttributes?.({ [WORKFLOW_ATTRIBUTES.phase]: "streaming" });
 
-    try {
-      const result = await deps.agent({
-        chatId: input.chatId,
-        userId: input.userId,
-        ...(input.organizationId === undefined
-          ? {}
-          : { organizationId: input.organizationId }),
-        ...(input.context === undefined ? {} : { context: input.context }),
-        runId: segment.runId,
-        messages: conversation,
-        writable: deps.getWritable({ namespace: segment.streamId }),
-        abortSignal: abort.signal,
-        model: input.model,
-        providerOptions: input.providerOptions,
-      });
+    const pass = await streamTurn<DurableTurnStep>({
+      messages: before,
+      stop,
+      run: ({ abortSignal, onStepEnd }) =>
+        deps.agent({
+          chatId: threadId,
+          userId: input.userId,
+          ...tenant,
+          ...(input.context === undefined ? {} : { context: input.context }),
+          runId,
+          messages: before,
+          writable: deps.getWritable({ namespace: streamId }),
+          abortSignal,
+          model: input.model,
+          providerOptions: input.providerOptions,
+          ...(input.toolOrder === undefined
+            ? {}
+            : { pinnedTools: input.toolOrder }),
+          onStepEnd,
+          inbox,
+        }),
+      ...(deps.persistSteps === true
+        ? {
+            onStep: (steps) =>
+              persistStep(deps, {
+                threadId,
+                message: answer([
+                  ...before,
+                  ...steps.flatMap((step) => step.response?.messages ?? []),
+                ]),
+                parentId: input.parentId,
+                model: input.model,
+                runId,
+              }),
+          }
+        : {}),
+    });
 
-      if ("error" in result && result.error !== undefined) {
-        status = "failed";
-        error = messageOf(result.error);
-      }
+    conversation = pass.messages;
+    sources.push(...pass.steps.flatMap((step) => step.sources ?? []));
 
-      conversation = result.messages;
-      sources.push(...sourcesOf(result));
-      requests = newRequests(conversation.slice(historyLength), approvals);
-      usage = usageOf({
-        usage: result.totalUsage,
-        finalStep: result.steps.at(-1),
-      });
-    } catch (cause) {
-      status = "failed";
-      error = messageOf(cause);
-    }
-
-    if (abort.signal.aborted) {
-      status = "cancelled";
-    }
-
-    if (status !== "completed") {
-      requests = [];
-    }
+    const requests =
+      pass.status === "completed"
+        ? approvalRequests(conversation.slice(historyLength), approvals)
+        : [];
 
     for (const request of requests) {
       approvals.set(request.approvalId, {
@@ -378,116 +328,69 @@ export async function durableTurn<CONTEXT = undefined>(
       });
     }
 
-    await deps.step("save", {
-      chatId: input.chatId,
-      message: fromModelMessages(
-        input.messageId,
-        conversation.slice(historyLength),
-        { sources, approvals: [...approvals.values()] },
-      ),
+    await settleTurn(deps, {
+      threadId,
+      streamId,
+      runId,
+      ...tenant,
+      message: answer(conversation),
       parentId: input.parentId,
       model: input.model,
-      runId: segment.runId,
-      status:
-        status === "completed"
-          ? "complete"
-          : status === "cancelled"
-            ? "aborted"
-            : "error",
-      streams: { workflowRunId: deps.runId, streamIds: [...streamIds] },
-    });
-
-    if (requests.length > 0) {
-      await deps.step("approvals", {
-        chatId: input.chatId,
-        runId: segment.runId,
-        messageId: input.messageId,
-        requests,
-      });
-    }
-
-    await deps.step("release", {
-      chatId: input.chatId,
-      streamId: segment.streamId,
-      ...(input.organizationId === undefined
-        ? {}
-        : { organizationId: input.organizationId }),
-      status,
-      ...(usage === undefined ? {} : { usage }),
-      ...(error === undefined ? {} : { error }),
+      status: pass.status,
+      ...(pass.usage === undefined ? {} : { usage: pass.usage }),
+      ...(pass.error === undefined ? {} : { error: pass.error }),
+      requests,
+      messageId,
+      streams: streams(),
+      ...(pass.threw ? { partial: { streamId } } : {}),
     });
 
     if (requests.length === 0) {
-      return { status, messageId: input.messageId, segments };
+      return { status: pass.status, messageId, segments, owned: true };
     }
 
     await deps.setAttributes?.({ [WORKFLOW_ATTRIBUTES.phase]: "waiting" });
-    const waiting = requests.map((request) => request.approvalId);
-    let decided: DurableDecision[] = [];
-    let next: DurableResume | undefined;
 
-    // A claimed segment that never runs still holds the chat's stream.
-    const drop = async (claimed: DurableResume | undefined): Promise<void> => {
-      if (claimed === undefined) {
-        return;
-      }
+    const waited = await awaitApprovals(deps, {
+      threadId,
+      approvalIds: requests.map((request) => request.approvalId),
+      resumes,
+      stop,
+      ...(deps.approvalTimeoutMs === undefined
+        ? {}
+        : { timeoutMs: deps.approvalTimeoutMs }),
+      seen: (resume) => streamIds.includes(resume.streamId),
+      // A claimed segment that never runs still holds the chat's stream.
+      drop: (claimed) =>
+        deps.step("release", {
+          threadId,
+          streamId: claimed.streamId,
+          runId: claimed.runId,
+          ...tenant,
+          status: "cancelled",
+        }),
+    });
 
-      await deps.step("release", {
-        chatId: input.chatId,
-        streamId: claimed.streamId,
-        ...(input.organizationId === undefined
-          ? {}
-          : { organizationId: input.organizationId }),
-        status: "cancelled",
+    settled(approvals, waited.decisions);
+
+    if (waited.outcome !== "decided") {
+      // Nothing continues this answer, and its pending approvals are denied:
+      // the saved message shows them as such.
+      await deps.step("save", {
+        threadId,
+        message: answer(conversation),
+        parentId: input.parentId,
+        model: input.model,
+        runId,
+        status: "aborted",
+        streams: streams(),
       });
-    };
 
-    while (decided.length < waiting.length) {
-      const signal = await Promise.race([resumes.next(), stopped]);
-
-      if (signal === STOPPED || signal.done === true) {
-        await drop(next);
-
-        return { status: "cancelled", messageId: input.messageId, segments };
-      }
-
-      await drop(next);
-      next = signal.value;
-      decided = await deps.step("decisions", {
-        chatId: input.chatId,
-        approvalIds: waiting,
-      });
+      return { status: "cancelled", messageId, segments, owned: true };
     }
 
-    if (next === undefined) {
-      return { status: "failed", messageId: input.messageId, segments };
-    }
-
-    for (const decision of decided) {
-      const known = approvals.get(decision.approvalId);
-
-      if (known !== undefined) {
-        approvals.set(decision.approvalId, {
-          ...known,
-          state: decision.approved ? "approved" : "denied",
-          ...(decision.reason === undefined ? {} : { reason: decision.reason }),
-        });
-      }
-    }
-
-    conversation = [
-      ...conversation,
-      {
-        role: "tool",
-        content: decided.map((decision) => ({
-          type: "tool-approval-response" as const,
-          approvalId: decision.approvalId,
-          approved: decision.approved,
-          ...(decision.reason === undefined ? {} : { reason: decision.reason }),
-        })),
-      },
-    ];
-    segment = next;
-    streamIds.push(next.streamId);
+    conversation = [...conversation, approvalResponses(waited.decisions)];
+    segment = waited.next;
+    streamIds.push(waited.next.streamId);
   }
 }

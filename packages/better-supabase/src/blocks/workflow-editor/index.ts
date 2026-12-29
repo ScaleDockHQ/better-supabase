@@ -44,7 +44,6 @@ export {
   type GraphScope,
   matchesFilter,
   topologicalOrder,
-  validateGraph,
   type WorkflowCondition,
   type WorkflowConditionOperator,
   type WorkflowFilterCondition,
@@ -55,12 +54,13 @@ export {
   type WorkflowGraphEdge,
   type WorkflowGraphNode,
   type WorkflowNodeKind,
-  type ValidateGraphOptions,
   type WorkflowBuiltinNodeKind,
   type WorkflowNodeKindInfo,
   isBuiltinNodeKind,
   WORKFLOW_BUILTIN_NODE_KINDS,
 } from "./graph.ts";
+
+export { validateGraph, type ValidateGraphOptions } from "./graph-validate.ts";
 
 export {
   DEFAULT_STARTER_WORKFLOWS,

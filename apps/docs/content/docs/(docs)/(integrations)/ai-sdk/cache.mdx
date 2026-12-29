@@ -25,8 +25,16 @@ export const cachedModel = (organizationId: string) =>
 ```
 
 The key is a SHA-256 of the call type (`generate` or `stream`), the tenant,
-the provider, the model id and the call options without the abort signal
-and the headers. Pass `organizationId` so two tenants never share an entry
+the provider, the model id and the call options without the abort signal,
+the headers and six gateway options: `user`, `tags`, `quotaEntityId`,
+`sessionId`, `sessionAffinity` and `caching`. Those name who asked and how
+the prompt is cached, so with them in the key no two users would share an
+entry. Every other gateway option stays in the key, because it chooses what
+may answer: two calls share an entry only with the same `models` fallback
+list, the same `only` and `order` providers and the same `inferenceRegion`.
+An organization pinned to the EU reads only answers an EU call wrote, and
+its answers are read only by calls with the same pin, in a shared cache too.
+Pass `organizationId` so two tenants never share an entry
 and the tenant's deletion removes its entries. The middleware needs it: only
 `shared: true` gives one cache across every tenant, for calls whose input
 holds no tenant data, and options with neither throw a `TypeError`.
@@ -73,9 +81,10 @@ cacheMiddleware({
 Dates, byte arrays and URLs in a result (a generated file, a response
 timestamp) survive the round trip through JSON.
 
-A cached answer comes back with the usage and provider metadata it was
-stored with. [`meterTelemetry`](/docs/ai-sdk/telemetry) and `usageOf` count
-its tokens and the gateway cost again, although no provider ran, so quotas
-treat a cache hit as a call. The AI Gateway's spend report doesn't include
-it, so `ai.gateway_cost` from the nightly reconciliation is lower than the
-per-call cost meter by the cached calls.
+A cached answer comes back with zero usage and without the gateway's
+provider metadata, because no provider ran: a replay has no tokens, no cost
+and no generation id. [`meterTelemetry`](/docs/ai-sdk/telemetry) and
+`usageOf` therefore count nothing for a cache hit, no cost backfill is
+enqueued for it, and the per-call cost meter stays in line with the AI
+Gateway's spend report. To limit how often a tenant may hit the cache, count
+the calls on a meter of your own.

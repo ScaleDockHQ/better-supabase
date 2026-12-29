@@ -211,11 +211,12 @@ describe("ChatInboundStore", () => {
       maintain: async () => ({ woken: 2, published: 1, purgedEvents: 3 }),
     });
 
-    expect(await maintain({ inbox: store })).toMatchObject({
+    expect(await maintain({ inbox: store })).toEqual({
       woken: 2,
       published: 1,
       purgedEvents: 3,
-      posted: 0,
+      replayed: { processed: 0, failed: 0 },
+      purgedState: 0,
     });
   });
 });

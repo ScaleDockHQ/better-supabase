@@ -35,10 +35,26 @@ vi.mock("workflow", () => ({ createHook, sleep }));
 
 vi.mock("workflow/api", () => ({ resumeHook }));
 
-const { approvalWaiter, wakeOnApproval } =
+const { approvalWaiter, ApprovalWakeMissedError, wakeOnApproval } =
   await import("../../src/workflow-sdk/approval-waiter.ts");
 
 const LATER = "2999-01-01T00:00:00Z";
+const LONG_AGO = Temporal.Instant.from("2020-01-01T00:00:00Z");
+
+/** An approval outcome event decided `secondsAgo` seconds before now. */
+function decided(
+  type: string,
+  payload: unknown,
+  secondsAgo = 3600,
+): { type: string; payload: unknown; createdAt: Temporal.Instant } {
+  return {
+    type,
+    payload,
+    createdAt: Temporal.Instant.fromEpochMilliseconds(
+      Date.now() - secondsAgo * 1000,
+    ),
+  };
+}
 
 beforeEach(() => {
   createHook.mockClear();
@@ -148,6 +164,80 @@ describe("approvalWaiter.wait", () => {
   });
 });
 
+describe("approvalWaiter.wait with a decided reader", () => {
+  it("reads the decision once the hook exists and resumes with it", async () => {
+    const read = vi.fn(async () => ({ approved: true }));
+
+    expect(
+      await approvalWaiter.wait<{ approved: boolean }>("apr_read", {
+        expiresAt: LATER,
+        decided: read,
+      }),
+    ).toEqual({ status: "resumed", payload: { approved: true } });
+
+    expect(createHook).toHaveBeenCalledWith({ token: "apr_read" });
+    expect(read).toHaveBeenCalledOnce();
+    expect(createHook.mock.invocationCallOrder[0]).toBeLessThan(
+      read.mock.invocationCallOrder[0]!,
+    );
+    expect(sleep).not.toHaveBeenCalled();
+    expect(dispose).toHaveBeenCalledOnce();
+  });
+
+  it("waits on the hook while the decision is still open", async () => {
+    const read = vi.fn(async () => undefined);
+
+    const waiting = approvalWaiter
+      .create<{ approved: boolean }>("apr_open")
+      .wait({ expiresAt: LATER, decided: read });
+
+    await vi.waitFor(() => {
+      expect(sleep.mock.calls.length).toBeGreaterThan(0);
+    });
+
+    expect(read).toHaveBeenCalledOnce();
+
+    resume({ approved: false });
+
+    expect(await waiting).toEqual({
+      status: "resumed",
+      payload: { approved: false },
+    });
+    expect(dispose).toHaveBeenCalledOnce();
+  });
+
+  it("counts a null decision as decided", async () => {
+    expect(
+      await approvalWaiter.wait("apr_null", {
+        expiresAt: LATER,
+        decided: () => null,
+      }),
+    ).toEqual({ status: "resumed", payload: null });
+  });
+
+  it("reads no decision for a wait that already expired", async () => {
+    const read = vi.fn(async () => ({ approved: true }));
+
+    expect(
+      await approvalWaiter.wait("apr_past", {
+        expiresAt: "2000-01-01T00:00:00Z",
+        decided: read,
+      }),
+    ).toEqual({ status: "expired" });
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("releases the hook when the reader throws", async () => {
+    await expect(
+      approvalWaiter.wait("apr_throw", {
+        expiresAt: LATER,
+        decided: () => Promise.reject(new Error("down")),
+      }),
+    ).rejects.toThrow("down");
+    expect(dispose).toHaveBeenCalledOnce();
+  });
+});
+
 describe("approvalWaiter.wake", () => {
   it("resumes the hook by token", async () => {
     await approvalWaiter.wake("apr_1", { approved: false });
@@ -195,25 +285,25 @@ describe("wakeOnApproval", () => {
 
     expect(
       await wakeOnApproval(
-        { type: "approval.approved", payload: { id: "req-1" } },
+        decided("approval.approved", { id: "req-1" }),
         waiter,
       ),
     ).toBe(true);
     expect(
       await wakeOnApproval(
-        { type: "approval.rejected", payload: { id: "req-2" } },
+        decided("approval.rejected", { id: "req-2" }),
         waiter,
       ),
     ).toBe(true);
     expect(
       await wakeOnApproval(
-        { type: "approval.requested", payload: { id: "req-3" } },
+        decided("approval.requested", { id: "req-3" }),
         waiter,
       ),
     ).toBe(false);
-    expect(
-      await wakeOnApproval({ type: "approval.expired", payload: {} }, waiter),
-    ).toBe(false);
+    expect(await wakeOnApproval(decided("approval.expired", {}), waiter)).toBe(
+      false,
+    );
     expect(woken).toEqual([
       [
         "req-1",
@@ -251,17 +341,18 @@ describe("wakeOnApproval", () => {
 
     expect(
       await wakeOnApproval(
-        {
-          type: "approval.rejected",
-          payload: { id: "req-5", decidedBy: "user-1", comment: "too high" },
-        },
+        decided("approval.rejected", {
+          id: "req-5",
+          decidedBy: "user-1",
+          comment: "too high",
+        }),
         waiter,
         { token: async (outcome) => tokens.get(outcome.requestId) },
       ),
     ).toBe(true);
     expect(
       await wakeOnApproval(
-        { type: "approval.approved", payload: { id: "req-6" } },
+        decided("approval.approved", { id: "req-6" }),
         waiter,
         { token: (outcome) => tokens.get(outcome.requestId) },
       ),
@@ -285,21 +376,106 @@ describe("wakeOnApproval", () => {
 
     await expect(
       wakeOnApproval(
-        { type: "approval.cancelled", payload: { id: "req-4" } },
+        {
+          type: "approval.cancelled",
+          payload: { id: "req-4" },
+          createdAt: LONG_AGO,
+        },
         { wake: () => Promise.reject(missing) },
       ),
     ).resolves.toBe(true);
     await expect(
       wakeOnApproval(
-        { type: "approval.cancelled", payload: { id: "req-4" } },
+        {
+          type: "approval.cancelled",
+          payload: { id: "req-4" },
+          createdAt: LONG_AGO,
+        },
         { wake: () => Promise.reject(new Error("down")) },
       ),
     ).rejects.toThrow("down");
   });
 
+  it("does not acknowledge a wake that found no hook for a fresh decision", async () => {
+    const missing = new HookNotFoundError("req-7");
+    const wakes = vi.fn(() => Promise.reject(missing));
+
+    const outcome = wakeOnApproval(
+      decided("approval.approved", { id: "req-7" }, 2),
+      { wake: wakes },
+    );
+
+    await expect(outcome).rejects.toBeInstanceOf(ApprovalWakeMissedError);
+    await expect(outcome).rejects.toMatchObject({
+      code: "APPROVAL_WAKE_MISSED",
+      requestId: "req-7",
+      token: "req-7",
+      cause: missing,
+    });
+    expect(wakes).toHaveBeenCalledOnce();
+  });
+
+  it("wakes the run once the hook exists on the next delivery", async () => {
+    const missing = new HookNotFoundError("req-8");
+    const woken: string[] = [];
+    let hookExists = false;
+
+    const waiter = {
+      wake: async (token: string) => {
+        if (!hookExists) {
+          throw missing;
+        }
+
+        woken.push(token);
+      },
+    };
+
+    const event = decided("approval.rejected", { id: "req-8" }, 1);
+
+    await expect(wakeOnApproval(event, waiter)).rejects.toBeInstanceOf(
+      ApprovalWakeMissedError,
+    );
+
+    hookExists = true;
+
+    await expect(wakeOnApproval(event, waiter)).resolves.toBe(true);
+    expect(woken).toEqual(["req-8"]);
+  });
+
+  it("acknowledges a missed wake once the decision is older than the retry window", async () => {
+    const missing = new HookNotFoundError("req-9");
+    const waiter = { wake: () => Promise.reject(missing) };
+
+    await expect(
+      wakeOnApproval(decided("approval.approved", { id: "req-9" }, 31), waiter),
+    ).resolves.toBe(true);
+    await expect(
+      wakeOnApproval(
+        decided("approval.approved", { id: "req-9" }, 31),
+        waiter,
+        { retryMissedForMs: 60_000 },
+      ),
+    ).rejects.toBeInstanceOf(ApprovalWakeMissedError);
+    await expect(
+      wakeOnApproval(decided("approval.approved", { id: "req-9" }, 1), waiter, {
+        retryMissedForMs: 0,
+      }),
+    ).resolves.toBe(true);
+  });
+
+  it("acknowledges a missed wake for an expired request, whose run ends its own wait", async () => {
+    const missing = new HookNotFoundError("req-10");
+
+    await expect(
+      wakeOnApproval(decided("approval.expired", { id: "req-10" }, 1), {
+        wake: () => Promise.reject(missing),
+      }),
+    ).resolves.toBe(true);
+  });
+
   it("defaults to approvalWaiter", async () => {
     resumeHook.mockClear();
-    await wakeOnApproval({ type: "approval.approved", payload: { id: "r" } });
+    await wakeOnApproval(decided("approval.approved", { id: "r" }));
 
     expect(resumeHook).toHaveBeenCalledWith("r", {
       approved: true,
@@ -344,6 +520,26 @@ describe("approval decision schemas", () => {
       status: "resumed",
       payload: { approved: false },
     });
+  });
+
+  it("checks a decision the reader returns against the schema", async () => {
+    expect(
+      await approvalWaiter.wait("apr_schema_read", {
+        expiresAt: LATER,
+        schema: decision,
+        decided: () => ({ approved: "yes" }),
+      }),
+    ).toEqual({
+      status: "invalid",
+      issues: [{ message: "approved must be a boolean" }],
+    });
+    expect(
+      await approvalWaiter.wait("apr_schema_read", {
+        expiresAt: LATER,
+        schema: decision,
+        decided: () => ({ approved: true, extra: 1 }),
+      }),
+    ).toEqual({ status: "resumed", payload: { approved: true } });
   });
 
   it("ends invalid for a decision that does not pass", async () => {

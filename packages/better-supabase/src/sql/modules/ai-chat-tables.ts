@@ -466,7 +466,7 @@ create table if not exists ${t.chats} (
   ${ch.leaf} ${mode.idType},
   ${ch.activeStream} text,
   ${ch.activeRun} uuid,
-  ${ch.lastMessageAt} timestamptz not null default clock_timestamp(),${chOpt("createdAt", () => "timestamptz not null default now()")}
+  ${ch.lastMessageAt} timestamptz not null default clock_timestamp(),${chOpt("summary", (name) => `text check (length(${name}) <= 100000)`)}${chOpt("summaryThrough", () => mode.idType)}${chOpt("createdAt", () => "timestamptz not null default now()")}
   ${ch.updatedAt} timestamptz not null default now(),
   ${ch.search} tsvector generated always as (to_tsvector('simple'::regconfig, ${ch.title})) stored,
   check (not ${ch.temporary} or ${ch.expiresAt} is not null)${
@@ -515,6 +515,8 @@ ${renderPolicy(
 
 -- ${mode.tree ? "The message tree: (chat_id, id) is the key, parent_id the previous turn.\n-- Editing a prompt or regenerating a reply adds a sibling, never an update." : "One list of messages per chat, in seq order: a regenerated reply or an\n-- edited prompt replaces the messages after it."}
 -- parts holds ${mode.native ? "the SDK's own message parts" : "the canonical AI message parts; native the SDK's own shape"}.
+-- native is json, not jsonb: it keeps the key order of what the model wrote,
+-- so the next turn sends the same bytes and reads the prompt cache.
 create table if not exists ${t.messages} (
   ${m.chat} uuid not null references ${t.chats} (${ch.id}) on delete cascade,
   ${m.id} ${messageId},${parentLine}
@@ -523,7 +525,7 @@ create table if not exists ${t.messages} (
   ${m.parts} jsonb not null default '[]' check (
     jsonb_typeof(${m.parts}) = 'array'
     and ${partsCheck}
-  ),${mOpt("format", (name) => `text not null default '${mode.native ? "native" : "canonical"}' check (length(${name}) between 1 and 50)`)}${mOpt("native", () => "jsonb")}${mOpt("metadata", (name) => `jsonb not null default '{}' check (jsonb_typeof(${name}) = 'object')`)}${mOpt("model", () => "text")}
+  ),${mOpt("format", (name) => `text not null default '${mode.native ? "native" : "canonical"}' check (length(${name}) between 1 and 50)`)}${mOpt("native", () => "json")}${mOpt("metadata", (name) => `jsonb not null default '{}' check (jsonb_typeof(${name}) = 'object')`)}${mOpt("model", () => "text")}
   ${m.status} text not null default 'complete' check (${m.status} in ('complete', 'aborted', 'error')),
   ${m.seq} bigint generated always as identity,
   ${m.createdAt} timestamptz not null default now(),

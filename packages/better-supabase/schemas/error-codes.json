@@ -7694,7 +7694,7 @@
   },
   {
     "code": "WORKFLOW_FORBIDDEN",
-    "message": "You may not cancel this run"
+    "message": "You may not schedule workflows here"
   },
   {
     "code": "WORKFLOW_FORK_UNSUPPORTED",

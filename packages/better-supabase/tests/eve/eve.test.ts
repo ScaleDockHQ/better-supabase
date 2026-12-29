@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
-import type { Inbox } from "../../src/blocks/inbox/inbox.ts";
+import type { Inbox } from "../../src/blocks/inbox/contract.ts";
 import type { Knowledge } from "../../src/blocks/knowledge/knowledge.ts";
 import type { Memory } from "../../src/blocks/memory/memory.ts";
 import type { CredentialProvider } from "../../src/credentials/provider.ts";
@@ -959,10 +959,10 @@ describe("eve on the Supabase World", () => {
   it("runs a Workflow spec version the World supports", async () => {
     const require = createRequire(import.meta.url);
     const root = dirname(require.resolve("eve/package.json"));
-    const chunks = join(root, "dist/src/compiled/_chunks");
+    const chunks = join(root, "dist/vendor/_chunks");
     const versions = new Set<number>();
 
-    // eve 1.2 splits the compiled chunks into node and client folders.
+    // eve keeps the Workflow core it bundles in its vendored chunks.
     for (const file of await readdir(chunks, { recursive: true })) {
       if (!file.endsWith(".js")) {
         continue;

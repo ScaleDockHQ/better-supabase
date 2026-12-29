@@ -55,8 +55,9 @@ const list = (value: unknown): readonly unknown[] =>
   Array.isArray(value) ? value : [];
 
 /**
- * WhatsApp Cloud API: `entry[].changes[].value.statuses[]`, which the Chat SDK
- * adapter drops (vercel/chat#1221).
+ * WhatsApp Cloud API: `entry[].changes[].value.statuses[]`. The Chat SDK
+ * adapter hands them to its `onStatus` option and to no handler, so a replay of
+ * a stored body reads them here.
  */
 export const whatsappDeliveries: DeliveryParser = ({ body }) => {
   const payload = json(body);

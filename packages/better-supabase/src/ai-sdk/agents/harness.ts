@@ -8,7 +8,7 @@ import { dbError } from "../../core/errors.ts";
 import { isRecord } from "../../core/guards.ts";
 import { problemResponse } from "../../core/problem.ts";
 import { err, ok } from "../../core/result.ts";
-import { badRequest, getJson } from "../http.ts";
+import { afterResponse, badRequest, getJson } from "../http.ts";
 
 /**
  * A durable `HarnessAgent` session: three ids that name it in any process. The
@@ -412,7 +412,7 @@ export function harnessRoute<S extends HarnessRouteSession>(
         }
       };
 
-      context.waitUntil?.(finish());
+      afterResponse(context.waitUntil, finish(), report);
 
       return result.toUIMessageStreamResponse();
     },

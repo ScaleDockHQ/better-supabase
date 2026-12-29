@@ -19,7 +19,7 @@ import type {
   WorkflowSchedule,
   WorkflowStarter,
   WorkflowSubject,
-} from "../workflows/workflows.ts";
+} from "../workflows/contract.ts";
 import type { WorkflowGraph, WorkflowGraphDiff } from "./graph.ts";
 import type {
   WorkflowNodeKindDefinition,

@@ -85,7 +85,7 @@ with `CREDENTIAL_REF_FOREIGN`. `upsert` replaces the key with the same provider 
 credential the old row named. `remove(keyId)` revokes the credential and
 deletes the row. `resolve(organizationId)` reads the enabled keys with their
 tokens for one request, through the service role; pass the result to
-[`byokOptions`](/docs/ai-sdk/providers). Members never see a token: `list`
+[`gatewayOptions`](/docs/ai-sdk/providers) as `keys`. Members never see a token: `list`
 returns the rows without one.
 
 ### Settings

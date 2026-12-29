@@ -1,14 +1,17 @@
-export { cancelTenantRuns } from "./cancel.ts";
+export { cancelRuns, cancelTenantRuns } from "./cancel.ts";
 
 export type {
+  FailedRunCancel,
+  CancelRunsOptions,
+  CancelRunsResult,
   CancelTenantRunsOptions,
-  CancelTenantRunsResult,
 } from "./cancel.ts";
 
 export {
   APPROVAL_OUTCOME_EVENTS,
   ApprovalDecisionInvalidError,
   approvalWaiter,
+  ApprovalWakeMissedError,
   wakeOnApproval,
   type ApprovalHandle,
   type ApprovalOutcome,
@@ -34,7 +37,9 @@ export {
   type WorkflowSdkRunEventData,
 } from "./lifecycle.ts";
 
-export { WORKFLOW_SDK_ENGINE, type WorkflowRunMirror } from "./mirror.ts";
+export { WORKFLOW_SDK_ENGINE } from "./engine.ts";
+
+export type { WorkflowRunMirror } from "./mirror.ts";
 
 export type {
   OpenHooksOptions,
@@ -47,12 +52,9 @@ export type {
 } from "./run-keys.ts";
 
 export {
-  cancelRuns,
   resumeHookFromWebhook,
   resumeStreamResponse,
   STREAM_TAIL_INDEX_HEADER,
-  type CancelRunsOptions,
-  type CancelRunsResult,
   type ResumeHookFromWebhookOptions,
   type ResumeStreamOptions,
   type WebhookProvider,
@@ -60,27 +62,46 @@ export {
 
 export {
   authorizeHook,
-  contextAttributes,
   HookForbiddenError,
   hookMetadata,
   protectWebHandler,
+  type AuthorizeHookOptions,
+  type ProtectWebHandlerOptions,
+} from "./authorize.ts";
+
+export type { StartOnceRegistry } from "./keyed-start.ts";
+
+export {
+  startOnEvent,
+  workflowStarter,
+  type StartOnEventOptions,
+  type WorkflowRunAs,
+  type WorkflowRunAsFor,
+  type WorkflowStarterOptions,
+} from "./starter.ts";
+
+export {
+  resumeThreadHook,
+  startForThread,
+  threadRun,
+  threadRunToken,
+  type ResumeThreadHookOptions,
+  type StartForThreadOptions,
+  type ThreadHookResume,
+  type ThreadRunOptions,
+  type ThreadRunStart,
+} from "./thread-runs.ts";
+
+export {
+  contextAttributes,
   startChild,
   startFor,
   startOnce,
   WorkflowRunKeysMissingError,
-  type StartOnceRegistry,
-  startOnEvent,
   workflowContext,
-  workflowStarter,
-  type AuthorizeHookOptions,
-  type ProtectWebHandlerOptions,
   type StartForHook,
   type StartForOptions,
   type StartOnceOptions,
-  type StartOnEventOptions,
   type WorkflowContextOptions,
   type WorkflowFn,
-  type WorkflowRunAs,
-  type WorkflowRunAsFor,
-  type WorkflowStarterOptions,
 } from "./workflow-sdk.ts";

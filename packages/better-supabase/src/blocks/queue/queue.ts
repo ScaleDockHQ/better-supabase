@@ -49,6 +49,7 @@ import { kicker, kickHooks } from "../../core/kick.ts";
 import { consoleLogger } from "../../core/logger.ts";
 import { allTenantsContext } from "../../core/plugin.ts";
 import { AsyncResult, err, ok, toDbError } from "../../core/result.ts";
+import { sleep } from "../../core/sleep.ts";
 import { validate } from "../../core/standard.ts";
 import { temporal } from "../../core/temporal-required.ts";
 import { nowInstant } from "../../core/temporal.ts";
@@ -59,7 +60,6 @@ import {
   pageOf,
   run,
   seconds,
-  sleep,
   toInstant,
 } from "../shared.ts";
 import {

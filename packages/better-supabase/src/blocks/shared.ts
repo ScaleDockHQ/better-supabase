@@ -29,7 +29,6 @@ export {
   run,
   seconds,
   sha256Hex,
-  sleep,
   stringsOf,
   textOf,
   toInstant,

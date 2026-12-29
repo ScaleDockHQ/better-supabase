@@ -1,6 +1,6 @@
 import type { Agent, Agents } from "../../blocks/agents/agents.ts";
 import type { AiChatRecord } from "../../blocks/ai-chat/ai-chat.ts";
-import type { Assistant, AssistantContext } from "../chat/assistant.ts";
+import type { Assistant, AssistantContext } from "../chat/assistant-types.ts";
 import type { ProtocolCaller, ProtocolHandlerOptions } from "./caller.ts";
 import type { ResponsesEvent } from "./responses-events.ts";
 import type { ResponsesInput } from "./responses-input.ts";

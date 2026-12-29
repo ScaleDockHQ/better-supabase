@@ -66,7 +66,9 @@ export interface SupabaseWorldOptions {
   /**
    * `session` or `transaction`; detected from the connection string (port 6543
    * is a transaction pooler) when unset, and read from
-   * `WORKFLOW_POSTGRES_CONNECTION`.
+   * `WORKFLOW_POSTGRES_CONNECTION`. With a `pool`, it is detected from the
+   * pool's own options, and required when they name no connection string and no
+   * port.
    */
   readonly connection?: WorldConnection;
   /**
@@ -79,7 +81,11 @@ export interface SupabaseWorldOptions {
    * jobs functions.
    */
   readonly connectionString?: string;
-  /** An existing pool instead of `connectionString`; `close()` leaves it open. */
+  /**
+   * An existing pool instead of `connectionString`; `close()` leaves it open.
+   * Pass `connection` with a pool that was not built from a connection string
+   * or a port.
+   */
   readonly pool?: Pool;
   /**
    * How messages reach the flow route. `poll` (default) claims them in this

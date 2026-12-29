@@ -22,6 +22,7 @@ import { entityList, tenantOrOption } from "../../core/entity-list.ts";
 import { dbError } from "../../core/errors.ts";
 import { jobRef, jobResultOf } from "../../core/jobs.ts";
 import { AsyncResult, err, ok } from "../../core/result.ts";
+import { sleep } from "../../core/sleep.ts";
 import { temporal } from "../../core/temporal-required.ts";
 import { fromStorageError } from "../../storage/errors.ts";
 import {
@@ -32,7 +33,6 @@ import {
   optionalText,
   recordOf,
   recordsOf,
-  sleep,
   stringsOf,
   textOf,
   toInstant,

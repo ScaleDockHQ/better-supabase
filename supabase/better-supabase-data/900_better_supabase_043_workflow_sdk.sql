@@ -1,6 +1,6 @@
 -- better-supabase module: workflow-sdk
 -- @bsb-block-data workflow-sdk
--- @bsb-hash sha256:0f3d3af9f753158cc91396cfbb0a7b09984465ece2d4a313c63a9ab3add66e9a
+-- @bsb-hash sha256:3dd31d05573b3114a0c882ae27c1283f6c8e5bbcae141698c94fc7df06b70171
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -19,6 +19,6 @@ end
 $$;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('workflow-sdk', 11, 'managed')
+values ('workflow-sdk', 12, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

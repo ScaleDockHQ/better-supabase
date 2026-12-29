@@ -1,6 +1,6 @@
 import type { UIMessage } from "ai";
 
-import { APICallError, jsonSchema, streamText } from "ai";
+import { APICallError, isStepCount, jsonSchema, streamText, tool } from "ai";
 import { convertArrayToReadableStream, MockLanguageModelV4 } from "ai/test";
 import { Temporal } from "temporal-polyfill";
 import { describe, expect, it, vi } from "vitest";
@@ -10,6 +10,7 @@ import type {
   GatewayBudget,
   GatewayBudgetDecision,
 } from "../../../src/ai-sdk/index.ts";
+import type { GatewayStep } from "./fakes.ts";
 
 import { assistantMetadata } from "../../../src/ai-sdk/chat/index.ts";
 import { AI_SDK_UI_FORMAT, fromUIMessage } from "../../../src/ai-sdk/index.ts";
@@ -18,6 +19,7 @@ import { dbError } from "../../../src/core/errors.ts";
 import { AsyncResult, err, ok } from "../../../src/core/result.ts";
 import {
   fakeChats,
+  loopModel,
   mockModel,
   post,
   record,
@@ -97,18 +99,126 @@ describe("createAssistant", () => {
             provider: "mock-provider",
             responseModel: "mock-model-id",
             finishReason: "stop",
+            generationIds: ["gen_1"],
           },
           generationId: "gen_1",
         },
       },
     ]);
     expect(enqueueCostBackfill).toHaveBeenCalledWith({
-      generationId: "gen_1",
+      generationIds: ["gen_1"],
+      runId: "run1",
       organizationId: "org",
     });
     expect(onFinish).toHaveBeenCalledWith(
       expect.objectContaining({ status: "completed", model: "openai/gpt-5" }),
     );
+  });
+
+  describe("a tool loop of several steps", () => {
+    const lookup = tool({
+      inputSchema: jsonSchema<Record<string, never>>({
+        type: "object",
+        properties: {},
+      }),
+      execute: async () => "42",
+    });
+
+    const loop = (steps: readonly GatewayStep[]): AssistantOptions["run"] => {
+      const model = loopModel(steps);
+
+      return (args) =>
+        streamText({
+          model,
+          messages: args.messages,
+          tools: { lookup },
+          stopWhen: isStepCount(steps.length),
+        });
+    };
+
+    it("stores the cost of every step together and every generation id", async () => {
+      const enqueueCostBackfill = vi.fn(async () => undefined);
+      const onFinish = vi.fn();
+
+      const { assistant, context, fake, pending } = setup({
+        enqueueCostBackfill,
+        onFinish,
+        run: loop([
+          { generationId: "gen_1", cost: "0.001", marketCost: "0.002" },
+          { generationId: "gen_2", cost: "0.002", marketCost: "0.003" },
+          { generationId: "gen_3", cost: "0.003", marketCost: "0.004" },
+        ]),
+      });
+
+      const response = await assistant.respond(
+        post({ id: "c1", message: userMessage() }),
+        context,
+      );
+
+      await response.text();
+      await Promise.all(pending);
+
+      expect(fake.released).toEqual([
+        {
+          chatId: "c1",
+          streamId: "id1",
+          opts: {
+            status: "completed",
+            usage: expect.objectContaining({
+              inputTokens: 30,
+              outputTokens: 12,
+              cacheReadTokens: 15,
+              cacheWriteTokens: 3,
+              reasoningTokens: 3,
+              generationIds: ["gen_1", "gen_2", "gen_3"],
+            }),
+            generationId: "gen_3",
+            costMicroUsd: 6000,
+          },
+        },
+      ]);
+      expect(enqueueCostBackfill).not.toHaveBeenCalled();
+      expect(onFinish).toHaveBeenCalledWith(
+        expect.objectContaining({
+          usage: expect.objectContaining({
+            costMicroUsd: 6000,
+            generationIds: ["gen_1", "gen_2", "gen_3"],
+          }),
+        }),
+      );
+    });
+
+    it("backfills every generation of the run while one cost is missing", async () => {
+      const enqueueCostBackfill = vi.fn(async () => undefined);
+
+      const { assistant, context, fake, pending } = setup({
+        enqueueCostBackfill,
+        run: loop([
+          { generationId: "gen_1", cost: "0.001" },
+          { generationId: "gen_2" },
+        ]),
+      });
+
+      const response = await assistant.respond(
+        post({ id: "c1", message: userMessage() }),
+        context,
+      );
+
+      await response.text();
+      await Promise.all(pending);
+
+      expect(fake.released).toMatchObject([
+        { opts: { status: "completed", generationId: "gen_2" } },
+      ]);
+      expect(fake.released).not.toMatchObject([
+        { opts: { costMicroUsd: expect.anything() } },
+      ]);
+      expect(enqueueCostBackfill).toHaveBeenCalledExactlyOnceWith({
+        generationIds: ["gen_1", "gen_2"],
+        runId: "run1",
+        organizationId: "org",
+      });
+    });
   });
 
   it("replays the stored stream and answers 204 when nothing runs", async () => {
@@ -300,6 +410,94 @@ describe("createAssistant", () => {
     ).text();
 
     expect(run.mock.calls[0]?.[0].model).toBe("a/only");
+  });
+
+  it("reports a release the database refused", async () => {
+    const down = dbError("network", "down");
+    const onStoreError = vi.fn();
+
+    const { assistant, context, pending } = setup(
+      { onStoreError },
+      fakeChats({ failAt: { call: "release", error: down } }),
+    );
+
+    const response = await assistant.respond(
+      post({ id: "c1", message: userMessage() }),
+      context,
+    );
+
+    await response.text();
+    await Promise.all(pending);
+
+    expect(response.status).toBe(200);
+    expect(onStoreError.mock.calls).toEqual([[down, "release"]]);
+  });
+
+  it("drops a throw of onStoreError", async () => {
+    const { assistant, context, pending } = setup(
+      {
+        onStoreError: () => {
+          throw new Error("logger down");
+        },
+      },
+      fakeChats({
+        failAt: { call: "release", error: dbError("network", "down") },
+      }),
+    );
+
+    const response = await assistant.respond(
+      post({ id: "c1", message: userMessage() }),
+      context,
+    );
+
+    await response.text();
+
+    await expect(Promise.all(pending)).resolves.toBeDefined();
+  });
+
+  it("still blocks a message whose moderation record failed, and reports it", async () => {
+    const down = dbError("network", "down");
+    const onStoreError = vi.fn();
+
+    const { assistant, context, fake, run } = setup(
+      {
+        onStoreError,
+        moderate: () => Promise.resolve({ action: "block", category: "pii" }),
+      },
+      fakeChats({ failAt: { call: "record", error: down } }),
+    );
+
+    const response = await assistant.respond(
+      post({ id: "c1", message: userMessage() }),
+      context,
+    );
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({
+      code: "AI_MODERATION_BLOCKED",
+    });
+    expect(onStoreError.mock.calls).toEqual([[down, "moderation"]]);
+    expect(fake.appended).toEqual([]);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("stops a flagged turn whose moderation record failed", async () => {
+    const down = dbError("network", "down");
+
+    const { assistant, context, fake, run } = setup(
+      { moderate: () => Promise.resolve({ action: "flag", category: "tone" }) },
+      fakeChats({ failAt: { call: "record", error: down } }),
+    );
+
+    const response = await assistant.respond(
+      post({ id: "c1", message: userMessage() }),
+      context,
+    );
+
+    expect(response.status).toBe(503);
+    expect(fake.claims).toEqual([]);
+    expect(fake.appended).toEqual([]);
+    expect(run).not.toHaveBeenCalled();
   });
 
   it("blocks and records moderated messages", async () => {
@@ -501,14 +699,32 @@ describe("createAssistant", () => {
     expect(run.mock.calls[0]?.[0].providerOptions).toEqual({
       gateway: { user: "user", tags: ["chat:c1", "feature:chat"] },
     });
-    expect(enqueueCostBackfill).toHaveBeenCalledWith({ generationId: "gen_1" });
+    expect(enqueueCostBackfill).toHaveBeenCalledWith({
+      generationIds: ["gen_1"],
+      runId: "run1",
+    });
     expect(fake.appended).toEqual([
       expect.objectContaining({ native: userMessage() }),
     ]);
   });
 
-  it("answers 409 while another answer runs", async () => {
-    const { assistant, context } = setup({}, fakeChats({ claimed: false }));
+  it("claims the run before it stores the user's message", async () => {
+    const { assistant, context, fake, pending } = setup();
+
+    const response = await assistant.respond(
+      post({ id: "c1", message: userMessage() }),
+      context,
+    );
+
+    await response.text();
+    await Promise.all(pending);
+
+    expect(fake.order).toEqual(["claim", "appendUser", "release"]);
+  });
+
+  it("answers 409 while another answer runs and stores no message", async () => {
+    const fake = fakeChats({ claimed: false });
+    const { assistant, context, run } = setup({}, fake);
 
     const response = await assistant.respond(
       post({ id: "c1", message: userMessage() }),
@@ -516,6 +732,205 @@ describe("createAssistant", () => {
     );
 
     expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "AI_CHAT_BUSY" });
+    expect(fake.order).toEqual(["claim"]);
+    expect(fake.appended).toEqual([]);
+    expect(fake.tree).toEqual([]);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  describe("stored history", () => {
+    const lookup = tool({
+      description: "Looks a record up",
+      inputSchema: jsonSchema<{ id: string }>({ type: "object" }),
+      execute: ({ id }) => ({ id, rows: ["a", "b", "c"] }),
+      toModelOutput: ({ output }) => ({
+        type: "text",
+        value: `${output.rows.length} rows for ${output.id}`,
+      }),
+    });
+
+    const seeded = () => {
+      const fake = fakeChats();
+      fake.raw.set("c1", record("c1", { leafId: "a1" }));
+      fake.seed(fromUIMessage(userMessage("u0", "Look it up")), undefined);
+
+      const answer: UIMessage = {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool-lookup",
+            toolCallId: "call1",
+            state: "output-available",
+            input: { id: "r1" },
+            output: { id: "r1", rows: ["a", "b", "c"] },
+          },
+          { type: "text", text: "Found it." },
+        ],
+      };
+
+      fake.seed(fromUIMessage(answer), "u0", {
+        format: AI_SDK_UI_FORMAT,
+        native: answer,
+      });
+
+      return fake;
+    };
+
+    const toolOutput = (messages: unknown): unknown => {
+      const text = JSON.stringify(messages);
+      const at = text.indexOf('"tool-result"');
+
+      return at === -1 ? undefined : text.slice(at);
+    };
+
+    it("converts a stored tool result with the tool's toModelOutput", async () => {
+      const { assistant, context, run, pending } = setup(
+        { tools: { lookup } },
+        seeded(),
+      );
+
+      const response = await assistant.respond(
+        post({ id: "c1", message: userMessage("u1", "And now?") }),
+        context,
+      );
+
+      await response.text();
+      await Promise.all(pending);
+
+      const sent = toolOutput(run.mock.calls[0]?.[0].messages);
+
+      expect(sent).toContain(
+        '"output":{"type":"text","value":"3 rows for r1"}',
+      );
+      expect(sent).not.toContain('"rows"');
+    });
+
+    it("asks a tools function with the chat and the caller", async () => {
+      const tools = vi.fn(() => Promise.resolve({ lookup }));
+      const { assistant, context, run, pending } = setup({ tools }, seeded());
+
+      const response = await assistant.respond(
+        post({ id: "c1", message: userMessage("u1", "And now?") }),
+        context,
+      );
+
+      await response.text();
+      await Promise.all(pending);
+
+      expect(tools).toHaveBeenCalledExactlyOnceWith({
+        chat: expect.objectContaining({ id: "c1" }),
+        context,
+      });
+      expect(toolOutput(run.mock.calls[0]?.[0].messages)).toContain(
+        "3 rows for r1",
+      );
+    });
+
+    it("sends the stored output as JSON without the tools", async () => {
+      const { assistant, context, run, pending } = setup({}, seeded());
+
+      const response = await assistant.respond(
+        post({ id: "c1", message: userMessage("u1", "And now?") }),
+        context,
+      );
+
+      await response.text();
+      await Promise.all(pending);
+
+      expect(toolOutput(run.mock.calls[0]?.[0].messages)).toContain('"rows"');
+    });
+
+    it("releases the claim when the tools can't be built", async () => {
+      const { assistant, context, fake, run } = setup(
+        { tools: () => Promise.reject(new Error("no tools")) },
+        seeded(),
+      );
+
+      await expect(
+        assistant.respond(
+          post({ id: "c1", message: userMessage("u1", "And now?") }),
+          context,
+        ),
+      ).rejects.toThrow("no tools");
+
+      expect(fake.released).toEqual([
+        {
+          chatId: "c1",
+          streamId: "id1",
+          opts: { status: "failed", error: "no tools" },
+        },
+      ]);
+      expect(run).not.toHaveBeenCalled();
+    });
+  });
+
+  it("regenerates nothing while another answer runs", async () => {
+    const fake = fakeChats({ claimed: false });
+    fake.raw.set("c1", record("c1", { leafId: "a1" }));
+    fake.seed(fromUIMessage(userMessage()), undefined);
+    fake.seed(
+      { id: "a1", role: "assistant", parts: [{ type: "text", text: "Old" }] },
+      "u1",
+    );
+
+    const { assistant, context } = setup({}, fake);
+
+    const response = await assistant.respond(
+      post({
+        id: "c1",
+        message: userMessage(),
+        trigger: "regenerate-message",
+        messageId: "a1",
+      }),
+      context,
+    );
+
+    expect(response.status).toBe(409);
+    expect(fake.appended).toEqual([]);
+    expect(fake.tree.map((message) => message.id)).toEqual(["u1", "a1"]);
+  });
+
+  it("releases the claim when the user's message can't be stored", async () => {
+    for (const call of ["appendUser", "path"] as const) {
+      const fake = fakeChats({
+        failAt: { call, error: dbError("forbidden", "no") },
+      });
+
+      const { assistant, context, run } = setup({}, fake);
+
+      const response = await assistant.respond(
+        post({ id: "c1", message: userMessage() }),
+        context,
+      );
+
+      expect([call, response.status]).toEqual([call, 403]);
+      expect(fake.released).toEqual([
+        {
+          chatId: "c1",
+          streamId: "id1",
+          opts: { status: "failed", error: "no" },
+        },
+      ]);
+      expect(run).not.toHaveBeenCalled();
+    }
+  });
+
+  it("records who asked on the claimed run before the message is stored", async () => {
+    const { assistant, context, fake, pending } = setup();
+
+    const response = await assistant.respond(
+      post({ id: "c1", message: userMessage() }),
+      { ...context, actor: { kind: "service", id: "key1" } },
+    );
+
+    await response.text();
+    await Promise.all(pending);
+
+    expect(fake.updates).toEqual([
+      { runId: "run1", patch: { actorKind: "service", actorId: "key1" } },
+    ]);
   });
 
   it("releases the run when the model can't start", async () => {
@@ -598,12 +1013,40 @@ describe("createAssistant", () => {
     expect(fake.stops).toEqual(["c1", "missing"]);
   });
 
-  it("prepares a turn without answering it", async () => {
+  it("names the run a prepared turn took the chat over from", async () => {
+    const displaced = {
+      runId: "run0",
+      streamId: "s0",
+      engine: "workflow",
+      externalRunId: "wold",
+    };
+
+    const { assistant, context } = setup({}, fakeChats({ displaced }));
+
+    const turn = await assistant.prepare(
+      { id: "c1", message: userMessage() },
+      context,
+    );
+
+    expect(turn).toMatchObject({ displaced });
+
+    const plain = setup();
+
+    const without = await plain.assistant.prepare(
+      { id: "c1", message: userMessage() },
+      plain.context,
+    );
+
+    expect(without).not.toHaveProperty("displaced");
+  });
+
+  it("prepares a claimed turn without answering it", async () => {
     const { assistant, context, fake, run } = setup();
 
     const turn = await assistant.prepare(
       { id: "c1", message: userMessage() },
       context,
+      { engine: "workflow" },
     );
 
     if (turn instanceof Response) {
@@ -616,6 +1059,22 @@ describe("createAssistant", () => {
     expect(turn.messages).toEqual([
       { role: "user", content: [{ type: "text", text: "Hi" }] },
     ]);
+    // The caller holds the claim: it answers under it or releases it.
+    expect(turn).toMatchObject({
+      streamId: "id1",
+      messageId: "id2",
+      runId: "run1",
+    });
+    expect(fake.claims).toEqual([
+      {
+        chatId: "c1",
+        streamId: "id1",
+        model: "openai/gpt-5",
+        messageId: "id2",
+        engine: "workflow",
+      },
+    ]);
+    expect(fake.order).toEqual(["claim", "appendUser"]);
     expect(run).not.toHaveBeenCalled();
     expect(fake.released).toEqual([]);
 
@@ -922,5 +1381,151 @@ describe("createAssistant", () => {
       expect(response.status).toBe(409);
       expect(run).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("createAssistant prompt cache", () => {
+  it("adds the gateway session of the chat and hands the run the tool order", async () => {
+    const { assistant, context, pending, run } = setup({
+      promptCache: { toolOrder: ["search", "read"] },
+    });
+
+    const response = await assistant.respond(
+      post({ id: "c1", message: userMessage() }),
+      context,
+    );
+
+    await response.text();
+    await Promise.all(pending);
+
+    expect(run.mock.calls[0]?.[0]).toMatchObject({
+      providerOptions: { gateway: { caching: "auto", sessionId: "chat:c1" } },
+      toolOrder: ["search", "read"],
+    });
+  });
+
+  it("leaves the gateway options as they were without promptCache", async () => {
+    const { assistant, context } = setup();
+
+    const turn = await assistant.prepare(
+      { id: "c1", message: userMessage() },
+      context,
+    );
+
+    if (turn instanceof Response) {
+      throw new TypeError("expected a turn");
+    }
+
+    expect(turn.providerOptions.gateway).not.toHaveProperty("caching");
+    expect(turn.providerOptions.gateway).not.toHaveProperty("sessionId");
+    expect(turn).not.toHaveProperty("toolOrder");
+  });
+});
+
+describe("createAssistant summary", () => {
+  const summary = {
+    afterMessages: 4,
+    keep: 2,
+    summarize: vi.fn(
+      async (input: { messages: UIMessage[]; previous: string | undefined }) =>
+        `${input.previous ?? "start"}+${input.messages.length}`,
+    ),
+  };
+
+  /** A chat with `exchanges` stored question and answer pairs. */
+  function seeded(exchanges: number, options = {}) {
+    const fake = fakeChats(options);
+    let parentId: string | undefined;
+
+    for (let index = 0; index < exchanges; index += 1) {
+      fake.seed(
+        fromUIMessage(userMessage(`q${index}`, `Question ${index}`)),
+        parentId,
+      );
+      fake.seed(
+        {
+          id: `a${index}`,
+          role: "assistant",
+          parts: [{ type: "text", text: `Answer ${index}` }],
+        },
+        `q${index}`,
+      );
+      parentId = `a${index}`;
+    }
+
+    fake.raw.set("c1", record("c1", { leafId: parentId }));
+
+    return fake;
+  }
+
+  async function prepared(
+    s: ReturnType<typeof setup>,
+    id: string,
+  ): Promise<{ messages: unknown[]; uiMessages: UIMessage[] }> {
+    const turn = await s.assistant.prepare(
+      { id: "c1", message: userMessage(id, `Question ${id}`) },
+      s.context,
+    );
+
+    if (turn instanceof Response) {
+      throw new TypeError(`expected a turn, got ${turn.status}`);
+    }
+
+    await s.fake.chats.runs.release({
+      chatId: "c1",
+      streamId: turn.streamId,
+      status: "cancelled",
+    });
+
+    return turn;
+  }
+
+  it("summarizes the older messages once and stores the summary on the chat", async () => {
+    const s = setup({ summary }, seeded(2));
+    const turn = await prepared(s, "q2");
+
+    // Five stored messages pass the threshold of four.
+    expect(s.fake.summaries).toEqual([
+      { chatId: "c1", summary: "start+2", throughMessageId: "a0" },
+    ]);
+    expect(turn.uiMessages.map((message) => message.id)).toEqual([
+      "q1",
+      "a1",
+      "q2",
+    ]);
+    expect(JSON.stringify(turn.messages[0])).toContain(
+      "<conversation-summary>\\nstart+2\\n</conversation-summary>",
+    );
+  });
+
+  it("keeps the start of the prompt the same on the turns that follow", async () => {
+    const s = setup({ summary }, seeded(2));
+    const first = await prepared(s, "q2");
+    const second = await prepared(s, "q3");
+
+    // The stored summary is sent again as it is; nothing is summarized anew.
+    expect(s.fake.summaries).toHaveLength(1);
+    expect(
+      JSON.stringify(second.messages.slice(0, first.messages.length)),
+    ).toBe(JSON.stringify(first.messages));
+  });
+
+  it("answers from the whole history when the summary can't be stored", async () => {
+    const onStoreError = vi.fn();
+
+    const s = setup(
+      { summary, onStoreError },
+      seeded(2, {
+        failAt: { call: "setSummary", error: dbError("network", "offline") },
+      }),
+    );
+
+    const turn = await prepared(s, "q2");
+
+    expect(turn.uiMessages).toHaveLength(5);
+    expect(onStoreError).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "network" }),
+      "summary",
+    );
   });
 });

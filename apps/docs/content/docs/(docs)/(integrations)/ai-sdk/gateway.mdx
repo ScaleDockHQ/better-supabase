@@ -12,13 +12,35 @@ figures. None of it needs a new table.
 
 ## Typed gateway options
 
-`GatewayOptions`, the `providerOptions.gateway` object that
-[`gatewayOptions`](/docs/ai-sdk#ai-gateway) builds, is typed after the SDK's
-`GatewayProviderOptions`. A misspelled key or a wrong value type is now a
+`gatewayOptions` is the one builder of `providerOptions` for a call through
+the gateway. Every part is optional, and the parts apply in this order:
+
+| Input         | What it adds                                                                             |
+| ------------- | ---------------------------------------------------------------------------------------- |
+| `context`     | `user` and the tags `org:`, `chat:` and `feature:`, for spend attribution                |
+| `options`     | The gateway's own options, such as `order`. A `user` in it is dropped, `tags` are added. |
+| `keys`        | A tenant's own keys as `byok` ([tenant keys](/docs/ai-sdk/providers))                    |
+| `promptCache` | `caching: "auto"` and a `sessionId` ([prompt caching](/docs/ai-sdk/prompt-cache))        |
+| `downgrade`   | The tag `downgraded-from:<model>` and the tier's fallback models                         |
+| `policy`      | The organization's policy, applied last                                                  |
+
+```ts
+import { gatewayOptions } from "better-supabase/ai-sdk";
+
+const providerOptions = gatewayOptions({
+  context: { userId, organizationId, chatId, feature: "chat" },
+  options: { order: ["anthropic", "bedrock"] },
+  promptCache: true,
+});
+```
+
+It returns `{ gateway }`. With a `policy` it returns a `Result` of that,
+because only a policy can refuse a request.
+
+`GatewayOptions`, the `providerOptions.gateway` object, is typed after the
+SDK's `GatewayProviderOptions`. A misspelled key or a wrong value type is a
 compile error. The type is a structural copy, so `@ai-sdk/gateway` stays an
-optional peer. The regional inference options (`inferenceRegion`), `sessionId`
-and `sessionAffinity` are typed too, although the SDK's own type doesn't
-list them yet.
+optional peer.
 
 ## A policy per organization
 
@@ -38,9 +60,9 @@ Store it as one settings row per organization, read it, and build the options:
 ```ts title="lib/ai/policy.ts"
 import {
   GATEWAY_POLICY_KEY,
+  gatewayOptions,
   gatewayPolicyReader,
   gatewayPolicySetting,
-  governedGatewayOptions,
 } from "better-supabase/ai-sdk";
 
 // In the settings block's entries: { [GATEWAY_POLICY_KEY]: gatewayPolicySetting }
@@ -50,21 +72,30 @@ export const readPolicy = gatewayPolicyReader((organizationId) =>
 
 export async function providerOptions(context: GatewayContext) {
   const policy = await readPolicy(context.organizationId).orThrow();
-  const options = governedGatewayOptions(context, policy);
+  const options = gatewayOptions({ context, policy });
 
   return options.orThrow();
 }
 ```
 
-`governedGatewayOptions` returns a `Result`. A policy that leaves no provider
+With a `policy`, `gatewayOptions` returns a `Result`. A policy that leaves no provider
 for the call (`only` has no overlap with `allowedProviders`) is an
 `invalid_input` error, so the call never runs without the restriction. A call's
 own options can add restrictions but never remove one: `zeroDataRetention:
-false` in the extra options is overridden. A stored value that fails
+false` in `options` is overridden. A stored value that fails
 validation is an error too, not the empty policy.
 
 Use `mergeGatewayPolicies(base, organization)` to combine an app-wide baseline
-with an organization's policy. The result is never looser than either.
+with an organization's policy. The result is never looser than either: flags
+are or-ed, provider lists are intersected, a region that only one side pins
+is kept, allowed headquarters are intersected and excluded ones are added
+up. It returns a `Result`. Two sides that pin different regions, or that
+leave no provider or no headquarters, are an `invalid_input` error, because
+no call can satisfy both.
+
+When the policy removes every provider from a call's `order`, the options
+carry no `order` at all, so the gateway routes among the providers `only`
+allows instead of getting an empty list.
 
 ## A budget per organization
 
@@ -74,7 +105,7 @@ organization's quota on the `ai.cost` meter of the usage block, in micro-USD,
 and use the budget around each call:
 
 ```ts title="lib/ai/budget.ts"
-import { createGatewayBudget, gatewayCostOf } from "better-supabase/ai-sdk";
+import { createGatewayBudget, usageOf } from "better-supabase/ai-sdk";
 
 const budget = createGatewayBudget({ usage: serviceUsage });
 
@@ -82,13 +113,13 @@ export async function run(organizationId: string) {
   (await budget.check({ organizationId, estimateMicroUsd: 20_000 })).orThrow();
 
   const result = await generateText({ model, prompt });
-  const cost = gatewayCostOf(result);
+  const cost = usageOf(result);
 
   const settled = (await budget.settle({ organizationId, cost })).orThrow();
 
-  if (settled.pending && cost.generationId) {
+  if (settled.pending && cost.generationIds.length > 0) {
     await queue.enqueue("gateway-cost", {
-      generationId: cost.generationId,
+      generationIds: cost.generationIds,
       organizationId,
     });
   }
@@ -129,7 +160,11 @@ const decision = await budget
   .check({ organizationId, model: "openai/gpt-5", allowed })
   .orThrow();
 
-const options = governedGatewayOptions(context, policy, {}, decision);
+const options = gatewayOptions({
+  context,
+  policy,
+  downgrade: decision.downgrade,
+});
 
 const result = await generateText({
   model: gateway(decision.model ?? "openai/gpt-5"),
@@ -142,7 +177,7 @@ A downgrade is never silent:
 
 - `decision.downgrade` holds `from`, `to`, `usedBps` and the tier's `atBps`. Show
   it to the user, because the answers can be worse.
-- `governedGatewayOptions` adds the tag `downgraded-from:<model>`, which the
+- `gatewayOptions` adds the tag `downgraded-from:<model>`, which the
   gateway's usage reports can filter on. `genAiTelemetry` puts the same value on
   the span as `better_supabase.ai.downgraded_from`.
 - The response has the model that answered, so `settle` records its real cost.
@@ -155,48 +190,56 @@ budget that is used up still refuses the call, also with tiers.
 
 A downgraded call loses the fallback models you gave it in `models`. Otherwise
 the gateway would answer from an expensive one when the cheap model fails. Give
-the tier its own list in `fallbacks`. Without a policy, use
-`downgradedGatewayOptions(gateway, decision.downgrade)` on the options of
-`gatewayOptions`.
+the tier its own list in `fallbacks`.
 
 ## Cost rows
 
-`gatewayCostOf` reads a finished `generateText` or `streamText` result. It keeps
-what `usageOf` leaves out:
+`usageOf` reads a finished `generateText` or `streamText` result, or the
+`steps` of one. It is the one usage and cost reader:
 
-| Field                                                | Source                                                       |
-| ---------------------------------------------------- | ------------------------------------------------------------ |
-| `costMicroUsd`, `marketCostMicroUsd`, `generationId` | `providerMetadata.gateway`                                   |
-| `cacheReadTokens`, `cacheWriteTokens`                | `usage.inputTokenDetails`                                    |
-| `reasoningTokens`                                    | `usage.outputTokenDetails`                                   |
-| `byok`, `provider`                                   | the successful attempt in `providerMetadata.gateway.routing` |
-| `responseModel`, `finishReason`                      | the last step's `response.modelId` and `finishReason`        |
+| Field                                 | Source                                                       |
+| ------------------------------------- | ------------------------------------------------------------ |
+| `costMicroUsd`, `marketCostMicroUsd`  | the sum of `providerMetadata.gateway` over every step        |
+| `generationIds`, `generationId`       | every step's generation id, and the last one                 |
+| `cacheReadTokens`, `cacheWriteTokens` | `usage.inputTokenDetails`                                    |
+| `reasoningTokens`                     | `usage.outputTokenDetails`                                   |
+| `byok`, `provider`                    | the successful attempt in `providerMetadata.gateway.routing` |
+| `responseModel`, `finishReason`       | the last step's `response.modelId` and `finishReason`        |
 
 The token fields are the `TokenUsage` keys, named after the OpenTelemetry
 `gen_ai.usage.*` attributes (`TOKEN_USAGE_ATTRIBUTES` maps each one).
 `tokenUsageOf(usage)` reads them from an AI SDK `LanguageModelUsage`, and
-`usageOf`, `gatewayCostOf`, the run's `usage` object and its columns, and the
-meters all use the same keys.
+`usageOf`, the run's `usage` object and its columns, and the meters all use
+the same keys.
 
-`gatewayRunRelease` gives the argument for `runs.release` of the
-[chat block](/docs/blocks/ai-chat), with the extra token kinds in the run's
-`usage`. `gatewayCostEntries` gives the entries for `usage.recordMany`:
-`ai.cost`, `ai.market_cost` and one meter per token kind (`TOKEN_USAGE_METERS`).
-`meterTelemetry` writes the same meters for every call.
+`runRelease(status, usage, error)` gives the argument for `runs.release` of
+the [chat block](/docs/blocks/ai-chat), with the extra token kinds in the
+run's `usage`. `usageEntries(usage, meters, { countByok })` gives the entries
+for `usage.recordMany`: `ai.cost`, `ai.market_cost` (`COST_METERS`) and one
+meter per token kind (`TOKEN_USAGE_METERS`). `meterTelemetry` writes the same
+meters for every call.
 
-The gateway doesn't always have a cost in the response. `gatewayCostBackfill`
-is a queue handler that looks the generation up with `getGenerationInfo` and
-writes the run and the money meters. The gateway ingests a generation after
-the response, so a lookup can answer 404 for a short while: the handler throws
-`GatewayCostPendingError` and the queue retries. After `giveUpAfterSeconds`
-(24 hours by default) it returns with `gaveUp: true` instead of retrying forever.
-It uses the same idempotency key as `settle`, so a cost counts once.
+A tool loop makes one gateway generation per step, each with its own id and
+cost. Pass the result's `steps`, as a finished `generateText` result has
+them, so the cost of a run is the sum over its steps. `costMicroUsd` is
+`undefined` while one step has no cost yet.
+
+The gateway doesn't always have a cost in the response. `costBackfill` is a
+queue handler that looks every generation of the run up with
+`getGenerationInfo` and writes the summed cost to the run and the money
+meters. Its payload is `{ generationIds, runId, organizationId }`. The
+gateway ingests a generation after the response, so a lookup can answer 404
+for a short while: the handler throws `GatewayCostPendingError` and the queue
+retries. After `giveUpAfterSeconds` (24 hours by default) it writes the cost
+of the generations it knows and returns with `gaveUp: true` and the `missing`
+ids instead of retrying forever; `onGiveUp` gets the same ids. It uses the
+same idempotency key as `settle`, so a cost counts once.
 
 ```ts title="jobs/gateway-cost.ts"
 import { gateway } from "ai";
-import { gatewayCostBackfill } from "better-supabase/ai-sdk";
+import { costBackfill } from "better-supabase/ai-sdk";
 
-export const handler = gatewayCostBackfill({
+export const handler = costBackfill({
   chats: serviceChats,
   gateway,
   usage: serviceUsage,

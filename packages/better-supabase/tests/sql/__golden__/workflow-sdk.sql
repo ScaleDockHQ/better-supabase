@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
--- @bsb-block workflow-sdk@11 managed
--- @bsb-hash sha256:50449cc5e2a4687bfed43415fce3fd71809c431680dfd50ff2eb5727f8b36916
+-- @bsb-block workflow-sdk@12 managed
+-- @bsb-hash sha256:4a41983ab3c16f342d12da7e8e2188b03cd63400cf3994eb4dcf7778c6380a2c
 -- The tables of the Workflow SDK World (@workflow/world-postgres 5.8.1) in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on, a purge of ended runs, the purge backstops of zero-retention runs and the eve projection tables with the jobs that copy eve sessions into the blocks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -243,13 +243,17 @@ create table workflow.workflow_waits (
 
 create index workflow_waits_run_id_index ON workflow.workflow_waits USING btree (run_id);
 
--- One row per start idempotency key: startFor claims the key before it starts
--- a run, so two concurrent starts with one key start one run. run_id is null
--- while the start that claimed it is still running.
+-- One row per tenant and start idempotency key: startFor claims the key before
+-- it starts a run, so two concurrent starts with one key start one run, and
+-- two tenants can use the same key. tenant_id is the bsb.tenant attribute of
+-- the run, or '' for a start without a tenant, so those share one slot per
+-- key. run_id is null while the start that claimed it is still running.
 create table workflow.workflow_run_keys (
-  key text primary key constraint bsb_workflow_run_keys_key_check check (length(key) >= 1 and length(key) <= 500),
+  tenant_id text not null default '',
+  key text not null constraint bsb_workflow_run_keys_key_check check (length(key) >= 1 and length(key) <= 500),
   run_id character varying,
-  claimed_at timestamptz not null default now()
+  claimed_at timestamptz not null default now(),
+  primary key (tenant_id, key)
 );
 create index workflow_run_keys_run_id_idx on workflow.workflow_run_keys (run_id);
 -- The purge backstops of zero-retention runs. world-postgres adds one through
@@ -537,11 +541,12 @@ $$;
 revoke execute on function "better_supabase"."dispatch_workflow_deliveries"(integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."dispatch_workflow_deliveries"(integer) to service_role;
 
--- Claims a start key: claimed is true when this caller may start the run,
--- either because the key is new or because the start that claimed it left no
--- run for stale_after. Otherwise run_id is the run of the earlier start (null
--- while that start is still running).
-create or replace function "better_supabase"."workflow_claim_run_key"(run_key text, stale_after interval default '5 minutes')
+-- Claims a start key for a tenant (null for a start without one): claimed is
+-- true when this caller may start the run, either because the key is new or
+-- because the start that claimed it left no run for stale_after. Otherwise
+-- run_id is the run of the earlier start (null while that start is still
+-- running).
+create or replace function "better_supabase"."workflow_claim_run_key"(run_key text, tenant text default null, stale_after interval default '5 minutes')
 returns table (claimed boolean, run_id text)
 language plpgsql
 security definer
@@ -550,34 +555,34 @@ as $$
 #variable_conflict use_column
 begin
   return query
-    insert into workflow.workflow_run_keys as k (key) values (run_key)
-    on conflict (key) do update set claimed_at = now()
+    insert into workflow.workflow_run_keys as k (tenant_id, key) values (coalesce(tenant, ''), run_key)
+    on conflict (tenant_id, key) do update set claimed_at = now()
       where k.run_id is null and k.claimed_at < now() - coalesce(stale_after, interval '5 minutes')
     returning true, k.run_id::text;
   if not found then
-    return query select false, k.run_id::text from workflow.workflow_run_keys k where k.key = run_key;
+    return query select false, k.run_id::text from workflow.workflow_run_keys k where k.tenant_id = coalesce(tenant, '') and k.key = run_key;
   end if;
 end;
 $$;
 
 -- Records the run a claimed key started.
-create or replace function "better_supabase"."workflow_set_run_key"(run_key text, run text)
+create or replace function "better_supabase"."workflow_set_run_key"(run_key text, run text, tenant text default null)
 returns void
 language sql
 security definer
 set search_path = ''
 as $$
-  update workflow.workflow_run_keys set run_id = run, claimed_at = now() where key = run_key;
+  update workflow.workflow_run_keys k set run_id = run, claimed_at = now() where k.tenant_id = coalesce(tenant, '') and k.key = run_key;
 $$;
 
 -- Frees a key whose start failed before it created a run.
-create or replace function "better_supabase"."workflow_release_run_key"(run_key text)
+create or replace function "better_supabase"."workflow_release_run_key"(run_key text, tenant text default null)
 returns void
 language sql
 security definer
 set search_path = ''
 as $$
-  delete from workflow.workflow_run_keys where key = run_key and run_id is null;
+  delete from workflow.workflow_run_keys k where k.tenant_id = coalesce(tenant, '') and k.key = run_key and k.run_id is null;
 $$;
 
 -- Deletes up to batch terminal runs that ended more than older_than ago, with
@@ -970,12 +975,12 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."workflow_claim_run_key"(text, interval) from public, anon, authenticated;
-grant execute on function "better_supabase"."workflow_claim_run_key"(text, interval) to service_role;
-revoke execute on function "better_supabase"."workflow_set_run_key"(text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."workflow_set_run_key"(text, text) to service_role;
-revoke execute on function "better_supabase"."workflow_release_run_key"(text) from public, anon, authenticated;
-grant execute on function "better_supabase"."workflow_release_run_key"(text) to service_role;
+revoke execute on function "better_supabase"."workflow_claim_run_key"(text, text, interval) from public, anon, authenticated;
+grant execute on function "better_supabase"."workflow_claim_run_key"(text, text, interval) to service_role;
+revoke execute on function "better_supabase"."workflow_set_run_key"(text, text, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."workflow_set_run_key"(text, text, text) to service_role;
+revoke execute on function "better_supabase"."workflow_release_run_key"(text, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."workflow_release_run_key"(text, text) to service_role;
 revoke execute on function "better_supabase"."workflow_purge_runs"(interval, text[], integer, boolean) from public, anon, authenticated;
 grant execute on function "better_supabase"."workflow_purge_runs"(interval, text[], integer, boolean) to service_role;
 revoke execute on function "better_supabase"."workflow_purge_backstops"(integer) from public, anon, authenticated;
@@ -1000,7 +1005,7 @@ grant execute on function "better_supabase"."eve_session_mark"(text, text) to se
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
 -- @bsb-block-data workflow-sdk
--- @bsb-hash sha256:0f3d3af9f753158cc91396cfbb0a7b09984465ece2d4a313c63a9ab3add66e9a
+-- @bsb-hash sha256:3dd31d05573b3114a0c882ae27c1283f6c8e5bbcae141698c94fc7df06b70171
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -1019,14 +1024,14 @@ end
 $$;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('workflow-sdk', 11, 'managed')
+values ('workflow-sdk', 12, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
--- @bsb-block workflow-sdk@11 managed
--- @bsb-hash sha256:50449cc5e2a4687bfed43415fce3fd71809c431680dfd50ff2eb5727f8b36916
+-- @bsb-block workflow-sdk@12 managed
+-- @bsb-hash sha256:4a41983ab3c16f342d12da7e8e2188b03cd63400cf3994eb4dcf7778c6380a2c
 -- The tables of the Workflow SDK World (@workflow/world-postgres 5.8.1) in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on, a purge of ended runs, the purge backstops of zero-retention runs and the eve projection tables with the jobs that copy eve sessions into the blocks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1268,13 +1273,17 @@ create table workflow.workflow_waits (
 
 create index workflow_waits_run_id_index ON workflow.workflow_waits USING btree (run_id);
 
--- One row per start idempotency key: startFor claims the key before it starts
--- a run, so two concurrent starts with one key start one run. run_id is null
--- while the start that claimed it is still running.
+-- One row per tenant and start idempotency key: startFor claims the key before
+-- it starts a run, so two concurrent starts with one key start one run, and
+-- two tenants can use the same key. tenant_id is the bsb.tenant attribute of
+-- the run, or '' for a start without a tenant, so those share one slot per
+-- key. run_id is null while the start that claimed it is still running.
 create table workflow.workflow_run_keys (
-  key text primary key constraint bsb_workflow_run_keys_key_check check (length(key) >= 1 and length(key) <= 500),
+  tenant_id text not null default '',
+  key text not null constraint bsb_workflow_run_keys_key_check check (length(key) >= 1 and length(key) <= 500),
   run_id character varying,
-  claimed_at timestamptz not null default now()
+  claimed_at timestamptz not null default now(),
+  primary key (tenant_id, key)
 );
 create index workflow_run_keys_run_id_idx on workflow.workflow_run_keys (run_id);
 -- The purge backstops of zero-retention runs. world-postgres adds one through
@@ -1562,11 +1571,12 @@ $$;
 revoke execute on function "better_supabase"."dispatch_workflow_deliveries"(integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."dispatch_workflow_deliveries"(integer) to service_role;
 
--- Claims a start key: claimed is true when this caller may start the run,
--- either because the key is new or because the start that claimed it left no
--- run for stale_after. Otherwise run_id is the run of the earlier start (null
--- while that start is still running).
-create or replace function "better_supabase"."workflow_claim_run_key"(run_key text, stale_after interval default '5 minutes')
+-- Claims a start key for a tenant (null for a start without one): claimed is
+-- true when this caller may start the run, either because the key is new or
+-- because the start that claimed it left no run for stale_after. Otherwise
+-- run_id is the run of the earlier start (null while that start is still
+-- running).
+create or replace function "better_supabase"."workflow_claim_run_key"(run_key text, tenant text default null, stale_after interval default '5 minutes')
 returns table (claimed boolean, run_id text)
 language plpgsql
 security definer
@@ -1575,34 +1585,34 @@ as $$
 #variable_conflict use_column
 begin
   return query
-    insert into workflow.workflow_run_keys as k (key) values (run_key)
-    on conflict (key) do update set claimed_at = now()
+    insert into workflow.workflow_run_keys as k (tenant_id, key) values (coalesce(tenant, ''), run_key)
+    on conflict (tenant_id, key) do update set claimed_at = now()
       where k.run_id is null and k.claimed_at < now() - coalesce(stale_after, interval '5 minutes')
     returning true, k.run_id::text;
   if not found then
-    return query select false, k.run_id::text from workflow.workflow_run_keys k where k.key = run_key;
+    return query select false, k.run_id::text from workflow.workflow_run_keys k where k.tenant_id = coalesce(tenant, '') and k.key = run_key;
   end if;
 end;
 $$;
 
 -- Records the run a claimed key started.
-create or replace function "better_supabase"."workflow_set_run_key"(run_key text, run text)
+create or replace function "better_supabase"."workflow_set_run_key"(run_key text, run text, tenant text default null)
 returns void
 language sql
 security definer
 set search_path = ''
 as $$
-  update workflow.workflow_run_keys set run_id = run, claimed_at = now() where key = run_key;
+  update workflow.workflow_run_keys k set run_id = run, claimed_at = now() where k.tenant_id = coalesce(tenant, '') and k.key = run_key;
 $$;
 
 -- Frees a key whose start failed before it created a run.
-create or replace function "better_supabase"."workflow_release_run_key"(run_key text)
+create or replace function "better_supabase"."workflow_release_run_key"(run_key text, tenant text default null)
 returns void
 language sql
 security definer
 set search_path = ''
 as $$
-  delete from workflow.workflow_run_keys where key = run_key and run_id is null;
+  delete from workflow.workflow_run_keys k where k.tenant_id = coalesce(tenant, '') and k.key = run_key and k.run_id is null;
 $$;
 
 -- Deletes up to batch terminal runs that ended more than older_than ago, with
@@ -1995,12 +2005,12 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."workflow_claim_run_key"(text, interval) from public, anon, authenticated;
-grant execute on function "better_supabase"."workflow_claim_run_key"(text, interval) to service_role;
-revoke execute on function "better_supabase"."workflow_set_run_key"(text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."workflow_set_run_key"(text, text) to service_role;
-revoke execute on function "better_supabase"."workflow_release_run_key"(text) from public, anon, authenticated;
-grant execute on function "better_supabase"."workflow_release_run_key"(text) to service_role;
+revoke execute on function "better_supabase"."workflow_claim_run_key"(text, text, interval) from public, anon, authenticated;
+grant execute on function "better_supabase"."workflow_claim_run_key"(text, text, interval) to service_role;
+revoke execute on function "better_supabase"."workflow_set_run_key"(text, text, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."workflow_set_run_key"(text, text, text) to service_role;
+revoke execute on function "better_supabase"."workflow_release_run_key"(text, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."workflow_release_run_key"(text, text) to service_role;
 revoke execute on function "better_supabase"."workflow_purge_runs"(interval, text[], integer, boolean) from public, anon, authenticated;
 grant execute on function "better_supabase"."workflow_purge_runs"(interval, text[], integer, boolean) to service_role;
 revoke execute on function "better_supabase"."workflow_purge_backstops"(integer) from public, anon, authenticated;
@@ -2025,7 +2035,7 @@ grant execute on function "better_supabase"."eve_session_mark"(text, text) to se
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
 -- @bsb-block-data workflow-sdk
--- @bsb-hash sha256:0f3d3af9f753158cc91396cfbb0a7b09984465ece2d4a313c63a9ab3add66e9a
+-- @bsb-hash sha256:3dd31d05573b3114a0c882ae27c1283f6c8e5bbcae141698c94fc7df06b70171
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -2044,14 +2054,14 @@ end
 $$;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('workflow-sdk', 11, 'managed')
+values ('workflow-sdk', 12, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
--- @bsb-block workflow-sdk@11 managed
--- @bsb-hash sha256:fce2a0dc3110c0eed46abfbb2801e3893b91467ccabb477d97e3693b9cb7e908
+-- @bsb-block workflow-sdk@12 managed
+-- @bsb-hash sha256:1e127c8bd841db2a0bc6add5bffc159eb87a332e58d463e84b260fb718975a41
 -- The tables of the Workflow SDK World (@workflow/world-postgres 5.8.1) in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on, a purge of ended runs, the purge backstops of zero-retention runs and the eve projection tables with the jobs that copy eve sessions into the blocks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2298,13 +2308,17 @@ create table workflow.workflow_waits (
 
 create index workflow_waits_run_id_index ON workflow.workflow_waits USING btree (run_id);
 
--- One row per start idempotency key: startFor claims the key before it starts
--- a run, so two concurrent starts with one key start one run. run_id is null
--- while the start that claimed it is still running.
+-- One row per tenant and start idempotency key: startFor claims the key before
+-- it starts a run, so two concurrent starts with one key start one run, and
+-- two tenants can use the same key. tenant_id is the bsb.tenant attribute of
+-- the run, or '' for a start without a tenant, so those share one slot per
+-- key. run_id is null while the start that claimed it is still running.
 create table workflow.workflow_run_keys (
-  key text primary key constraint bsb_workflow_run_keys_key_check check (length(key) >= 1 and length(key) <= 500),
+  tenant_id text not null default '',
+  key text not null constraint bsb_workflow_run_keys_key_check check (length(key) >= 1 and length(key) <= 500),
   run_id character varying,
-  claimed_at timestamptz not null default now()
+  claimed_at timestamptz not null default now(),
+  primary key (tenant_id, key)
 );
 create index workflow_run_keys_run_id_idx on workflow.workflow_run_keys (run_id);
 -- The purge backstops of zero-retention runs. world-postgres adds one through
@@ -2592,11 +2606,12 @@ $$;
 revoke execute on function "app_private"."dispatch_workflow_deliveries"(integer) from public, anon, authenticated;
 grant execute on function "app_private"."dispatch_workflow_deliveries"(integer) to service_role;
 
--- Claims a start key: claimed is true when this caller may start the run,
--- either because the key is new or because the start that claimed it left no
--- run for stale_after. Otherwise run_id is the run of the earlier start (null
--- while that start is still running).
-create or replace function "app_private"."workflow_claim_run_key"(run_key text, stale_after interval default '5 minutes')
+-- Claims a start key for a tenant (null for a start without one): claimed is
+-- true when this caller may start the run, either because the key is new or
+-- because the start that claimed it left no run for stale_after. Otherwise
+-- run_id is the run of the earlier start (null while that start is still
+-- running).
+create or replace function "app_private"."workflow_claim_run_key"(run_key text, tenant text default null, stale_after interval default '5 minutes')
 returns table (claimed boolean, run_id text)
 language plpgsql
 security definer
@@ -2605,34 +2620,34 @@ as $$
 #variable_conflict use_column
 begin
   return query
-    insert into workflow.workflow_run_keys as k (key) values (run_key)
-    on conflict (key) do update set claimed_at = now()
+    insert into workflow.workflow_run_keys as k (tenant_id, key) values (coalesce(tenant, ''), run_key)
+    on conflict (tenant_id, key) do update set claimed_at = now()
       where k.run_id is null and k.claimed_at < now() - coalesce(stale_after, interval '5 minutes')
     returning true, k.run_id::text;
   if not found then
-    return query select false, k.run_id::text from workflow.workflow_run_keys k where k.key = run_key;
+    return query select false, k.run_id::text from workflow.workflow_run_keys k where k.tenant_id = coalesce(tenant, '') and k.key = run_key;
   end if;
 end;
 $$;
 
 -- Records the run a claimed key started.
-create or replace function "app_private"."workflow_set_run_key"(run_key text, run text)
+create or replace function "app_private"."workflow_set_run_key"(run_key text, run text, tenant text default null)
 returns void
 language sql
 security definer
 set search_path = ''
 as $$
-  update workflow.workflow_run_keys set run_id = run, claimed_at = now() where key = run_key;
+  update workflow.workflow_run_keys k set run_id = run, claimed_at = now() where k.tenant_id = coalesce(tenant, '') and k.key = run_key;
 $$;
 
 -- Frees a key whose start failed before it created a run.
-create or replace function "app_private"."workflow_release_run_key"(run_key text)
+create or replace function "app_private"."workflow_release_run_key"(run_key text, tenant text default null)
 returns void
 language sql
 security definer
 set search_path = ''
 as $$
-  delete from workflow.workflow_run_keys where key = run_key and run_id is null;
+  delete from workflow.workflow_run_keys k where k.tenant_id = coalesce(tenant, '') and k.key = run_key and k.run_id is null;
 $$;
 
 -- Deletes up to batch terminal runs that ended more than older_than ago, with
@@ -3025,12 +3040,12 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "app_private"."workflow_claim_run_key"(text, interval) from public, anon, authenticated;
-grant execute on function "app_private"."workflow_claim_run_key"(text, interval) to service_role;
-revoke execute on function "app_private"."workflow_set_run_key"(text, text) from public, anon, authenticated;
-grant execute on function "app_private"."workflow_set_run_key"(text, text) to service_role;
-revoke execute on function "app_private"."workflow_release_run_key"(text) from public, anon, authenticated;
-grant execute on function "app_private"."workflow_release_run_key"(text) to service_role;
+revoke execute on function "app_private"."workflow_claim_run_key"(text, text, interval) from public, anon, authenticated;
+grant execute on function "app_private"."workflow_claim_run_key"(text, text, interval) to service_role;
+revoke execute on function "app_private"."workflow_set_run_key"(text, text, text) from public, anon, authenticated;
+grant execute on function "app_private"."workflow_set_run_key"(text, text, text) to service_role;
+revoke execute on function "app_private"."workflow_release_run_key"(text, text) from public, anon, authenticated;
+grant execute on function "app_private"."workflow_release_run_key"(text, text) to service_role;
 revoke execute on function "app_private"."workflow_purge_runs"(interval, text[], integer, boolean) from public, anon, authenticated;
 grant execute on function "app_private"."workflow_purge_runs"(interval, text[], integer, boolean) to service_role;
 revoke execute on function "app_private"."workflow_purge_backstops"(integer) from public, anon, authenticated;
@@ -3055,7 +3070,7 @@ grant execute on function "app_private"."eve_session_mark"(text, text) to servic
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
 -- @bsb-block-data workflow-sdk
--- @bsb-hash sha256:0f3d3af9f753158cc91396cfbb0a7b09984465ece2d4a313c63a9ab3add66e9a
+-- @bsb-hash sha256:3dd31d05573b3114a0c882ae27c1283f6c8e5bbcae141698c94fc7df06b70171
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -3074,14 +3089,14 @@ end
 $$;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('workflow-sdk', 11, 'managed')
+values ('workflow-sdk', 12, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
--- @bsb-block workflow-sdk@11 managed
--- @bsb-hash sha256:7cb94c3e01d0271bfede4f7e80549298a4f90d13edaca0985facdbed133c842f
+-- @bsb-block workflow-sdk@12 managed
+-- @bsb-hash sha256:89543c866f0852f13af84c4fdaed2d4332ff2864e3a410f1ac711149ef6a1659
 -- The tables of the Workflow SDK World (@workflow/world-postgres 5.8.1) in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on, a purge of ended runs, the purge backstops of zero-retention runs and the eve projection tables with the jobs that copy eve sessions into the blocks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3323,13 +3338,17 @@ create table workflow.workflow_waits (
 
 create index workflow_waits_run_id_index ON workflow.workflow_waits USING btree (run_id);
 
--- One row per start idempotency key: startFor claims the key before it starts
--- a run, so two concurrent starts with one key start one run. run_id is null
--- while the start that claimed it is still running.
+-- One row per tenant and start idempotency key: startFor claims the key before
+-- it starts a run, so two concurrent starts with one key start one run, and
+-- two tenants can use the same key. tenant_id is the bsb.tenant attribute of
+-- the run, or '' for a start without a tenant, so those share one slot per
+-- key. run_id is null while the start that claimed it is still running.
 create table workflow.workflow_run_keys (
-  key text primary key constraint bsb_workflow_run_keys_key_check check (length(key) >= 1 and length(key) <= 500),
+  tenant_id text not null default '',
+  key text not null constraint bsb_workflow_run_keys_key_check check (length(key) >= 1 and length(key) <= 500),
   run_id character varying,
-  claimed_at timestamptz not null default now()
+  claimed_at timestamptz not null default now(),
+  primary key (tenant_id, key)
 );
 create index workflow_run_keys_run_id_idx on workflow.workflow_run_keys (run_id);
 -- The purge backstops of zero-retention runs. world-postgres adds one through
@@ -3617,11 +3636,12 @@ $$;
 revoke execute on function "better_supabase"."dispatch_workflow_deliveries"(integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."dispatch_workflow_deliveries"(integer) to service_role;
 
--- Claims a start key: claimed is true when this caller may start the run,
--- either because the key is new or because the start that claimed it left no
--- run for stale_after. Otherwise run_id is the run of the earlier start (null
--- while that start is still running).
-create or replace function "better_supabase"."workflow_claim_run_key"(run_key text, stale_after interval default '5 minutes')
+-- Claims a start key for a tenant (null for a start without one): claimed is
+-- true when this caller may start the run, either because the key is new or
+-- because the start that claimed it left no run for stale_after. Otherwise
+-- run_id is the run of the earlier start (null while that start is still
+-- running).
+create or replace function "better_supabase"."workflow_claim_run_key"(run_key text, tenant text default null, stale_after interval default '5 minutes')
 returns table (claimed boolean, run_id text)
 language plpgsql
 security definer
@@ -3630,34 +3650,34 @@ as $$
 #variable_conflict use_column
 begin
   return query
-    insert into workflow.workflow_run_keys as k (key) values (run_key)
-    on conflict (key) do update set claimed_at = now()
+    insert into workflow.workflow_run_keys as k (tenant_id, key) values (coalesce(tenant, ''), run_key)
+    on conflict (tenant_id, key) do update set claimed_at = now()
       where k.run_id is null and k.claimed_at < now() - coalesce(stale_after, interval '5 minutes')
     returning true, k.run_id::text;
   if not found then
-    return query select false, k.run_id::text from workflow.workflow_run_keys k where k.key = run_key;
+    return query select false, k.run_id::text from workflow.workflow_run_keys k where k.tenant_id = coalesce(tenant, '') and k.key = run_key;
   end if;
 end;
 $$;
 
 -- Records the run a claimed key started.
-create or replace function "better_supabase"."workflow_set_run_key"(run_key text, run text)
+create or replace function "better_supabase"."workflow_set_run_key"(run_key text, run text, tenant text default null)
 returns void
 language sql
 security definer
 set search_path = ''
 as $$
-  update workflow.workflow_run_keys set run_id = run, claimed_at = now() where key = run_key;
+  update workflow.workflow_run_keys k set run_id = run, claimed_at = now() where k.tenant_id = coalesce(tenant, '') and k.key = run_key;
 $$;
 
 -- Frees a key whose start failed before it created a run.
-create or replace function "better_supabase"."workflow_release_run_key"(run_key text)
+create or replace function "better_supabase"."workflow_release_run_key"(run_key text, tenant text default null)
 returns void
 language sql
 security definer
 set search_path = ''
 as $$
-  delete from workflow.workflow_run_keys where key = run_key and run_id is null;
+  delete from workflow.workflow_run_keys k where k.tenant_id = coalesce(tenant, '') and k.key = run_key and k.run_id is null;
 $$;
 
 -- Deletes up to batch terminal runs that ended more than older_than ago, with
@@ -4050,12 +4070,12 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."workflow_claim_run_key"(text, interval) from public, anon, authenticated;
-grant execute on function "better_supabase"."workflow_claim_run_key"(text, interval) to service_role;
-revoke execute on function "better_supabase"."workflow_set_run_key"(text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."workflow_set_run_key"(text, text) to service_role;
-revoke execute on function "better_supabase"."workflow_release_run_key"(text) from public, anon, authenticated;
-grant execute on function "better_supabase"."workflow_release_run_key"(text) to service_role;
+revoke execute on function "better_supabase"."workflow_claim_run_key"(text, text, interval) from public, anon, authenticated;
+grant execute on function "better_supabase"."workflow_claim_run_key"(text, text, interval) to service_role;
+revoke execute on function "better_supabase"."workflow_set_run_key"(text, text, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."workflow_set_run_key"(text, text, text) to service_role;
+revoke execute on function "better_supabase"."workflow_release_run_key"(text, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."workflow_release_run_key"(text, text) to service_role;
 revoke execute on function "better_supabase"."workflow_purge_runs"(interval, text[], integer, boolean) from public, anon, authenticated;
 grant execute on function "better_supabase"."workflow_purge_runs"(interval, text[], integer, boolean) to service_role;
 revoke execute on function "better_supabase"."workflow_purge_backstops"(integer) from public, anon, authenticated;
@@ -4090,32 +4110,32 @@ as $$ select "better_supabase"."dispatch_workflow_deliveries"($1) $$;
 revoke execute on function "api"."dispatch_workflow_deliveries"(integer) from public, anon, authenticated;
 grant execute on function "api"."dispatch_workflow_deliveries"(integer) to service_role;
 
-create or replace function "api"."workflow_claim_run_key"(run_key text, stale_after interval default '5 minutes')
+create or replace function "api"."workflow_claim_run_key"(run_key text, tenant text default null, stale_after interval default '5 minutes')
 returns table (claimed boolean, run_id text)
 language sql
 security invoker
 set search_path = ''
-as $$ select * from "better_supabase"."workflow_claim_run_key"($1, $2) $$;
-revoke execute on function "api"."workflow_claim_run_key"(text, interval) from public, anon, authenticated;
-grant execute on function "api"."workflow_claim_run_key"(text, interval) to service_role;
+as $$ select * from "better_supabase"."workflow_claim_run_key"($1, $2, $3) $$;
+revoke execute on function "api"."workflow_claim_run_key"(text, text, interval) from public, anon, authenticated;
+grant execute on function "api"."workflow_claim_run_key"(text, text, interval) to service_role;
 
-create or replace function "api"."workflow_set_run_key"(run_key text, run text)
+create or replace function "api"."workflow_set_run_key"(run_key text, run text, tenant text default null)
 returns void
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."workflow_set_run_key"($1, $2) $$;
-revoke execute on function "api"."workflow_set_run_key"(text, text) from public, anon, authenticated;
-grant execute on function "api"."workflow_set_run_key"(text, text) to service_role;
+as $$ select "better_supabase"."workflow_set_run_key"($1, $2, $3) $$;
+revoke execute on function "api"."workflow_set_run_key"(text, text, text) from public, anon, authenticated;
+grant execute on function "api"."workflow_set_run_key"(text, text, text) to service_role;
 
-create or replace function "api"."workflow_release_run_key"(run_key text)
+create or replace function "api"."workflow_release_run_key"(run_key text, tenant text default null)
 returns void
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."workflow_release_run_key"($1) $$;
-revoke execute on function "api"."workflow_release_run_key"(text) from public, anon, authenticated;
-grant execute on function "api"."workflow_release_run_key"(text) to service_role;
+as $$ select "better_supabase"."workflow_release_run_key"($1, $2) $$;
+revoke execute on function "api"."workflow_release_run_key"(text, text) from public, anon, authenticated;
+grant execute on function "api"."workflow_release_run_key"(text, text) to service_role;
 
 create or replace function "api"."workflow_purge_runs"(older_than interval default '30 days', statuses text[] default array['completed', 'failed', 'cancelled'], batch integer default 500, skip_unprojected boolean default false)
 returns integer
@@ -4243,7 +4263,7 @@ grant execute on function "api"."eve_session_mark"(text, text) to service_role;
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
 -- @bsb-block-data workflow-sdk
--- @bsb-hash sha256:0f3d3af9f753158cc91396cfbb0a7b09984465ece2d4a313c63a9ab3add66e9a
+-- @bsb-hash sha256:3dd31d05573b3114a0c882ae27c1283f6c8e5bbcae141698c94fc7df06b70171
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -4262,6 +4282,6 @@ end
 $$;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('workflow-sdk', 11, 'managed')
+values ('workflow-sdk', 12, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

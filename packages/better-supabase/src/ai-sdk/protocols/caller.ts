@@ -1,7 +1,7 @@
 import type { UIMessageChunk } from "ai";
 
 import type { AuthSession } from "../../auth/view.ts";
-import type { AssistantContext } from "../chat/assistant.ts";
+import type { AssistantContext } from "../chat/assistant-types.ts";
 
 import { getBodyCapped } from "../../core/block-helpers.ts";
 import { methodNotAllowed, statusProblem } from "../../core/problem.ts";

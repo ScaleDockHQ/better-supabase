@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type {
   HarnessRouteAgent,
@@ -185,6 +185,23 @@ describe("harnessRoute", () => {
     });
     expect(f.row()?.status).toBe("idle");
     expect(f.calls.at(-1)).toEqual(["unlock"]);
+  });
+
+  it("ends the turn without waitUntil: the session goes idle and the lock is released", async () => {
+    const f = fakes();
+
+    const response = await route(f).respond(
+      post({ chatId: "c1", prompt: "hi" }),
+      { userId: "u" },
+    );
+
+    expect(response.status).toBe(200);
+
+    await vi.waitFor(() => {
+      expect(f.calls.at(-1)).toEqual(["unlock"]);
+    });
+
+    expect(f.row()?.status).toBe("idle");
   });
 
   it("restores a stored session by its run", async () => {

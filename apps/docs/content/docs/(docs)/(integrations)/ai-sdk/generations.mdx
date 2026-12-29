@@ -112,8 +112,10 @@ const { object, submit, isLoading } = useAssistantObject({
    default). When `run` throws, the route answers with
    [`aiErrorToDbError`](/docs/ai-sdk/chat#errors).
 4. Streams the text. After it ended, `onFinish` gets the input, the whole
-   text, the model and the usage, through `waitUntil`; without `waitUntil`
-   it doesn't run.
+   text, the model and the usage. With `waitUntil` the platform keeps the
+   function alive for it and sees a throw. Without `waitUntil` it still runs,
+   a throw is dropped, and a platform that freezes the function after the
+   response may cut it short.
 
 ## Transcribe recordings
 

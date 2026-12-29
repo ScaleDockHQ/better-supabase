@@ -1,4 +1,4 @@
-import type { Inbox } from "../blocks/inbox/inbox.ts";
+import type { Inbox } from "../blocks/inbox/contract.ts";
 import type {
   Conversation,
   DeliveryStatus,

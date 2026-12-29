@@ -11,8 +11,8 @@ import { problemResponse } from "../../core/problem.ts";
 import { ok } from "../../core/result.ts";
 import { aiErrorToDbError } from "../errors.ts";
 import { saveGeneratedFiles } from "../files/files.ts";
-import { governedGatewayOptions } from "../gateway-policy.ts";
-import { gatewayOptions, problem429 } from "../gateway.ts";
+import { gatewayOptions } from "../gateway-options.ts";
+import { problem429 } from "../gateway.ts";
 import { badRequest, getJson } from "../http.ts";
 
 async function governedOptions(
@@ -27,12 +27,14 @@ async function governedOptions(
   };
 
   if (read === undefined) {
-    return ok(gatewayOptions(base));
+    return ok(gatewayOptions({ context: base }));
   }
 
   const policy = await read(context.organizationId);
 
-  return policy.ok ? governedGatewayOptions(base, policy.data) : policy;
+  return policy.ok
+    ? gatewayOptions({ context: base, policy: policy.data })
+    : policy;
 }
 
 /** Who asks for one media generation. */

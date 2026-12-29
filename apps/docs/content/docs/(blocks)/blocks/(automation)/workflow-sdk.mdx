@@ -36,7 +36,9 @@ SUPABASE_DB_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
 
 The entry's default export is `createWorld()`, which reads its options from
 the environment, so the SDK and tools that select a World by package name
-load it without code. To build one yourself, call `createSupabaseWorld`:
+load it without code. `worldOptionsFromEnv()` returns those options, for a
+World that takes most of them from the environment and sets a few in code.
+To build one yourself, call `createSupabaseWorld`:
 
 ```ts title="lib/world.ts"
 import { createSupabaseWorld } from "better-supabase/workflow-sdk/world";
@@ -95,7 +97,7 @@ deliveries before the World gives up on it, the same budget as
 write).
 
 The World speaks the `@workflow/world` protocol in
-`WORKFLOW_WORLD_PROTOCOL` (5.3.0 for `workflow` 5.7) and stores its tables
+`WORKFLOW_WORLD_PROTOCOL` (5.5.2 for `workflow` 5.13) and stores its tables
 in the shape of the `@workflow/world-postgres` version in
 `WORLD_POSTGRES_VERSION`. It passes the `@workflow/world-testing` suite.
 The `conformance` job in `.github/workflows/verify.yml` runs that suite
@@ -134,21 +136,43 @@ back from the chunks present at the first read. Setting `connection:
 `transaction` mode the underlying World still holds one idle `LISTEN`
 connection that nothing waits on.
 
+With your own `pool`, the World reads the mode from the options the pool
+keeps: its `connectionString`, or else its `port`. The connection string in
+the environment plays no part, because it describes another pool. A pool
+with neither, such as `new Pool()` configured through the `PG*` variables,
+makes `createSupabaseWorld` throw a `TypeError` until you pass `connection`:
+
+```ts
+createSupabaseWorld({ pool, connection: "transaction" });
+```
+
 Messages carry the
 `x-vqs-message-delivery-count` and `x-vqs-message-created-at` headers that
 `@workflow/world-postgres` sends, and `queueBatch` writes a batch in one
-statement. `world.start()` calls `assertWorldMigrations()`, which compares
-the installed `drizzle` migrations with the hashes in
-`WORLD_POSTGRES_MIGRATIONS` and throws a `MigrationDrift` error when they
-differ.
+statement. The World runs its start-up checks once, on the first message a
+process queues or in `world.start()`, whichever comes first. They call
+`assertWorldMigrations()`, which compares the installed `drizzle` migrations
+with the hashes in `WORLD_POSTGRES_MIGRATIONS`, and warn about a missing
+encryption key. `world.start()` throws a `MigrationDrift` error when the
+migrations differ. A message that finds the drift is still queued, because it
+is stored before the check runs, and the World logs the error once.
 
 `openHooks()` returns each hook's `metadata` decoded from `metadata_cbor`
 when the run key can open it, and falls back to the `metadata` column
 otherwise. Payloads sealed for another recipient stay closed.
 
+### Run keys per tenant
+
+`workflow-sdk` version 12 keys `workflow.workflow_run_keys` on `tenant_id` and `key`, and
+`workflow_claim_run_key`, `workflow_set_run_key` and `workflow_release_run_key` take the tenant.
+Upgrade the SQL module first (`better-supabase upgrade`), then deploy the app: the World of this
+release calls the functions with the tenant, which version 11 does not have. The upgrade fills
+`tenant_id` from the `bsb.tenant` attribute of each key's run. A World of your own that
+implements `runKeys` takes the tenant as the last argument of `claim`, `set` and `release`.
+
 ### Rolling out 5.8
 
-`workflow` 5.13.1 and eve 1.21 need `@workflow/world` 5.5.2 and
+`workflow` 5.13.1 and eve 1.29 need `@workflow/world` 5.5.2 and
 `@workflow/world-postgres` 5.8.1. Upgrade the SQL module first
 (`better-supabase upgrade`), then deploy the app. `workflow-sdk` version 11
 adds `workflow_events.consumed_through`, `workflow_runs.app_prefix`, two
@@ -240,9 +264,9 @@ stack, list the host of a plain HTTP route in the Vault secret
 pg_net sends in one second (`pg_net.batch_size`, 200 by default), and
 `options.timeout` (30,000 ms by default) is capped at 60,000 ms.
 
-In poll mode, the first message a process queues starts its poller, and
-`world.start()` also queues the runs that were active when the last
-process stopped. Call it once at startup, for example from
+In poll mode, the first message a process queues starts its poller and runs
+the start-up checks, and `world.start()` also queues the runs that were
+active when the last process stopped. Call it once at startup, for example from
 `instrumentation.ts`, and only where a process stays up: on a serverless
 host every instance would start a poller, so use `pg_net` there and call
 `start()` in `next dev` only.
@@ -345,7 +369,8 @@ With a 32-byte master key (base64 or hex) in `encryptionKey` or the Vault
 secret `workflow_encryption_key`, the World derives an AES-256 key per run
 with HKDF-SHA256, and the SDK stores the run's inputs, outputs and step
 data encrypted. Without one, they are stored as JSON in the `workflow`
-schema, and `world.start()` logs a warning outside development and test.
+schema, and the World logs a warning with its start-up checks outside
+development and test.
 When Vault can't be read, the World doesn't fall back to unencrypted data:
 the read fails, and the next one tries Vault again. Run attributes such as
 `$eve.title` stay plain text.
@@ -388,8 +413,8 @@ The same scan without a key finds the message, so the scan can see it.
 A run's `getWritable()` stream is stored chunk by chunk, so a client that
 drops its connection can read on from where it stopped.
 `resumeStreamResponse(run, { startIndex })` returns the stream from
-`startIndex` and sets the `x-workflow-stream-tail-index` header to the index
-of the last chunk written so far:
+`startIndex` and sets the `x-workflow-stream-tail-index` header
+(`STREAM_TAIL_INDEX_HEADER`) to the index of the last chunk written so far:
 
 ```ts title="app/api/runs/[id]/stream/route.ts"
 import { resumeStreamResponse } from "better-supabase/workflow-sdk";
@@ -448,7 +473,8 @@ export async function POST(request: Request, { params }) {
 ```
 
 A hook token in a link or an email is not enough to resume the run:
-`authorizeHook` also checks who is asking. `can` is your permission check,
+`authorizeHook` also checks who is asking, and throws a `HookForbiddenError`
+(`status: 403`) for a caller it refuses. `can` is your permission check,
 for example a call to `member_can(auth.uid(), tenant, permission)`.
 
 ### Approvals that expire
@@ -487,6 +513,27 @@ later `createHook`. The handle is disposable: `using handle =
 approvalWaiter.create(token)` releases the hook when the block ends, and
 `wait` also releases it.
 
+When the request exists before the hook, pass `decided`: a step that returns
+the decision of a request that is already decided, and `undefined` while it is
+open. `wait` calls it once, after the hook exists and before it waits, and
+resumes with what it returns. A decision made before the hook existed wakes
+nothing, and this read is what finds it. With a `schema`, the decision it
+returns is checked like a woken one.
+
+```ts title="workflows/approve-invoice.ts"
+async function decisionOf(approvalId: string) {
+  "use step";
+  const request = await approvals.get(approvalId).orThrow();
+  if (request.status === "pending") return undefined;
+  return { approved: request.status === "approved" };
+}
+
+const outcome = await approvalWaiter.wait<{ approved: boolean }>(approvalId, {
+  expiresAt,
+  decided: () => decisionOf(approvalId),
+});
+```
+
 The code that records the decision wakes the run once it has checked the
 approver:
 
@@ -500,9 +547,11 @@ With the [approvals](/docs/blocks/approvals) block, use the request's id as
 the token and let `wakeOnApproval(event)` do the waking from your outbox
 consumer: it resumes the run for `approval.approved`, `approval.rejected`,
 `approval.expired` and `approval.cancelled` with `{ approved, status,
-requestId, decidedBy, comment }`, and ignores a request no run waits on.
+requestId, decidedBy, comment }`.
 `decidedBy` is the user whose decision ended the request and `comment` that
 decision's comment; both are `null` for an expired or cancelled request.
+`APPROVAL_OUTCOME_EVENTS` lists those four types, for the `types` of the
+consumer.
 
 A runner that creates its hook before the request exists, with a token of
 its own such as its run and node, passes `token` to map the outcome to it.
@@ -516,7 +565,25 @@ await wakeOnApproval(event, approvalWaiter, {
 
 `wake` retries a missing hook up to four times, with a short pause, because an
 approver can decide before the run reaches `createHook`; after that it throws
-`HookNotFoundError`, which `wakeOnApproval` ignores.
+`HookNotFoundError`.
+
+A wake that finds no hook has two causes: no run waits on the request, or the
+run has not reached its hook yet. `wakeOnApproval` cannot tell them apart, so
+for a decision made in the last 30 seconds it throws `ApprovalWakeMissedError`
+(`code: "APPROVAL_WAKE_MISSED"`) instead of acknowledging the event. Let the
+error leave your outbox handler: the consumer counts a failed attempt, backs
+off and delivers the event again, and the next delivery wakes the run once its
+hook exists. After 30 seconds a missed wake is acknowledged, and
+`approval.expired` always is, because the run's own `expiresAt` ends that
+wait. The window starts at the event's `createdAt`, so pass the outbox event
+as you received it.
+
+`retryMissedForMs` changes the window. Keep it below the time your consumer
+retries an event for, or the event ends in the dead letters. An app whose
+approvals mostly have no run waiting returns `undefined` from `token` for
+those, which skips the wake, or sets `retryMissedForMs: 0`, which acknowledges
+every missed wake. Use `0` as well when you call `wakeOnApproval` outside a
+consumer, where nothing redelivers the event.
 
 `wait` resolves `{ status: "resumed", payload }` or `{ status: "expired" }`,
 and returns `expired` at once for a deadline that has passed. `wake`
@@ -706,7 +773,10 @@ Dynamic workflows are experimental in the Workflow SDK. With
 `WORKFLOW_EXPERIMENTAL_DYNAMIC_WORKFLOWS=1`, `graphStarter` compiles the
 published version's graph again on every start and runs that source; it
 never runs the `compiled` form stored with the version. Source over 128 KiB
-fails to publish. Node ids are 1 to 100 letters, digits, underscores or
+fails to publish. `DYNAMIC_WORKFLOWS_ENV` is the name of that variable and
+`DYNAMIC_SOURCE_MAX_BYTES` the limit, and `compiledGraphOf(value)` returns a
+stored `compiled` value as a `CompiledGraph`, or `undefined` when it is not
+one. Node ids are 1 to 100 letters, digits, underscores or
 hyphens, in `validateGraph` and in `validate_workflow_graph`. Without it, `graphStarter` starts `executor`, a static
 `"use workflow"` function that walks the stored graph with `executeGraph`
 and takes the same branches. Either way a run carries `bsb.definition`,
@@ -716,6 +786,99 @@ that already ran returns the first run.
 `nodeRunReporter` records each step node's status, output and error in
 `workflow_node_runs` for the canvas. A record that fails never fails the
 step.
+
+## Starting runs as the caller
+
+`startFor(context, workflow, args)` is `start` for the caller in `context`.
+The run carries the `bsb.tenant` and `bsb.actor` attributes, so
+`workflow_runs` lists it to the tenant and the actor under RLS.
+`WORKFLOW_ATTRIBUTES` names every attribute the World copies into
+`workflow_runs` (`tenant`, `actor`, `key`, `subject`, `publisher` and the
+rest), and `WORKFLOW_SDK_ENGINE` is the engine name those rows carry.
+
+Pass `workflowContext(context)` as an argument when a step has to act as the
+caller: it is the part of the context that may be stored with a run, and
+`bsb.forContext(context)` in a step runs as that user under RLS.
+`contextAttributes(context)` returns the same identity as run attributes, for
+a start you make with the SDK's own `start`.
+
+```ts title="app/actions.ts"
+import { startFor, workflowContext } from "better-supabase/workflow-sdk";
+
+const run = await startFor(context, onboarding, [workflowContext(context)]);
+```
+
+`startChild(context, workflow, args)` starts a run from a step of another
+run, with the `workflowContext` the parent received. The child carries the
+parent's tenant, actor, ticket and `subject`, so the same people see it.
+
+`startOnEvent(workflow, { types, runAs })` returns an outbox handler that
+starts the workflow for each matching event, keyed by the event's id so a
+redelivered batch starts nothing twice. The run starts as the `runAs`
+publisher, capped to its permission keys; the event's actor is recorded as
+`bsb.trigger` and grants nothing.
+
+```ts title="lib/outbox.ts"
+import { startOnEvent } from "better-supabase/workflow-sdk";
+
+await outbox.consume(
+  "invoice-workflows",
+  startOnEvent(chaseInvoice, {
+    types: ["invoice.overdue"],
+    runAs: { publisher: serviceUserId, permissions: ["invoice.read"] },
+  }),
+);
+```
+
+`registerWorkflowLifecycle` writes `workflow_sdk.run_completed` and
+`workflow_sdk.run_failed` events. `workflowSdkEvents` holds their types for
+`onBlockEvent` and for outbox consumers.
+
+### One run per thread
+
+A chat thread or an inbox conversation should have one run at a time.
+`startForThread` admits the run together with a start hook on a token made of
+the tenant and the thread id, so two starts that race admit one run. The other
+resolves to that run with `started: false`.
+
+```ts title="lib/turns.ts"
+import {
+  resumeThreadHook,
+  startForThread,
+  threadRun,
+} from "better-supabase/workflow-sdk";
+
+const { run, started } = await startForThread(
+  context,
+  answerThread,
+  [workflowContext(context), message],
+  { threadId: thread.id },
+);
+
+if (!started) {
+  // The thread is busy: hand the message to the running run.
+  await resumeThreadHook(thread.id, message, {
+    tenant: context.tenant,
+    token: (runId) => `next-message:${runId}`,
+  });
+}
+```
+
+`threadRun(threadId, { tenant })` returns the thread's running run, or
+`undefined` when it has none. `resumeThreadHook(threadId, payload, { tenant,
+token })` resumes a hook of that run: `token` builds the hook's token from the
+run id, since the run creates the hook itself. It resolves to
+`{ runId, resumed }`, or to `undefined` when the thread has no run. `resumed`
+is `false` when the run has not created the hook, and the payload is then not
+delivered. An error of the World that is not a missing hook rejects.
+The stop button of a chat uses it with the turn's stop token (see
+[Turns](/docs/chat-sdk/turns#stopping-a-turn)).
+
+The token is free again when the run ends, so the next message starts a new
+run. `threadRunToken(threadId, tenant)` returns the token for a lookup of your
+own. One thread id in two tenants names two runs. `startForThread` needs a
+World with atomic start hooks: the Supabase, Postgres, Vercel and Local
+Worlds.
 
 ## Start options and bulk cancel
 
@@ -737,6 +900,11 @@ and `resumeHook(token)` reaches the run at once. Use `idempotencyKey` when the W
 atomic start hooks. The hook needs a World that supports them, and `minRetentionMs` needs hook
 retention.
 
+When the World cannot confirm whether a start with a hook was queued or admitted
+(`WorkflowStartError`), `startFor` repeats the start with the same token, up to three times in
+total. The token admits one run, so the repeat either becomes that run or resolves to the one
+that did. A start without a hook is not repeated, because nothing would stop a second run.
+
 `startOnce` makes the key a promise: every start with `key` resolves to the run the first one
 created, also when they race. With `registry` (the service-role `createWorkflows(...).runs`) the
 key is claimed on `workflow_runs`, unique per tenant, under a lease of `lease` seconds (default
@@ -754,9 +922,14 @@ const run = await startOnce(context, syncWorkflow, [installationId], {
 ```
 
 Without a `registry`, `startOnce` claims the key in the World, so it works without the
-`workflows` block. The Supabase World has run keys for it. On the Vercel, Postgres and Local
-Worlds it starts the run with a start hook whose token holds the tenant and the key, and a
-start that loses the race resolves to the run that owns the token.
+`workflows` block. The Supabase World has run keys for it: a row per tenant and key in
+`workflow.workflow_run_keys`. On the Vercel, Postgres and Local Worlds it starts the run with a
+start hook whose token holds the tenant and the key, and a start that loses the race resolves to
+the run that owns the token.
+
+A key belongs to the tenant of the context on every path, so two tenants that use the same key
+each get their own run, and neither can reach the other's. Starts without a tenant share one
+key space of their own. `startFor` with an `idempotencyKey` scopes the key the same way.
 
 ```ts
 const run = await startOnce(context, exportWorkflow, [exportId], {
@@ -769,8 +942,9 @@ start (one hour by default). After that, `startOnce` finds the run by its `bsb.k
 `bsb.tenant` attributes for as long as the World lists it, so a key can start a second run once
 the World has deleted the first. Pass `registry` when a key has to outlive the run's data. With
 your own `hook`, its token claims the key instead, so give one key the same token every time. On
-a World with neither run keys nor atomic start hooks, `startOnce` throws
-`WorkflowRunKeysMissingError`.
+a World with neither run keys nor atomic start hooks, `startOnce` rejects with
+`WorkflowRunKeysMissingError`. It also rejects, and never throws when called, for a key that is
+empty or longer than 500 characters and for a `lease` or `keyRetentionMs` below 1.
 
 ### Runs on the Vercel World
 
@@ -781,7 +955,9 @@ so pass a service-role `createWorkflows(...).runs` as `mirror` to `startFor`
 records the run as `queued` with the tenant, actor, subject and principal from
 its attributes, and the lifecycle hooks record `completed` or `failed`. Both
 writes use the engine name `workflow-sdk`, the same as the trigger, and are best
-effort: a failed write is logged and the start or the run goes on. A run
+effort: a failed write is logged and the start or the run goes on. The
+lifecycle hooks report no cancel, so pass the same `runs` as `mirror` to
+`cancelRuns` and `cancelTenantRuns`, which then record `cancelled`. A run
 cancelled from the dashboard is not reported, because the SDK reports only the
 end states this process writes.
 
@@ -799,21 +975,33 @@ const run = await startFor(context, syncWorkflow, [installationId], {
 });
 ```
 
-`cancelTenantRuns` cancels every pending or running run of a tenant, for an offboarded or
-suspended organization. It lists the runs through `world.analytics`, then cancels them in
-batches of 100 with `runs.cancelMany` when the World has it and one run at a time otherwise
-(the Supabase World has no `cancelMany`, so the SDK's own fallback applies). It returns a
-`Result` and never throws for a World error: run ids that failed come back in `failed`, and
-calling it again is safe.
+`cancelRuns(runIds)` cancels the runs you name, and `cancelTenantRuns(tenant)` every pending
+or running run of a tenant, for an offboarded or suspended organization; it lists them through
+`world.analytics`. Both cancel the same way: in batches of 100 (`batch`) with
+`runs.cancelMany` when the World has it, and `concurrency` runs at a time (10) otherwise (the
+Supabase World has no `cancelMany`, so the SDK's own cancel applies). Both return a `Result`
+with the same three lists of run ids and never throw for a World error:
+
+| Field       | Runs                                                                     |
+| ----------- | ------------------------------------------------------------------------ |
+| `cancelled` | Cancelled by this call                                                   |
+| `settled`   | Already cancelled, finished or not found                                 |
+| `failed`    | `{ runId, error }` for each cancel that failed; calling it again is safe |
 
 ```ts
-import { cancelTenantRuns } from "better-supabase/workflow-sdk";
+import { cancelRuns, cancelTenantRuns } from "better-supabase/workflow-sdk";
 
-const { requested, cancelled, settled, failed } = await cancelTenantRuns(
-  organizationId,
-  { reason: "organization suspended" },
-).orThrow();
+const { cancelled, settled, failed } = await cancelTenantRuns(organizationId, {
+  reason: "organization suspended",
+  mirror: runs,
+}).orThrow();
+
+await cancelRuns([runId], { reason: "superseded", mirror: runs }).orThrow();
 ```
+
+`mirror` is for a World that does not copy its runs to the `workflows` module, such as the
+Vercel World: each run that is cancelled, by this call or before it, is recorded there as
+`cancelled`. The write is best effort, like the other mirror writes.
 
 ## Analytics
 

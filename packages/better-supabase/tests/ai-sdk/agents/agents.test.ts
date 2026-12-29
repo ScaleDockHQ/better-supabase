@@ -165,10 +165,71 @@ describe("createAgentRuntime", () => {
 
     const call = vi.mocked(pick).mock.results[0]?.value as MockLanguageModelV4;
 
-    expect(call.doGenerateCalls[0]?.prompt[0]).toEqual({
-      role: "system",
-      content: "Follow the rules\n\nBe brief",
+    // The app's rules and the agent's own instructions are two system
+    // messages, so a change to the agent leaves the rules cached.
+    expect(call.doGenerateCalls[0]?.prompt.slice(0, 2)).toMatchObject([
+      { role: "system", content: "Follow the rules" },
+      { role: "system", content: "Be brief" },
+    ]);
+  });
+
+  it("pins the tool order and marks the cached prompt parts", async () => {
+    const mock = model("Done");
+
+    const runtime = createAgentRuntime({
+      authorizeModel: false,
+      agent: agent(),
+      model: () => mock,
+      tools: { c: echo("c"), a: echo("a"), b: echo("b") },
+      policies: { a: "auto", b: "auto", c: "auto" },
+      instructions: "Follow the rules",
+      gateway: { chatId: "chat1" },
+      promptCache: { toolOrder: ["b", "a"] },
     });
+
+    await runtime.generate({ prompt: "Hi" });
+
+    const call = mock.doGenerateCalls[0];
+    const marker = { anthropic: { cacheControl: { type: "ephemeral" } } };
+
+    // Pinned tools first, the rest by name; the marker ends the pinned ones.
+    expect(call?.tools?.map((entry) => entry.name)).toEqual(["b", "a", "c"]);
+    expect(call?.tools?.[1]).toMatchObject({ providerOptions: marker });
+    expect(call?.tools?.[0]).not.toHaveProperty("providerOptions.anthropic");
+    expect(call?.tools?.[2]).not.toHaveProperty("providerOptions.anthropic");
+
+    expect(call?.prompt[0]).toMatchObject({
+      role: "system",
+      content: "Follow the rules",
+      providerOptions: marker,
+    });
+    expect(call?.prompt[1]).not.toHaveProperty("providerOptions.anthropic");
+
+    expect(call?.providerOptions?.["gateway"]).toMatchObject({
+      caching: "auto",
+      sessionId: "chat:chat1",
+    });
+  });
+
+  it("sends an unmarked prompt without promptCache", async () => {
+    const mock = model("Done");
+
+    const runtime = createAgentRuntime({
+      authorizeModel: false,
+      agent: agent(),
+      model: () => mock,
+      tools: { a: echo("a") },
+      policies: { a: "auto" },
+      gateway: { chatId: "chat1" },
+    });
+
+    await runtime.generate({ prompt: "Hi" });
+
+    const call = mock.doGenerateCalls[0];
+
+    expect(JSON.stringify(call?.prompt)).not.toContain("cacheControl");
+    expect(JSON.stringify(call?.tools)).not.toContain("cacheControl");
+    expect(call?.providerOptions?.["gateway"]).not.toHaveProperty("caching");
   });
 
   it("chains the app's prepareCall and prepareStep and exposes the tenant to telemetry", async () => {
@@ -191,7 +252,7 @@ describe("createAgentRuntime", () => {
 
         return {};
       },
-      compact: { toolCalls: "before-last-message" },
+      compact: { afterInputTokens: 0, toolCalls: "before-last-message" },
       settings: { toolCallConcurrency: 2 },
       telemetry: {
         integrations: [

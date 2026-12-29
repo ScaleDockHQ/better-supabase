@@ -12,6 +12,9 @@ export {
   connectAll,
   type ConnectAllOptions,
   type ConnectAllResult,
+} from "./connect-all.ts";
+
+export {
   type ConnectedTools,
   connectTools,
   type ConnectToolsOptions,

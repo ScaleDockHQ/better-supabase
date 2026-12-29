@@ -13,6 +13,7 @@ import {
   getWorkflowMetadata,
   getWritable,
   setAttributes,
+  sleep,
 } from "workflow";
 
 import {
@@ -32,6 +33,7 @@ function turn(
     createHook,
     getWritable,
     setAttributes,
+    sleep,
     agent,
     step: chatStep,
   });

@@ -20,6 +20,7 @@ import type { Conversation, InboxMessage } from "../blocks/inbox/types.ts";
 import type { MessageFile } from "../blocks/messaging/messaging.ts";
 import type { DbError, DbErrorKind } from "../core/errors.ts";
 import type { AsyncResult } from "../core/result.ts";
+import type { InboxThread } from "./inbox-adapter-types.ts";
 
 import { isRecord, toInstant } from "../core/block-helpers.ts";
 
@@ -224,4 +225,35 @@ export async function* textOnly(
       yield chunk.text;
     }
   }
+}
+
+/** The thread id of an inbox conversation: `inbox:<inbox id>:<conversation id>`. */
+export function inboxThreadId(thread: InboxThread): string {
+  return `${PREFIX}${thread.inboxId}:${thread.conversationId}`;
+}
+
+/**
+ * Splits an inbox thread id. Throws a `ChatError` with code `INVALID_THREAD_ID`
+ * for any other shape, including the older `inbox:<conversation id>` form.
+ */
+export function decodeInboxThreadId(threadId: string): InboxThread {
+  const rest = threadId.startsWith(PREFIX) ? threadId.slice(PREFIX.length) : "";
+  const split = rest.lastIndexOf(":");
+
+  if (split <= 0 || split === rest.length - 1) {
+    throw new ChatError(
+      `"${threadId}" is not an inbox thread id`,
+      "INVALID_THREAD_ID",
+    );
+  }
+
+  return {
+    inboxId: rest.slice(0, split),
+    conversationId: rest.slice(split + 1),
+  };
+}
+
+/** The conversation id of an inbox thread id. */
+export function conversationIdOf(threadId: string): string {
+  return decodeInboxThreadId(threadId).conversationId;
 }

@@ -19,6 +19,7 @@ import { aiChatPagesSql } from "./ai-chat-pages.ts";
 import { aiChatParticipants } from "./ai-chat-participants.ts";
 import { aiChatSharing } from "./ai-chat-sharing.ts";
 import { chatSubjectCheck, chatSubjectFunctions } from "./ai-chat-subjects.ts";
+import { chatSummaryFunctions } from "./ai-chat-summary.ts";
 import {
   asText,
   assignments,
@@ -61,6 +62,8 @@ function chatJson(
       ["active_stream_id", "activeStream"],
       ["active_run_id", "activeRun"],
       ["last_message_at", "lastMessageAt"],
+      ["summary", "summary"],
+      ["summary_through_id", "summaryThrough"],
       ["created_at", "createdAt"],
       ["updated_at", "updatedAt"],
     ],
@@ -530,7 +533,7 @@ ${aiChatPagesSql(ctx, names, {
 })}
 
 ${chatSubjectFunctions(ctx, names, (row) => chatJson(ctx, names, row))}
-
+${chatSummaryFunctions(ctx, names)}
 ${aiChatParticipants(ctx, names)}
 
 ${aiChatSharing(ctx, names)}

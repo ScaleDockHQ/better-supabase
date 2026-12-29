@@ -7,9 +7,9 @@ import {
   DEFAULT_BLOCK_SCHEMA,
   leaseHeartbeat,
   run,
-  sleep,
   toInstant,
 } from "../../core/block-helpers.ts";
+import { sleep } from "../../core/sleep.ts";
 import { transportRows } from "./backends.ts";
 
 /** Where `createLeases` stores leases: a service SQL connection or transport. */

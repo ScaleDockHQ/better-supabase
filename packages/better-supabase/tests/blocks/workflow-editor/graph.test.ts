@@ -10,6 +10,7 @@ import {
   executeGraph,
   graphRunFields,
 } from "../../../src/blocks/workflow-editor/executor.ts";
+import { validateGraph } from "../../../src/blocks/workflow-editor/graph-validate.ts";
 import {
   approved,
   conditionOf,
@@ -22,7 +23,6 @@ import {
   getPath,
   topologicalOrder,
   isBuiltinNodeKind,
-  validateGraph,
 } from "../../../src/blocks/workflow-editor/graph.ts";
 import { defineNodeKind } from "../../../src/blocks/workflow-editor/node-kinds.ts";
 import { CUSTOM_GRAPH, CUSTOM_KINDS, fakeRuntime, GRAPH } from "./fixture.ts";

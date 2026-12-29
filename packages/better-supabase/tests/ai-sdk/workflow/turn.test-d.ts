@@ -3,11 +3,12 @@ import type { UIMessage } from "ai";
 import { describe, expectTypeOf, it } from "vitest";
 
 import type {
-  DurableTurnAgentOptions,
-  DurableTurnAgentResult,
   DurableChatOptions,
+  DurableTurnAgentOptions,
   DurableTurnDeps,
   DurableTurnInput,
+  DurableTurnStep,
+  TurnPassResult,
 } from "../../../src/ai-sdk/workflow/index.ts";
 
 interface Settings {
@@ -39,7 +40,9 @@ describe("durable turn types", () => {
   });
 
   it("accepts an error on the agent result", () => {
-    expectTypeOf<DurableTurnAgentResult["error"]>().toEqualTypeOf<unknown>();
+    expectTypeOf<
+      TurnPassResult<DurableTurnStep>["error"]
+    >().toEqualTypeOf<unknown>();
   });
 
   it("builds the context from the turn of the app's UI message type", () => {

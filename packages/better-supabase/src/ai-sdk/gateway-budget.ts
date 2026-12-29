@@ -1,11 +1,10 @@
 import type { Usage, UsageStatus } from "../blocks/usage/usage.ts";
-import type { GatewayCost, GatewayCostMeters } from "./gateway-cost.ts";
-import type { GatewayOptions } from "./gateway-options.ts";
+import type { AiUsage, AiUsageMeters } from "./usage.ts";
 
 import { dbError } from "../core/errors.ts";
 import { AsyncResult, err, ok } from "../core/result.ts";
 import { nowInstant } from "../core/temporal.ts";
-import { gatewayCostEntries } from "./gateway-cost.ts";
+import { usageEntries } from "./usage.ts";
 
 /** Where an organization stands against its AI budget. */
 export interface GatewayBudgetStatus {
@@ -65,7 +64,7 @@ export interface GatewayBudgetOptions {
   /** The meter that holds micro-USD. Default `ai.cost`. */
   readonly meter?: string;
   /** The meters `settle` writes besides the money meter. */
-  readonly meters?: GatewayCostMeters;
+  readonly meters?: AiUsageMeters;
   /**
    * Count a call a tenant's own provider key served. Default `false`: the
    * tenant pays that provider, so it doesn't use up the organization's budget.
@@ -97,7 +96,7 @@ export interface GatewayBudgetCheck {
 
 export interface GatewayBudgetSettle {
   readonly organizationId: string;
-  readonly cost: GatewayCost;
+  readonly cost: AiUsage;
 }
 
 /** What `settle` did. */
@@ -106,7 +105,7 @@ export interface GatewayBudgetSettled {
   readonly recorded: boolean;
   /**
    * `true` when the response had no cost yet, so nothing money-related was
-   * written: enqueue `gatewayCostBackfill` for the generation.
+   * written: enqueue `costBackfill` for the generation.
    */
   readonly pending: boolean;
 }
@@ -130,40 +129,12 @@ export interface GatewayBudget {
    * `quota_exceeded` (meter, limit, `retryAfter` seconds) when the budget is
    * used up. Otherwise the model to call: with `tiers`, an organization that
    * used enough of its budget gets the tier's model and a `downgrade` that says
-   * so. Pass the decision to `governedGatewayOptions`, which puts it in the
-   * call's telemetry.
+   * so. Pass the decision to `gatewayOptions`, which puts it in the call's
+   * telemetry.
    */
   check(input: GatewayBudgetCheck): AsyncResult<GatewayBudgetDecision>;
   /** Writes the cost of a finished call once, keyed by its generation id. */
   settle(input: GatewayBudgetSettle): AsyncResult<GatewayBudgetSettled>;
-}
-
-/** The tag that says which model a downgraded call asked for. */
-const DOWNGRADED_FROM = "downgraded-from:";
-
-/**
- * Gateway options for a downgraded call: the tag `downgraded-from:<model>`,
- * which the gateway's reports and the GenAI spans show, and the tier's own
- * fallbacks. The fallbacks the call had are dropped, because the gateway would
- * answer from the expensive model again when the cheap one fails.
- */
-export function downgradedGatewayOptions(
-  options: GatewayOptions,
-  downgrade: GatewayModelDowngrade | undefined,
-): GatewayOptions {
-  if (downgrade === undefined) {
-    return options;
-  }
-
-  return {
-    ...Object.fromEntries(
-      Object.entries(options).filter(([key]) => key !== "models"),
-    ),
-    ...(downgrade.fallbacks.length === 0
-      ? {}
-      : { models: [...downgrade.fallbacks] }),
-    tags: [...(options.tags ?? []), `${DOWNGRADED_FROM}${downgrade.from}`],
-  };
 }
 
 /** The tiers, highest first. Throws for a list that can't be meant. */
@@ -314,7 +285,7 @@ export function createGatewayBudget(
     settle: ({ organizationId, cost }) => {
       const pending = cost.costMicroUsd === undefined;
 
-      const entries = gatewayCostEntries(cost, meters, {
+      const entries = usageEntries(cost, meters, {
         ...(options.countByok === undefined
           ? {}
           : { countByok: options.countByok }),

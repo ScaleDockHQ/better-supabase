@@ -95,9 +95,13 @@ function fakePool(): { pool: Pool; queries: string[] } {
     return { rows: [] };
   });
 
-  // SAFETY: the World only calls query and end on its pool.
+  // SAFETY: the World only reads options and calls query and end on its pool.
   return {
-    pool: { query, end: async () => undefined } as unknown as Pool,
+    pool: {
+      query,
+      end: async () => undefined,
+      options: { connectionString: "postgres://u:p@db.test:5432/db" },
+    } as unknown as Pool,
     queries,
   };
 }

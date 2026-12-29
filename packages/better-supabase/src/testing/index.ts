@@ -24,6 +24,18 @@ export type {
 
 export { expectDbBudget } from "./budget.ts";
 
+export {
+  expectCacheReuse,
+  expectStablePromptPrefix,
+  promptPrefixDifference,
+} from "./prompt-cache.ts";
+
+export type {
+  CacheReuseOptions,
+  CacheStep,
+  PromptPrefixDifference,
+} from "./prompt-cache.ts";
+
 export { fakeBudgetParser } from "./budget-parser.ts";
 
 export { expectInstant } from "./instant.ts";

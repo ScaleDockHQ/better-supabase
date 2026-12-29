@@ -88,34 +88,38 @@ const result = streamText({
   model: "openai/gpt-5-mini",
   messages,
   providerOptions: gatewayOptions({
-    userId,
-    organizationId,
-    chatId,
-    feature: "chat",
+    context: { userId, organizationId, chatId, feature: "chat" },
   }),
 });
 
-const usage = usageOf({
-  usage: await result.usage,
-  finalStep: await result.finalStep,
-});
+const usage = usageOf({ usage: await result.usage, steps: await result.steps });
 ```
 
-`usage` is the total of every step and `finalStep.providerMetadata` carries
-the gateway's generation id and cost. `usageOf` still reads the 0.31 names
-(`totalUsage`, `providerMetadata`) when the new ones are missing.
+`usage` is the total of every step. Each step is one gateway generation, and
+its `providerMetadata` carries that generation's id and cost, so `usageOf`
+adds the cost up over `steps` and keeps every id in `generationIds`. The cost
+is `undefined` while one step has none. Without `usage`, the steps' own
+token counts are added up, which is all a generation that failed half way
+has.
 
 `user` is always `userId`, the caller from the verified session: a `user`
-in the second argument (gateway options such as `order`) is dropped, so a
-request body or a model can't change whom the spend is billed to. `tags`
-in the context adds the app's tags after `org:`, `chat:` and `feature:`.
+in `options` (gateway options such as `order`) is dropped, so a request body
+or a model can't change whom the spend is billed to. `tags` in the context
+adds the app's tags after `org:`, `chat:` and `feature:`. The same builder
+takes a tenant's `keys`, `promptCache`, a budget `downgrade` and the
+organization's `policy`; see [Gateway](/docs/ai-sdk/gateway#typed-gateway-options).
 The [agent runtime](/docs/ai-sdk/agents#ai-gateway-attribution) sets both
 for every model call.
 
-`usageOf` returns the token counts, the gateway's `generationId` and the
+`usageOf` returns the token counts, the gateway's `generationIds` and the
 cost in micro-dollars when the gateway reported it. `usageEntries(usage)`
-turns it into entries for the [usage block](/docs/blocks/usage)
-(`ai.input_tokens` and `ai.output_tokens` by default), and
+turns it into entries for the [usage block](/docs/blocks/usage): input,
+output, cache read, cache write and reasoning tokens on the
+`TOKEN_USAGE_METERS` (`ai.input_tokens`, `ai.output_tokens`,
+`ai.cache_read_tokens`, `ai.cache_write_tokens` and `ai.reasoning_tokens`),
+and the cost and market cost on `COST_METERS` (`ai.cost` and
+`ai.market_cost`). A meter with a zero quantity
+is left out. Then
 `usageQuota(usage, meter)` is the quota check `createAssistant` takes: it
 returns a `quota_exceeded` error with `retryAfter` when the meter is used up.
 `problem429(error)` is the RFC 9457 response for it, with `Retry-After`. A third argument, `{ extra, headers, format }`, adds members and headers to the answer.
@@ -158,7 +162,7 @@ const summary = await messaging
 ```
 
 With `providers`, the [AI providers block](/docs/blocks/ai-keys), each
-summary goes through [`tenantGatewayOptions`](/docs/ai-sdk/providers), so a
+summary sends the tenant's keys as [`byok`](/docs/ai-sdk/providers), so a
 tenant with a saved key pays for its own summaries. `instructions` replaces
 the default prompt and `gateway` adds AI Gateway options such as `order`.
 
@@ -185,10 +189,16 @@ export const handlers = {
 };
 ```
 
-`costBackfill` reads the exact cost from `gateway.getGenerationInfo` once
-the gateway has it, writes it to the run (`runs.setCost`) and, with
-`usage`, records it once per generation. `createAssistant` enqueues it
-when the answer arrives without a cost. `modelCatalogRefresh` copies
+`costBackfill` reads the exact cost of every generation of a run from
+`gateway.getGenerationInfo` once the gateway has it, writes the sum to the
+run (`runs.setCost`) and, with `usage`, records it once per run. Its payload
+is `{ generationIds, runId, organizationId }`. `createAssistant` enqueues it
+when the answer arrives without a cost. While the gateway has no cost for a
+generation, the handler throws `GatewayCostPendingError` and the queue
+retries. After `giveUpAfterSeconds` (24 hours by default) it writes the cost
+of the generations it knows, calls `onGiveUp` with the ids it has no cost
+for and returns. A cost of zero is written to the run and not recorded on
+the meter. `modelCatalogRefresh` copies
 `gateway.getAvailableModels()` into `ai_model_catalog`, language models by
 default, with `plans` deciding which entitlements may use each model. Run it
 on a schedule.
