@@ -39,6 +39,20 @@ export const operations = [approveOrder];
 export const POST = operationRoute(approveOrder);
 ```
 
+## Idempotency keys of block operations
+
+`blockOperations(config)` calls the SQL functions of the installed blocks. Pass
+`claims` in the operation context to make an `idempotencyKey` protect a retry:
+the second call with the same key returns the stored result and doesn't call the
+function again.
+
+Without `claims`, only `inventory.adjust` honors the key, because `adjust_stock`
+is the only one of these functions with an `idempotency_key` argument. The other
+operations run again on a retry.
+
+`assets.hold` and `assets.release_hold` need the `holds` option of the `assets`
+block, which creates their functions.
+
 ## Record actions and `status_state`
 
 Declare `actions` on a state machine in `blocks["state-machine"].options.machines`
