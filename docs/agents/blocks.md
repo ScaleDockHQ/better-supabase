@@ -63,7 +63,7 @@ codemod; a new block uses the convention from the start.
    block's name words (`AI_EVAL_` for `ai-evals`) or an entity noun listed in
    `hints.allowlist` of `api/naming.json`; `ACTOR_`, `CREDENTIAL_`,
    `IMPORT_ITEM_` and `NUMBER_` come from shared cores. A block has one key:
-   its manifest name is also its SQL module name (`tests/blocks/registry.test.ts`
+   its manifest name is also its SQL module name (`tests/blocks/composition.test.ts`
    lists the second modules a block installs).
 9. SQL functions are named through `ctx.fn`, from the entity singular:
    `create_<entity>`, `update_<entity>`, `get_<entity>`, `list_<entities>`,
