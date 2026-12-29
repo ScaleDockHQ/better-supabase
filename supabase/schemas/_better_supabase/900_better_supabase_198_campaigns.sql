@@ -1,6 +1,6 @@
 -- better-supabase module: campaigns
 -- @bsb-block campaigns@1 managed
--- @bsb-hash sha256:bf2b8cde3be77fea7d6c68cf42db70aed7e16095a2cb4154a71f23293e64a8be
+-- @bsb-hash sha256:374150f26248762ccc732e9ab10d354df4753a6d18c77a914458ab57c0ef6d79
 -- Marketing campaigns to a segment: per-channel consent checked at send time, a suppression list that holds back an address on every channel, throttled batches for your sender, bounce, complaint and one-click unsubscribe feedback, and conversions attributed to the campaign that reached the record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1794,6 +1794,29 @@ create trigger bsb_updated_at
   before update on "better_supabase"."campaign_recipients"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What campaigns declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_campaigns"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"campaigns","level":5,"operations":{"read":"campaigns.read","write":"campaigns.write","send":"campaigns.send","manage":"campaigns.manage"},"tables":[
+  {"name":"better_supabase.campaigns","table":"\"better_supabase\".\"campaigns\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.campaign_recipients","table":"\"better_supabase\".\"campaign_recipients\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.campaign_suppressions","table":"\"better_supabase\".\"campaign_suppressions\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.campaign_conversions","table":"\"better_supabase\".\"campaign_conversions\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.campaign_test_sends","table":"\"better_supabase\".\"campaign_test_sends\"","user":"sent_by","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_campaigns"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_campaigns"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

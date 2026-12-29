@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_148_consents.sql
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
--- @bsb-hash sha256:c0f27e29589d60ec94a9fac32aa6d3ffd241442b48e2519132b768afa9cc873a
+-- @bsb-hash sha256:a7f52b38ed8e7acce95a3c549868fe87ec5f4c4cbf13ebca30cda481e9f91a91
 -- Consent per record and purpose: the purposes an organization asks consent for with their lawful basis and version, each decision with who made it (the person or a representative) and its signature, form or file as evidence, withdrawals and expiry. consent_active() answers whether processing may go ahead.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1395,6 +1395,19 @@ create trigger bsb_updated_at before update on "better_supabase"."consent_purpos
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What consents declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_consents"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"consents","level":4,"operations":{"read":"consents.read","record":"consents.record","manage":"consents.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_consents"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_consents"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_148_consents.sql
 -- better-supabase module: consents
 -- @bsb-block-data consents
@@ -1412,7 +1425,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_148_consents.sql
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
--- @bsb-hash sha256:9050b449de313bc9803014ece9899418ec2735381c14b13ebaf89c33ee9a7939
+-- @bsb-hash sha256:78fc65b7bf67563f1889a96c0351a2dcd64fecb6b59c074df2d4766e03cc6882
 -- Consent per record and purpose: the purposes an organization asks consent for with their lawful basis and version, each decision with who made it (the person or a representative) and its signature, form or file as evidence, withdrawals and expiry. consent_active() answers whether processing may go ahead.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3025,6 +3038,24 @@ create trigger bsb_updated_at before update on "better_supabase"."consent_purpos
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What consents declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_consents"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"consents","level":4,"operations":{"read":"consents.read","record":"consents.record","manage":"consents.manage"},"tables":[
+  {"name":"better_supabase.consent_purposes","table":"\"better_supabase\".\"consent_purposes\"","tenant":"tenant_id"},
+  {"name":"better_supabase.consents","table":"\"better_supabase\".\"consents\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.consent_signals","table":"\"better_supabase\".\"consent_signals\"","user":"created_by","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.consent_receipts","table":"\"better_supabase\".\"consent_receipts\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_consents"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_consents"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.consents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"consent","event_prefix":"consent"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.consent_purposes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"consent_purpose","event_prefix":"consent_purpose","archive_column":"archived_at"}');
@@ -3054,7 +3085,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_148_consents.sql
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
--- @bsb-hash sha256:df8e480fca26b8cbc9eb1dd700d51242dcf8b3ab4cec3c3cd3f3cf3024e4f592
+-- @bsb-hash sha256:6dc5fabe560af650fd61c57b3952e9fd3e50801d965595bdc8771837f58cbc9b
 -- Consent per record and purpose: the purposes an organization asks consent for with their lawful basis and version, each decision with who made it (the person or a representative) and its signature, form or file as evidence, withdrawals and expiry. consent_active() answers whether processing may go ahead.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4453,6 +4484,19 @@ create trigger bsb_updated_at before update on "app_private"."consent_purposes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What consents declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_consents"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"consents","level":4,"operations":{"read":"consents.read","record":"consents.record","manage":"consents.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_consents"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_consents"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_148_consents.sql
 -- better-supabase module: consents
 -- @bsb-block-data consents
@@ -4470,7 +4514,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_148_consents.sql
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
--- @bsb-hash sha256:078cb8e5c325d9814a4bb82d5453bb37393c4dd53247b0cfa8daa43e3ca63c35
+-- @bsb-hash sha256:dd0c7a42b87473a646200e7dfde44710270253f17024e6b97e2c332aa37e707c
 -- Consent per record and purpose: the purposes an organization asks consent for with their lawful basis and version, each decision with who made it (the person or a representative) and its signature, form or file as evidence, withdrawals and expiry. consent_active() answers whether processing may go ahead.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5864,6 +5908,19 @@ create trigger bsb_updated_at before update on "better_supabase"."consent_purpos
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What consents declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_consents"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"consents","level":4,"operations":{"read":"consents.read","record":"consents.record","manage":"consents.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_consents"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_consents"() to service_role;
+
 -- blocks.consents.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -6040,7 +6097,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_148_consents.sql
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
--- @bsb-hash sha256:245a4bc3ae9b3476389ff0cb03a39f37e57de144f5ac8966906c33a2a23e1686
+-- @bsb-hash sha256:dc8584e559e9ca6cc0eba71cb43a4f5e24b7291922d0216c0b54c5465159a150
 -- Consent per record and purpose: the purposes an organization asks consent for with their lawful basis and version, each decision with who made it (the person or a representative) and its signature, form or file as evidence, withdrawals and expiry. consent_active() answers whether processing may go ahead.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7425,6 +7482,19 @@ create trigger bsb_updated_at before update on "better_supabase"."consent_purpos
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What consents declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_consents"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"consents","level":4,"operations":{"read":"consents.read","record":"consents.record","manage":"consents.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_consents"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_consents"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_148_consents.sql
 -- better-supabase module: consents
 -- @bsb-block-data consents
@@ -7442,7 +7512,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_148_consents.sql
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
--- @bsb-hash sha256:f25e1b09e3f4bd30993edb8ef4aeaaea5fbbce05b67e0bbb3d96ed781b52152b
+-- @bsb-hash sha256:ad9526b7212ba0fc96fd8daf93b74aba7385f52f1feacab9cf1c3a74652fb353
 -- Consent per record and purpose: the purposes an organization asks consent for with their lawful basis and version, each decision with who made it (the person or a representative) and its signature, form or file as evidence, withdrawals and expiry. consent_active() answers whether processing may go ahead.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8835,6 +8905,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."consent_receipts" as
 create trigger bsb_updated_at before update on "better_supabase"."consent_purposes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What consents declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_consents"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"consents","level":4,"operations":{"read":"consents.read","record":"consents.record","manage":"consents.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_consents"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_consents"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_148_consents.sql
 -- better-supabase module: consents

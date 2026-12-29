@@ -62,15 +62,26 @@ needs Docker and runs in `nightly.yml`.
 
 ### After merging main into a branch
 
-Several block functions, such as `better_supabase.data_lifecycle_tables`,
-`request_subject_export` and `operation_permission`, are one body built from
-every installed block. Two branches that each add a block produce a third body
-when they meet, so each merge of `main` into a block branch needs a migration
-that recreates them. Generate that migration once, after the last merge and
-right before the push, and check that a second diff reports no schema changes:
-a migration per merge, each pushed, stays in the history for good, because a
-pushed migration never changes. Fourteen `*_merge_feature_blocks.sql` files
-from the 0.109.0 wave, 2.4 MB together, each superseded the one before.
+Each block declares its tables and permission keys in its own SQL file, as
+`better_supabase.block_manifest_<block>()`. The shared functions, such as
+`data_lifecycle_tables`, `request_subject_export` and `operation_permission`,
+read every manifest when they run, so adding a block doesn't change them, and two
+branches that each add one usually merge without a migration (ADR 1464).
+
+A few functions are still one body built from the installed blocks:
+`fiscal_stamp` and `archive_fiscal_rows` (blocks with fiscal rows),
+`seed_tenant_defaults` (blocks with defaults), `erase_data_subject` (blocks
+with a `lifecycle.erase` mode), `create_api_key` and `rotate_api_key`, and
+those in the ADR's list. When both branches add such a block, run
+`pnpm supabase:diff` once, after the last merge and right before the push, and
+check that a second diff reports no schema changes. A pushed migration never
+changes, so a migration per merge stays in the history for good: the fourteen
+`*_merge_feature_blocks.sql` files, 2.4 MB together, are from before the
+manifests.
+
+Don't add a body like these. A shared function that needs something from every
+block reads it from the manifests: add the field to `BlockManifest` in
+`src/sql/block-manifest.ts`.
 
 ## What the diff misses
 

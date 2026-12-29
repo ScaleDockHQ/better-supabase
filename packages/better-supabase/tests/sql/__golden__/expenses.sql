@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:70a45b3e4130bd967a798353765c37946e4ec5563a4106772a5f8831c03015b1
+-- @bsb-hash sha256:387bc1c72db26776dbab93817bc0e5efd8328938ce5c46475b63677ad27e79d2
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1387,6 +1387,19 @@ create trigger bsb_updated_at before update on "better_supabase"."expense_lines"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What expenses declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_expenses"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"expenses","level":4,"operations":{"read":"expenses.read","submit":"expenses.submit","approve":"expenses.approve","manage":"expenses.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_expenses"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_expenses"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block-data expenses
@@ -1404,7 +1417,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:96ab1a4e3e2b7a974cd2b10a5b10a9ed57947b71e72acc93c0acb66ace0c3d2a
+-- @bsb-hash sha256:5687871dc43c8e3ba3201e66c12769379857788b5c01a9b66c40c57b5b9355a8
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2968,6 +2981,23 @@ create trigger bsb_updated_at before update on "better_supabase"."expense_lines"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What expenses declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_expenses"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"expenses","level":4,"operations":{"read":"expenses.read","submit":"expenses.submit","approve":"expenses.approve","manage":"expenses.manage"},"tables":[
+  {"name":"better_supabase.expense_categories","table":"\"better_supabase\".\"expense_categories\"","tenant":"tenant_id"},
+  {"name":"better_supabase.expense_reports","table":"\"better_supabase\".\"expense_reports\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.expense_lines","table":"\"better_supabase\".\"expense_lines\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_expenses"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_expenses"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.expense_reports deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"expense_report","event_prefix":"expense_report"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.expense_lines deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"expense_line","event_prefix":"expense_line"}');
@@ -2990,7 +3020,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:12b7e7b74ac3ba30ba1ec61665fa84783a59c1d33443a10114fbad455137188f
+-- @bsb-hash sha256:949a57bafec81f59f4d33eb008f48587bf5a6c88c9c1eb05ceaaf6ecbeefa602
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4381,6 +4411,19 @@ create trigger bsb_updated_at before update on "app_private"."expense_lines"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What expenses declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_expenses"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"expenses","level":4,"operations":{"read":"expenses.read","submit":"expenses.submit","approve":"expenses.approve","manage":"expenses.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_expenses"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_expenses"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block-data expenses
@@ -4398,7 +4441,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:2b5f893aaa5e00f49f67acb455ae8b90c4e9c390aea58fb42576d2b5e9c27751
+-- @bsb-hash sha256:aada325b9a8063920712613b300b9464b0adebd4a52f35b3ba46d3a9d4458b30
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5784,6 +5827,19 @@ create trigger bsb_updated_at before update on "better_supabase"."expense_lines"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What expenses declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_expenses"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"expenses","level":4,"operations":{"read":"expenses.read","submit":"expenses.submit","approve":"expenses.approve","manage":"expenses.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_expenses"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_expenses"() to service_role;
+
 -- blocks.expenses.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5958,7 +6014,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:fe42d4fbc18ca9714ced448ebd55632199fbe7206cfca1d1e4102a7092ff866e
+-- @bsb-hash sha256:121326943c70cda7e545337379e4e8d05f7eaa96cc396314eac91a5ad705f6e6
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7339,6 +7395,19 @@ create trigger bsb_updated_at before update on "better_supabase"."expense_lines"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What expenses declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_expenses"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"expenses","level":4,"operations":{"read":"expenses.read","submit":"expenses.submit","approve":"expenses.approve","manage":"expenses.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_expenses"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_expenses"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block-data expenses
@@ -7356,7 +7425,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:238609404fd996747afead942ea11dff9cd5b4e0702d7a6fd9a401a79857f3ca
+-- @bsb-hash sha256:2964beb41e814b7bc533f2f7ffb2ce18ec2cdb6246aa0f3d09bc1cf787657833
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8741,6 +8810,19 @@ create trigger bsb_updated_at before update on "better_supabase"."expense_report
 create trigger bsb_updated_at before update on "better_supabase"."expense_lines"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What expenses declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_expenses"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"expenses","level":4,"operations":{"read":"expenses.read","submit":"expenses.submit","approve":"expenses.approve","manage":"expenses.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_expenses"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_expenses"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses

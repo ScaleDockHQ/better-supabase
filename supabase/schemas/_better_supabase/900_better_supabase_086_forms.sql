@@ -1,6 +1,6 @@
 -- better-supabase module: forms
 -- @bsb-block forms@3 managed
--- @bsb-hash sha256:e1aa51aa0713feaa25a44c1767218f808bb2ecc740e8ed6317dab5731ada2a71
+-- @bsb-hash sha256:62baf5a32d9835a5e4c8c84faf17448e5bccc572fef4ba8b39b0f253186fa0a7
 -- Forms with numbered versions (steps and show or skip logic), a draft-07 JSON Schema per version that validates every submission, drafts, public links through share-links with a rate limit and a bot-check hook, handlers that turn a submission into a record, scoring against an answer key respondents can't read, and NPS rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2566,6 +2566,26 @@ create trigger bsb_updated_at
   before update on "better_supabase"."form_submissions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What forms declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_forms"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"forms","level":3,"operations":{"read":"forms.read","manage":"forms.manage","submit":"forms.submit","review":"forms.review"},"tables":[
+  {"name":"better_supabase.forms","table":"\"better_supabase\".\"forms\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.form_versions","table":"\"better_supabase\".\"form_versions\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.form_submissions","table":"\"better_supabase\".\"form_submissions\"","user":"respondent_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.form_answer_keys","table":"\"better_supabase\".\"form_answer_keys\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute on function better_supabase."block_manifest_forms"() from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_forms"() to service_role;
 
 create trigger "bsb_search_form_index"
   after insert or delete on "better_supabase"."forms"

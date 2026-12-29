@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:c1771f9b5f86651e80dbcf573f72f9c71eb9319d0542fde5d1360364bc1d5831
+-- @bsb-hash sha256:b82ff529fd57f5cbab09c8b3752a15974d6c9b8952486dc45e9f14f905a7129b
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -990,6 +990,19 @@ create trigger bsb_updated_at before update on "better_supabase"."applications"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What hiring declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_hiring"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"hiring","level":5,"operations":{"read":"hiring.read","write":"hiring.write","manage":"hiring.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_hiring"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_hiring"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block-data hiring
@@ -1007,7 +1020,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:b72c293a4296d3facb83cdfdd1441be7075764643d92bdf122513534dd5f7158
+-- @bsb-hash sha256:18dca1227b1c7ff3eba91836cecc09d38ddf61c457109a08c4576f31012a2ac9
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2074,6 +2087,27 @@ create trigger bsb_updated_at before update on "better_supabase"."applications"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What hiring declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_hiring"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"hiring","level":5,"operations":{"read":"hiring.read","write":"hiring.write","manage":"hiring.manage"},"tables":[
+  {"name":"better_supabase.job_openings","table":"\"better_supabase\".\"job_openings\"","tenant":"tenant_id"},
+  {"name":"better_supabase.applications","table":"\"better_supabase\".\"applications\"","tenant":"tenant_id"},
+  {"name":"better_supabase.application_scorecards","table":"\"better_supabase\".\"application_scorecards\"","user":"reviewer_id","tenant":"tenant_id"},
+  {"name":"better_supabase.interviews","table":"\"better_supabase\".\"interviews\"","tenant":"tenant_id"},
+  {"name":"better_supabase.job_knockout_questions","table":"\"better_supabase\".\"job_knockout_questions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.application_knockout_answers","table":"\"better_supabase\".\"application_knockout_answers\"","tenant":"tenant_id"},
+  {"name":"better_supabase.application_retention","table":"\"better_supabase\".\"application_retention\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_hiring"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_hiring"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.job_openings deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"job_opening","event_prefix":"job_opening"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.applications deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"application","event_prefix":"application"}');
@@ -2100,7 +2134,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:8c458242fabd26b3e1bb24da32d7f54ca444b3b1493201e970708c655e3e945e
+-- @bsb-hash sha256:0430872d8bd7fd63100202b6fd1b99ad187ba6eeed51e6f3c99cbca5b89c6109
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3094,6 +3128,19 @@ create trigger bsb_updated_at before update on "app_private"."applications"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What hiring declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_hiring"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"hiring","level":5,"operations":{"read":"hiring.read","write":"hiring.write","manage":"hiring.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_hiring"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_hiring"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block-data hiring
@@ -3111,7 +3158,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:c4ad8b415519e879b2347cdde15e45422379a8f03d92245f771dbe4d5ea278c3
+-- @bsb-hash sha256:235dfc6d367b9250e0d78d6798bbef2e5baa9a704bf349877552bdf209b00867
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4100,6 +4147,19 @@ create trigger bsb_updated_at before update on "better_supabase"."applications"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What hiring declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_hiring"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"hiring","level":5,"operations":{"read":"hiring.read","write":"hiring.write","manage":"hiring.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_hiring"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_hiring"() to service_role;
+
 -- blocks.hiring.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -4271,7 +4331,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:9337b109c739a6394ed88fcfb931216bb5d51472907288e59a9b8dc6ba31dfae
+-- @bsb-hash sha256:bc543854a11bac4aaef2469f8c64c4c81f7716eea822bb0bd69e8ef7accffbfb
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5210,6 +5270,19 @@ create trigger bsb_updated_at before update on "better_supabase"."applications"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What hiring declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_hiring"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"hiring","level":5,"operations":{"read":"hiring.read","write":"hiring.write","manage":"hiring.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_hiring"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_hiring"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block-data hiring
@@ -5227,7 +5300,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:3e33bff3743b0d9374e13edc6b0566aa8fee301ad4f0406d5210dc3524590291
+-- @bsb-hash sha256:b81a0e471bcd3de46c051e37acd32ac2e11380984dd06cba327ba46cda80c765
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6215,6 +6288,19 @@ create trigger bsb_updated_at before update on "better_supabase"."job_openings"
 create trigger bsb_updated_at before update on "better_supabase"."applications"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What hiring declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_hiring"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"hiring","level":5,"operations":{"read":"hiring.read","write":"hiring.write","manage":"hiring.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_hiring"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_hiring"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring

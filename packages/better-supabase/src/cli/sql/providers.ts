@@ -180,13 +180,14 @@ export async function layout(
 
 /**
  * The layout, with `config.readSets` compiled when `names` includes
- * `read-sets`.
+ * `read-sets`. `readSetsFrom: false` leaves them out, for a caller that runs
+ * before the generated client they import exists.
  */
 export async function layoutFor(
   config: ResolvedConfig,
   args: SqlFlags,
   names: readonly string[],
-  readSetsFrom: ResolvedConfig = config,
+  readSetsFrom: ResolvedConfig | false = config,
 ): Promise<BlockSqlLayout> {
   const entitlementsProvider = entitlementsProviderFor(config, names);
 
@@ -202,9 +203,10 @@ export async function layoutFor(
   return moduleLayoutFor(config, {
     names,
     testsDir: args["tests-dir"],
-    readSets: resolved.has("read-sets")
-      ? await compiledReadSets(readSetsFrom)
-      : [],
+    readSets:
+      readSetsFrom !== false && resolved.has("read-sets")
+        ? await compiledReadSets(readSetsFrom)
+        : [],
     ...(entitlementsProvider ? { entitlementsProvider } : {}),
     ...(accessProvider ? { accessProvider } : {}),
     permissionCatalog: permissionKeysFor(config),

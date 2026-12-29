@@ -1,128 +1,12 @@
+import type { ManifestTable } from "../block-manifest.ts";
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { BLOCK_MANIFESTS } from "../block-manifest-sql.ts";
+import { manifestTables } from "../block-manifest.ts";
 import { fail, lockTable, quotedTable, raise, splitTable } from "../shared.ts";
 import { subjectIdMatches } from "../subjects.ts";
-import { exportOmits } from "./data-lifecycle-credentials.ts";
 import { omitPatternOf, SECRET_COLUMNS } from "./data-lifecycle-secrets.ts";
-
-/** A module table whose rows belong to a record through its subject columns. */
-interface SubjectEntry {
-  readonly module: string;
-  readonly logical: string;
-  /** `schema.table`, unquoted, for file names. */
-  readonly name: string;
-  readonly table: string;
-  readonly type: string;
-  readonly id: string;
-  readonly tenant: string | undefined;
-  readonly omit: readonly string[];
-}
-
-/**
- * The tables a record export reads: every installed module's table with a
- * `lifecycle` entry that is exported and has `subjectType` and `subjectId`
- * columns.
- */
-function subjectEntries(ctx: BlockSqlContext): readonly SubjectEntry[] {
-  const list: SubjectEntry[] = [];
-  const omits = tableOmits(ctx);
-
-  for (const module of ctx.installedModules) {
-    const of = ctx.of(module);
-
-    for (const [logical, spec] of Object.entries(of.names.tables)) {
-      const lifecycle = spec.lifecycle;
-
-      if (
-        lifecycle === undefined ||
-        lifecycle.export === false ||
-        !of.hasTable(logical) ||
-        !Object.hasOwn(spec.columns, "subjectType") ||
-        !Object.hasOwn(spec.columns, "subjectId") ||
-        !of.has(logical, "subjectType") ||
-        !of.has(logical, "subjectId") ||
-        unusedSubject(of, logical, spec.app?.unused)
-      ) {
-        continue;
-      }
-
-      const { schema, name } = of.tableName(logical);
-      const tenant = lifecycle.tenant;
-
-      list.push({
-        module,
-        logical,
-        name: `${schema}.${name}`,
-        table: of.table(logical),
-        type: of.col(logical, "subjectType"),
-        id: of.col(logical, "subjectId"),
-        tenant:
-          tenant !== undefined &&
-          Object.hasOwn(spec.columns, tenant) &&
-          of.has(logical, tenant)
-            ? of.col(logical, tenant)
-            : undefined,
-        omit: omits.get(`${schema}.${name}`) ?? [],
-      });
-    }
-  }
-
-  return list;
-}
-
-/**
- * Whether a table the module creates leaves its subject columns out: a
- * feature-gated column stays mapped even when the module doesn't create it.
- */
-function unusedSubject(
-  of: BlockSqlContext,
-  logical: string,
-  unused: ((ctx: BlockSqlContext) => readonly string[]) | undefined,
-): boolean {
-  if (unused === undefined || !of.owns(logical)) {
-    return false;
-  }
-
-  const columns = unused(of);
-
-  return columns.includes("subjectType") || columns.includes("subjectId");
-}
-
-/**
- * The columns each installed module table's exports leave out, by
- * `schema.table`.
- */
-function tableOmits(
-  ctx: BlockSqlContext,
-): ReadonlyMap<string, readonly string[]> {
-  const omits = new Map<string, readonly string[]>();
-
-  for (const module of ctx.installedModules) {
-    const of = ctx.of(module);
-
-    for (const [logical, spec] of Object.entries(of.names.tables)) {
-      if (spec.lifecycle === undefined || !of.hasTable(logical)) {
-        continue;
-      }
-
-      const { schema, name } = of.tableName(logical);
-
-      const omit = exportOmits(spec.lifecycle)
-        .filter(
-          (column) =>
-            Object.hasOwn(spec.columns, column) && of.has(logical, column),
-        )
-        .map((column) => of.col(logical, column).replaceAll('"', ""));
-
-      if (omit.length > 0) {
-        omits.set(`${schema}.${name}`, omit);
-      }
-    }
-  }
-
-  return omits;
-}
 
 /** Whether the exports table has the columns a record export writes. */
 export function subjectExportsOn(ctx: BlockSqlContext): boolean {
@@ -193,24 +77,14 @@ interface SubjectExportParts {
   readonly can: (tenant: string) => string;
 }
 
-const omitted = (omit: readonly string[]): string =>
-  omit.length === 0
-    ? ""
-    : ` - array[${omit.map((column) => sqlString(column)).join(", ")}]::text[]`;
-
 /**
  * The record's own row, then its table's `<table>_reveal` over it as the
  * caller, so encrypted columns come back decrypted and `auditReads` logs the
  * read.
  */
-function recordBranch(
-  ctx: BlockSqlContext,
-  type: string,
-  omits: ReadonlyMap<string, readonly string[]>,
-): string {
+function recordBranch(ctx: BlockSqlContext, type: string): string {
   const subject = ctx.subjects[type]!;
   const [schema, table] = splitTable(subject.table);
-  const omit = omits.get(`${schema}.${table}`) ?? [];
 
   const tenant =
     subject.tenant === false
@@ -228,7 +102,7 @@ function recordBranch(
   );
 
   return `when ${sqlString(type)} then
-      select to_jsonb(s.*)${omitted(omit)}, ${tenant} into v_record, v_tenant
+      select to_jsonb(s.*), ${tenant} into v_record, v_tenant
       from ${quotedTable(subject.table)} s where ${match};
       v_name := ${sqlString(`${schema}.${table}`)};
       v_reveal := ${sqlString(`${table}_reveal`)};
@@ -277,38 +151,88 @@ function conversationReads(
   );
 }
 
-/** The SQL that adds one module table's rows to `v_parts`. */
-function entrySql(ctx: BlockSqlContext, entry: SubjectEntry): string {
-  const tenant =
-    entry.tenant === undefined
-      ? ""
-      : ` and (v_tenant is null or t.${entry.tenant}::text = v_tenant::text)`;
+/** The custom-fields values table, when the export reads it. */
+function customFieldValues(
+  ctx: BlockSqlContext,
+):
+  | { readonly fields: BlockSqlContext; readonly table: ManifestTable }
+  | undefined {
+  if (!ctx.installedModules.includes("custom-fields")) {
+    return undefined;
+  }
 
-  const where = `t.${entry.type}::text = request_subject_export.subject_type and t.${entry.id}::text = request_subject_export.subject_id${tenant}`;
+  const fields = ctx.of("custom-fields");
+  const { schema, name } = fields.tableName("values");
+
+  const table = manifestTables(fields).find(
+    (each) => each.name === `${schema}.${name}`,
+  );
+
+  return table?.record === undefined ? undefined : { fields, table };
+}
+
+/**
+ * The SQL that adds each block's rows about the record to `v_parts`. Every
+ * block names its tables and subject columns in its own manifest, so this loop
+ * stays the same when a block is added.
+ */
+function entriesSql(ctx: BlockSqlContext): string {
+  const custom = customFieldValues(ctx);
+
+  const loop = `for v_entry in
+    select t.value ->> 'name' as name, t.value ->> 'table' as tbl, t.value -> 'record' as rec,
+      array(select jsonb_array_elements_text(t.value -> 'omit')) as omit
+    from ${BLOCK_MANIFESTS} s, jsonb_array_elements(s.manifest -> 'tables') t
+    where t.value ? 'record' and to_regclass(t.value ->> 'table') is not null${
+      custom === undefined
+        ? ""
+        : `
+      and t.value ->> 'name' <> ${sqlString(custom.table.name)}`
+    }
+  loop
+    execute pg_catalog.format(
+      'select coalesce(jsonb_agg((to_jsonb(t.*) - $1) order by t.ctid), ''[]''::jsonb) from %s t where t.%I::text = $2 and t.%I::text = $3%s',
+      v_entry.tbl, v_entry.rec ->> 'type', v_entry.rec ->> 'id',
+      case when v_entry.rec ? 'tenant' then pg_catalog.format(' and ($4 is null or t.%I::text = $4)', v_entry.rec ->> 'tenant') else '' end
+    ) into v_rows
+    using v_entry.omit, request_subject_export.subject_type, request_subject_export.subject_id, v_tenant::text;
+    if jsonb_array_length(v_rows) > 0 then
+      v_parts := v_parts || jsonb_build_object(v_entry.name, v_rows);
+    end if;
+  end loop;`;
+
+  if (custom === undefined) {
+    return loop;
+  }
 
   // Custom field values decrypt through get_field_values as the caller, which
   // also leaves out the fields the caller may not read.
-  if (entry.module === "custom-fields" && entry.logical === "values") {
-    const fields = ctx.of("custom-fields");
-    const text = fields.col("values", "valueText").replaceAll('"', "");
-    const id = fields.col("values", "id");
+  const { fields, table } = custom;
+  const { record } = table;
+  const omit = table.omit ?? [];
+  const text = fields.col("values", "valueText").replaceAll('"', "");
+  const id = fields.col("values", "id");
 
-    return `if v_tenant is not null then
+  const tenant =
+    record?.tenant === undefined
+      ? ""
+      : ` and t.${sqlIdent(record.tenant)}::text = v_tenant::text`;
+
+  const without =
+    omit.length === 0
+      ? ""
+      : ` - array[${omit.map((column) => sqlString(column)).join(", ")}]::text[]`;
+
+  return `${loop}
+  if v_tenant is not null then
     v_fields := coalesce(${fields.fn("get_field_values")}(v_tenant, request_subject_export.subject_type, request_subject_export.subject_id), '[]'::jsonb);
-    select coalesce(jsonb_agg(((to_jsonb(t.*)${omitted(entry.omit)}) || jsonb_build_object(${sqlString(text)}, f.value ->> 'text')) order by t.ctid), '[]'::jsonb) into v_rows
-    from ${entry.table} t
+    select coalesce(jsonb_agg(((to_jsonb(t.*)${without}) || jsonb_build_object(${sqlString(text)}, f.value ->> 'text')) order by t.ctid), '[]'::jsonb) into v_rows
+    from ${table.table} t
     join jsonb_array_elements(v_fields) f on f.value ->> 'id' = t.${id}::text
-    where ${where};
+    where t.${sqlIdent(record?.type ?? "")}::text = request_subject_export.subject_type and t.${sqlIdent(record?.id ?? "")}::text = request_subject_export.subject_id${tenant};
     if jsonb_array_length(v_rows) > 0 then
-      v_parts := v_parts || jsonb_build_object(${sqlString(entry.name)}, v_rows);
+      v_parts := v_parts || jsonb_build_object(${sqlString(table.name)}, v_rows);
     end if;
-  end if;`;
-  }
-
-  return `select coalesce(jsonb_agg((to_jsonb(t.*)${omitted(entry.omit)}) order by t.ctid), '[]'::jsonb) into v_rows
-  from ${entry.table} t where ${where};
-  if jsonb_array_length(v_rows) > 0 then
-    v_parts := v_parts || jsonb_build_object(${sqlString(entry.name)}, v_rows);
   end if;`;
 }
 
@@ -346,13 +270,12 @@ grant execute on function ${ctx.fn("request_subject_export")}(text, text, text) 
   const formatted = ctx.has("exports", "format");
 
   const types = Object.keys(ctx.subjects);
-  const omits = tableOmits(ctx);
 
   const lookup =
     types.length === 0
       ? fail("DATA_EXPORT_SUBJECT", "No record type can be exported", "22023")
       : `case request_subject_export.subject_type
-    ${types.map((type) => recordBranch(ctx, type, omits)).join("\n    ")}
+    ${types.map((type) => recordBranch(ctx, type)).join("\n    ")}
     else
       ${fail("DATA_EXPORT_SUBJECT", "subject_type is not a record type in config.recordTypes", "22023")}
   end case;`;
@@ -412,8 +335,7 @@ grant execute on function ${ctx.fn("request_subject_export")}(text, text, text) 
       : `${SECRET_COLUMNS}|${custom}`,
   );
 
-  const entries = subjectEntries(ctx);
-  const fields = entries.some((entry) => entry.module === "custom-fields");
+  const fields = customFieldValues(ctx) !== undefined;
 
   return `
 -- A record export's rows, from request_subject_export until the export job
@@ -448,6 +370,7 @@ declare
   v_arg text;
   v_sealed text[];
   v_plain jsonb;
+  v_entry record;
   v_rows jsonb;${fields ? "\n  v_fields jsonb;" : ""}
   v_parts jsonb := '{}'::jsonb;
 begin
@@ -488,9 +411,12 @@ begin
   end if;
   v_record := v_record
     - array(select o from ${ctx.fn("data_lifecycle_tables")}() t, unnest(t.omit) o where t.name = v_name)
+    - array(select jsonb_array_elements_text(t.value -> 'omit')
+        from ${BLOCK_MANIFESTS} s, jsonb_array_elements(s.manifest -> 'tables') t
+        where t.value ->> 'name' = v_name)
     - array(select k from jsonb_object_keys(v_record) k where k ~* ${secrets});
   v_parts := jsonb_build_object(v_name, jsonb_build_array(v_record));
-  ${entries.map((entry) => entrySql(ctx, entry)).join("\n  ")}
+  ${entriesSql(ctx)}
   insert into ${e} (${ce("subject")}, ${ce("tenant")}, ${ce("subjectType")}, ${ce("subjectId")}${formatted ? `, ${ce("format")}` : ""})
   values ('record', v_tenant, request_subject_export.subject_type, request_subject_export.subject_id${formatted ? ", request_subject_export.format" : ""})
   returning * into v_row;

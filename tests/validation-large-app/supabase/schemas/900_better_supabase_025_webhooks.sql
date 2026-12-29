@@ -1,6 +1,6 @@
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@9 managed
--- @bsb-hash sha256:406ad68d4fdd28f0433cc5e017a811b9467aadb2f23557f17ba0bd113b908cab
+-- @bsb-hash sha256:c115b3c2ae08af98ba61edfa8e6d573cca41e90fd299b6324846e1a152e8f6d5
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1021,3 +1021,24 @@ create trigger bsb_updated_at
   before update on "large_app"."webhook_deliveries"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What webhooks declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_webhooks"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"webhooks","level":1,"operations":{"manage":"webhook.manage","read":"webhook.view"},"tables":[
+  {"name":"large_app.webhook_destinations","table":"\"large_app\".\"webhook_destinations\"","tenant":"organization_id"},
+  {"name":"large_app.webhook_destination_secrets","table":"\"large_app\".\"webhook_destination_secrets\"","tenant":"organization_id","export":false,"restore":false},
+  {"name":"large_app.webhook_deliveries","table":"\"large_app\".\"webhook_deliveries\"","tenant":"organization_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_webhooks"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_webhooks"() to service_role;

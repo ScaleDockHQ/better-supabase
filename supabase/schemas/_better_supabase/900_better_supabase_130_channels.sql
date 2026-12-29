@@ -1,6 +1,6 @@
 -- better-supabase module: channels
 -- @bsb-block channels@1 managed
--- @bsb-hash sha256:61ae240055b45bfdf72fd55f774e1f435beba32d42f349ac9db48b4f293e9945
+-- @bsb-hash sha256:ef4517f79b991544d76880f255f3cd64ee521a069e8543f6c6a5ae68cefc1c92
 -- Named conversations on the messaging core: public channels anyone in the tenant reads and joins, private ones for their members, each with a topic, a purpose and an optional linked record. Create, rename, join, leave and browse; messages, threads, typing and read markers come from messaging.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -867,6 +867,25 @@ create trigger bsb_updated_at
   before update on "better_supabase"."channels"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What channels declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_channels"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"channels","level":5,"operations":{"read":"messages.read","create":"channels.create","manage":"channels.manage"},"tables":[
+  {"name":"better_supabase.channels","table":"\"better_supabase\".\"channels\"","user":"created_by","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_channels"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_channels"() to service_role;
 
 create trigger "bsb_search_channel_index"
   after insert or delete on "better_supabase"."channels"

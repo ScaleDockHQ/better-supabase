@@ -1,6 +1,6 @@
 -- better-supabase module: time-rules
 -- @bsb-block time-rules@1 managed
--- @bsb-hash sha256:be3373f2595af6f52a137785df57ffd79606595a93740d11c37104ee821bf11d
+-- @bsb-hash sha256:b7b2e4cd47d3c24e6e9f1679a92aea2b54442a1c8d5168305905089b81a13ea9
 -- Profiles of ordered rules that turn logged hours into hour types and wage components by weekday, time band, public holiday and weekly total, with a break rule, a dry run that shows which rule claimed each stretch and how it differs from the last run, reversal by run, and totals that feed payroll export.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1034,6 +1034,28 @@ create trigger bsb_updated_at
   before update on "better_supabase"."time_rule_profiles"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What time-rules declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_time_rules"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"time-rules","level":5,"operations":{"read":"time_rules.read","manage":"time_rules.manage","run":"time_rules.run"},"tables":[
+  {"name":"better_supabase.time_rule_profiles","table":"\"better_supabase\".\"time_rule_profiles\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.time_rules","table":"\"better_supabase\".\"time_rules\"","tenant":"tenant_id"},
+  {"name":"better_supabase.time_rule_runs","table":"\"better_supabase\".\"time_rule_runs\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.time_rule_lines","table":"\"better_supabase\".\"time_rule_lines\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_time_rules"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_time_rules"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

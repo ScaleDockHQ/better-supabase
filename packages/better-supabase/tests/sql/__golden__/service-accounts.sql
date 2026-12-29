@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_090_service_accounts.sql
 -- better-supabase module: service-accounts
 -- @bsb-block service-accounts@1 managed
--- @bsb-hash sha256:657c3bfc258cb5f55d598bd1a66d67490f2130fd29d00a199baaa0fecc23c64d
+-- @bsb-hash sha256:1ee1997f948d00be04fc98eb9691bf11374004396f9a960eccddd222e5fa4010
 -- Non-human tenant members backed by auth.users rows that can't sign in, with roles through memberships. Organization-owned workflow versions and service webhook endpoints run as the tenant's default principal.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -463,6 +463,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."service_principals" 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What service-accounts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_service_accounts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"service-accounts","level":3,"operations":{"read":"service_accounts.read","manage":"service_accounts.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_service_accounts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_service_accounts"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_090_service_accounts.sql
 -- better-supabase module: service-accounts
 -- @bsb-block-data service-accounts
@@ -480,7 +493,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_090_service_accounts.sql
 -- better-supabase module: service-accounts
 -- @bsb-block service-accounts@1 managed
--- @bsb-hash sha256:0ef541036b71fa72b617adccc5908da132cd09743cadcfc7a13f7de9fc18848a
+-- @bsb-hash sha256:2cd63fd5469329417627fc9cce99ad369bb5f3fac0a3a3f24e106b8f726df5e7
 -- Non-human tenant members backed by auth.users rows that can't sign in, with roles through memberships. Organization-owned workflow versions and service webhook endpoints run as the tenant's default principal.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -972,6 +985,21 @@ create policy bsb_tenant_scope_delete on "better_supabase"."service_principals" 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What service-accounts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_service_accounts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"service-accounts","level":3,"operations":{"read":"service_accounts.read","manage":"service_accounts.manage"},"tables":[
+  {"name":"better_supabase.service_principals","table":"\"better_supabase\".\"service_principals\"","tenant":"tenant_id","restore":false}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_service_accounts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_service_accounts"() to service_role;
+
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_090_service_accounts.sql
 -- better-supabase module: service-accounts
 -- @bsb-block-data service-accounts
@@ -989,7 +1017,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_090_service_accounts.sql
 -- better-supabase module: service-accounts
 -- @bsb-block service-accounts@1 managed
--- @bsb-hash sha256:42efe32b73a55c8fc8bbb3c05760a24b8a3118ba9e37fe1b6d585164cb50b996
+-- @bsb-hash sha256:812c24aa16f2c6e1721e9ab126c9a387d07415d4b511c6a6456c1c7ef28833a1
 -- Non-human tenant members backed by auth.users rows that can't sign in, with roles through memberships. Organization-owned workflow versions and service webhook endpoints run as the tenant's default principal.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1456,6 +1484,19 @@ create policy bsb_tenant_scope_delete on "app_private"."service_principals" as r
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What service-accounts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_service_accounts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"service-accounts","level":3,"operations":{"read":"service_accounts.read","manage":"service_accounts.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_service_accounts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_service_accounts"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_090_service_accounts.sql
 -- better-supabase module: service-accounts
 -- @bsb-block-data service-accounts
@@ -1473,7 +1514,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_090_service_accounts.sql
 -- better-supabase module: service-accounts
 -- @bsb-block service-accounts@1 managed
--- @bsb-hash sha256:1c380c0d24bafc2bca699de190f5e2d3105f7a8319e2478752c1ae65e0bddaa6
+-- @bsb-hash sha256:df5b8c82f86ed49a0c050fe7955c9809323be2c6f661ff8b94226d186aa62b63
 -- Non-human tenant members backed by auth.users rows that can't sign in, with roles through memberships. Organization-owned workflow versions and service webhook endpoints run as the tenant's default principal.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1935,6 +1976,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."service_principals" 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What service-accounts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_service_accounts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"service-accounts","level":3,"operations":{"read":"service_accounts.read","manage":"service_accounts.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_service_accounts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_service_accounts"() to service_role;
+
 -- blocks.service-accounts.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -2013,7 +2067,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_090_service_accounts.sql
 -- better-supabase module: service-accounts
 -- @bsb-block service-accounts@1 managed
--- @bsb-hash sha256:b5f655a01c4b09f545f00290348bffacc708bb1e1d94310ba8b40d6ca549aaca
+-- @bsb-hash sha256:1f2982c6945797c009208ceacb03f40c9d504e837977e83a28a890a62d2fba9f
 -- Non-human tenant members backed by auth.users rows that can't sign in, with roles through memberships. Organization-owned workflow versions and service webhook endpoints run as the tenant's default principal.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2473,6 +2527,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."service_principals" 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What service-accounts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_service_accounts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"service-accounts","level":3,"operations":{"read":"service_accounts.read","manage":"service_accounts.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_service_accounts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_service_accounts"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_090_service_accounts.sql
 -- better-supabase module: service-accounts
 -- @bsb-block-data service-accounts
@@ -2490,7 +2557,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_090_service_accounts.sql
 -- better-supabase module: service-accounts
 -- @bsb-block service-accounts@1 managed
--- @bsb-hash sha256:fc16e4d6a4538b16d8e8c2ce1b044d865022d4421fc9e7cdb389d03ae2ca96d2
+-- @bsb-hash sha256:2306efd4828ffba6ff77eea5da57687558bd35aa7910ebde564804007c690672
 -- Non-human tenant members backed by auth.users rows that can't sign in, with roles through memberships. Organization-owned workflow versions and service webhook endpoints run as the tenant's default principal.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2951,6 +3018,19 @@ create policy bsb_tenant_scope_update on "better_supabase"."service_principals" 
 create policy bsb_tenant_scope_delete on "better_supabase"."service_principals" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What service-accounts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_service_accounts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"service-accounts","level":3,"operations":{"read":"service_accounts.read","manage":"service_accounts.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_service_accounts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_service_accounts"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_090_service_accounts.sql
 -- better-supabase module: service-accounts

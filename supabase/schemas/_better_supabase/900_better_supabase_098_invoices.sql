@@ -1,6 +1,6 @@
 -- better-supabase module: invoices
 -- @bsb-block invoices@8 managed
--- @bsb-hash sha256:c1a5d75514cb8dec9260a6e05d2a995c3392321d693cd062238b8cf4fdbac645
+-- @bsb-hash sha256:c058ee4e57024a19f419235eb4b452f93a7acd5a5b8b8881e8350c56836d45d3
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8374,6 +8374,36 @@ create trigger bsb_updated_at
   before update on "better_supabase"."e_invoice_deliveries"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What invoices declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_invoices"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"invoices","level":4,"operations":{"read":"invoices.read","write":"invoices.write","manage":"invoices.manage","purchase":"invoices.purchase","overrideMatch":"invoices.override_match","collect":"invoices.collect","approve":"invoices.approve","send":"invoices.send"},"tables":[
+  {"name":"better_supabase.invoices","table":"\"better_supabase\".\"invoices\"","tenant":"tenant_id"},
+  {"name":"better_supabase.invoice_lines","table":"\"better_supabase\".\"invoice_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.invoice_charges","table":"\"better_supabase\".\"invoice_charges\"","tenant":"tenant_id"},
+  {"name":"better_supabase.invoice_dunning_levels","table":"\"better_supabase\".\"invoice_dunning_levels\"","tenant":"tenant_id"},
+  {"name":"better_supabase.invoice_dunning_runs","table":"\"better_supabase\".\"invoice_dunning_runs\"","tenant":"tenant_id"},
+  {"name":"better_supabase.invoice_dunning_run_items","table":"\"better_supabase\".\"invoice_dunning_run_items\"","tenant":"tenant_id"},
+  {"name":"better_supabase.invoice_dunning_history","table":"\"better_supabase\".\"invoice_dunning_history\"","tenant":"tenant_id"},
+  {"name":"better_supabase.invoice_allocations","table":"\"better_supabase\".\"invoice_allocations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.invoice_open_items","table":"\"better_supabase\".\"invoice_open_items\"","tenant":"tenant_id"},
+  {"name":"better_supabase.invoice_line_sources","table":"\"better_supabase\".\"invoice_line_sources\"","tenant":"tenant_id"},
+  {"name":"better_supabase.e_invoice_endpoints","table":"\"better_supabase\".\"e_invoice_endpoints\"","tenant":"tenant_id"},
+  {"name":"better_supabase.e_invoice_deliveries","table":"\"better_supabase\".\"e_invoice_deliveries\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_invoices"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_invoices"() to service_role;
 
 create trigger "bsb_search_invoice_index"
   after insert or delete on "better_supabase"."invoices"

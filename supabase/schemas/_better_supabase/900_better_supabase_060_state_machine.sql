@@ -1,6 +1,6 @@
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:d6346500557b660074a2b15d3496fa759b5673d172e9e5bb6024a04523281434
+-- @bsb-hash sha256:629498aa1ad962aed23ccb7f814665d07d318e305e6980b7799258032b45851f
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1872,6 +1872,28 @@ create trigger bsb_updated_at
   before update on "better_supabase"."subject_lifecycles"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What state-machine declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_state_machine"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"state-machine","level":3,"tables":[
+  {"name":"better_supabase.status_history","table":"\"better_supabase\".\"status_history\"","user":"actor_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.status_stages","table":"\"better_supabase\".\"status_stages\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.subject_lifecycles","table":"\"better_supabase\".\"subject_lifecycles\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.status_action_requests","table":"\"better_supabase\".\"status_action_requests\"","tenant":"tenant_id","export":false}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_state_machine"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_state_machine"() to service_role;
 
 -- blocks.state-machine.api: entry points for the Data API.
 create schema if not exists "api";

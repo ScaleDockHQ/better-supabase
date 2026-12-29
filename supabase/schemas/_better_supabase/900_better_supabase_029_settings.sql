@@ -1,6 +1,6 @@
 -- better-supabase module: settings
 -- @bsb-block settings@1 managed
--- @bsb-hash sha256:9cf91c7d657149a878451ca004f5116c0a0f2591fa2dd7417e3c05f7dae4c524
+-- @bsb-hash sha256:fcc572f171b03d6d959e54f09df733799a97bf1f29dba349ac8c15f308829971
 -- Per-user, per-organization and platform-wide settings as key-value jsonb rows. Users read and write their own; organization settings check settings.read and settings.update; platform settings check a platform permission per key. Keys with a JSON Schema in options.schemas get a pg_jsonschema check.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -525,6 +525,26 @@ create trigger bsb_updated_at
   before update on "better_supabase"."platform_settings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What settings declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_settings"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"settings","level":3,"operations":{"read":"settings.read","update":"settings.update","platform":"settings.manage"},"tables":[
+  {"name":"better_supabase.user_settings","table":"\"better_supabase\".\"user_settings\"","user":"user_id"},
+  {"name":"better_supabase.organization_settings","table":"\"better_supabase\".\"organization_settings\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_settings"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_settings"() to service_role;
 
 -- blocks.settings.api: entry points for the Data API.
 create schema if not exists "api";

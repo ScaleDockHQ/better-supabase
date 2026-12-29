@@ -2,6 +2,7 @@ import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 import type { ImportTargetContribution } from "../contributions.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { BLOCK_MANIFESTS } from "../block-manifest-sql.ts";
 import { loadRecordUnguarded } from "../record-guard.ts";
 import { SERVICE_CALLER, fail, raise, serviceGrant } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
@@ -19,92 +20,10 @@ export const RESTORE_CONTRACT: readonly BlockSqlContractFunction[] = [
 ];
 
 /**
- * Modules whose tables decide access, billing, usage, keys or platform state. A
- * restore runs as the service role for a tenant, so it never writes them: an
- * edited export could otherwise make its importer an owner or lift a quota.
- */
-export const CONTROL_MODULES: readonly string[] = [
-  "memberships",
-  "invitations",
-  "permissions",
-  "impersonation",
-  "sessions",
-  "api-keys",
-  "service-accounts",
-  "usage",
-  "billing",
-  "entitlements",
-  "flags",
-  "audit",
-  "outbox",
-  "sso",
-  "domains",
-  "imports",
-  "signing-keys",
-  "security-events",
-  "rate-limit",
-  "ai-keys",
-  "credentials",
-  "teams",
-  "guests",
-  "record-shares",
-  "approvals",
-  "access-requests",
-  "agents",
-  "share-links",
-  "oauth-server",
-  "mfa",
-  "identities",
-  "organizations",
-  "connectors",
-  "agent-checkout",
-];
-
-/**
- * Tables of other blocks that grant access or hold a secret: `module.table`.
- * `tests/sql/modules/data-lifecycle-restore.test.ts` fails when a block adds a
- * tenant table whose name says it decides access and neither list has it.
- */
-export const CONTROL_TABLES: readonly string[] = [
-  // A tool approval lets an agent's tool call run; a restore must not revive one.
-  "ai-chat.approvals",
-  "drive.grants",
-  "drive.driveGrants",
-  "inspections.members",
-  "knowledge.collectionGrants",
-  "messaging.members",
-  "deals.members",
-  "subjects.members",
-  "webhooks.secrets",
-  "workflow-editor.credentials",
-];
-
-/**
- * The tables a restore never writes: the tenant tables of the control modules,
- * and `options.restoreExclude` for the app's own (such as its billing tables).
+ * The app tables a restore never writes: `options.restoreExclude`, such as its
+ * billing tables. A block's own manifest marks its control tables.
  */
 function restoreExcluded(ctx: BlockSqlContext): readonly string[] {
-  const own = ctx.installedModules.flatMap((module) => {
-    const of = ctx.of(module);
-
-    return Object.entries(of.names.tables).flatMap(([logical, spec]) => {
-      if (
-        spec.lifecycle?.tenant === undefined ||
-        !of.hasTable(logical) ||
-        !(
-          CONTROL_MODULES.includes(module) ||
-          CONTROL_TABLES.includes(`${module}.${logical}`)
-        )
-      ) {
-        return [];
-      }
-
-      const { schema, name } = of.tableName(logical);
-
-      return [`${schema}.${name}`];
-    });
-  });
-
   const option = ctx.option("restoreExclude") ?? [];
 
   if (
@@ -124,7 +43,7 @@ function restoreExcluded(ctx: BlockSqlContext): readonly string[] {
     name.includes(".") ? name : `public.${name}`,
   );
 
-  return [...new Set([...own, ...app])].toSorted();
+  return [...new Set(app)].toSorted();
 }
 
 /** What `imports` calls for a restored row: this module's write function. */
@@ -169,12 +88,17 @@ begin
   with listed as (
     select t.name, t.tbl, t.col, t.omit, to_regclass(t.tbl) as oid
     from ${fn("data_lifecycle_tables")}() t
-    where t.subject = 'organization' and t.exported and to_regclass(t.tbl) is not null${
-      excluded.length === 0
-        ? ""
-        : `
+    where t.subject = 'organization' and t.exported and to_regclass(t.tbl) is not null
+      and t.name not in (
+        select b.value ->> 'name'
+        from ${BLOCK_MANIFESTS} s, jsonb_array_elements(s.manifest -> 'tables') b
+        where b.value ->> 'restore' = 'false'
+      )${
+        excluded.length === 0
+          ? ""
+          : `
       and t.name <> all (array[${excluded.map(sqlString).join(", ")}]::text[])`
-    }
+      }
   )
   select coalesce(jsonb_agg(jsonb_build_object(
     'name', l.name,

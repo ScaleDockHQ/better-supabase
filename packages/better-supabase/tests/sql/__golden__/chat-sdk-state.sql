@@ -548,7 +548,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_045_chat_sdk_state.sql
 -- better-supabase module: chat-sdk-state
 -- @bsb-block chat-sdk-state@3 managed
--- @bsb-hash sha256:09c375fa8f4b7803574c49b7225d42038b194db8ce49af0c557bfe886d608621
+-- @bsb-hash sha256:1a40ca028df73f989730e31dfe7f517ff0b8aec2e55dc47f33d6222ea16a4868
 -- The Chat SDK StateAdapter in Postgres for better-supabase/chat-sdk: thread subscriptions, token locks, a TTL cache with a numeric max, capped lists and per-thread queues under a key prefix, plus the bot installations per workspace with a credential_ref instead of the token. Service role only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1084,6 +1084,21 @@ create trigger bsb_updated_at before update on "better_supabase"."chat_state_loc
 create trigger bsb_updated_at before update on "better_supabase"."chat_state_cache"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What chat-sdk-state declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_chat_sdk_state"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"chat-sdk-state","level":1,"tables":[
+  {"name":"better_supabase.chat_installations","table":"\"better_supabase\".\"chat_installations\"","tenant":"tenant_id","purge":false,"omit":["credential_ref"],"credentials":[{"column":"credential_ref"}]}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_chat_sdk_state"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_chat_sdk_state"() to service_role;
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_045_chat_sdk_state.sql
 -- better-supabase module: chat-sdk-state

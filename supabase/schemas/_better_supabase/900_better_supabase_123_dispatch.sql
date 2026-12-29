@@ -1,6 +1,6 @@
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:51528ff4421c2fe4e6485b0cf11ed4b0f695c7d99c2a933494ce6f6d5b2907bf
+-- @bsb-hash sha256:a9c11ca7a8e7679c4a345d24b36fba63281e15eed5fda8158ec46d10b45b8c56
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3377,6 +3377,34 @@ create trigger bsb_updated_at
   before update on "better_supabase"."dispatch_bookings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What dispatch declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_dispatch"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"dispatch","level":3,"operations":{"read":"dispatch.read","manage":"dispatch.manage","work":"dispatch.work"},"tables":[
+  {"name":"better_supabase.work_orders","table":"\"better_supabase\".\"work_orders\"","user":"created_by","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.dispatch_routes","table":"\"better_supabase\".\"dispatch_routes\"","user":"technician_id","tenant":"tenant_id"},
+  {"name":"better_supabase.dispatch_route_stops","table":"\"better_supabase\".\"dispatch_route_stops\"","tenant":"tenant_id"},
+  {"name":"better_supabase.dispatch_bookings","table":"\"better_supabase\".\"dispatch_bookings\"","user":"technician_id","tenant":"tenant_id"},
+  {"name":"better_supabase.dispatch_booking_journals","table":"\"better_supabase\".\"dispatch_booking_journals\"","user":"recorded_by","tenant":"tenant_id"},
+  {"name":"better_supabase.work_order_postings","table":"\"better_supabase\".\"work_order_postings\"","user":"posted_by","tenant":"tenant_id"},
+  {"name":"better_supabase.dispatch_route_proposals","table":"\"better_supabase\".\"dispatch_route_proposals\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.work_order_phases","table":"\"better_supabase\".\"work_order_phases\"","tenant":"tenant_id"},
+  {"name":"better_supabase.work_order_dependencies","table":"\"better_supabase\".\"work_order_dependencies\"","tenant":"tenant_id"},
+  {"name":"better_supabase.work_order_parts","table":"\"better_supabase\".\"work_order_parts\"","user":"recorded_by","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_dispatch"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_dispatch"() to service_role;
 
 create trigger "bsb_search_work_order_index"
   after insert or delete on "better_supabase"."work_orders"

@@ -1,6 +1,6 @@
 -- better-supabase module: ai-keys
 -- @bsb-block ai-keys@3 managed
--- @bsb-hash sha256:7e6189b1d16ba53557d3693fc413171a9c61706dc9b4525fa57238a01a3fa947
+-- @bsb-hash sha256:9f3397b9df9b1a001a1977a2941f8e148c0593b0ea2a2672686ce92933003f52
 -- A tenant's own provider keys as credential_ref rows, and a registry of provider batch jobs with their results and a poll claim. Sandboxes live in ai-chat.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1215,6 +1215,27 @@ create trigger bsb_updated_at
   before update on "better_supabase"."ai_batches"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What ai-keys declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_ai_keys"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"ai-keys","level":3,"operations":{"use":"ai_keys.use","manage":"ai_keys.manage"},"tables":[
+  {"name":"better_supabase.ai_provider_keys","table":"\"better_supabase\".\"ai_provider_keys\"","tenant":"tenant_id","restore":false,"omit":["credential_ref"],"credentials":[{"column":"credential_ref"}]},
+  {"name":"better_supabase.ai_batches","table":"\"better_supabase\".\"ai_batches\"","user":"user_id","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.ai_batch_items","table":"\"better_supabase\".\"ai_batch_items\"","tenant":"tenant_id","restore":false}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_ai_keys"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_ai_keys"() to service_role;
 
 -- blocks.ai-keys.api: entry points for the Data API.
 create schema if not exists "api";

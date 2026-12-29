@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_154_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block manufacturing@1 managed
--- @bsb-hash sha256:49a05dc07d8fab273ffa9fbf066f83973e3015cfc454bdb20510a6a21a945aae
+-- @bsb-hash sha256:3caab0d2045780b0e4e563868a35fb5a17fac26dc54698e945acb8f1d89bb283
 -- Versioned bills of materials with routings on work centers, production orders numbered MO-2026-0001 that allocate and consume components and receive the output at component plus work center cost through inventory, lot genealogy and recall, and material requirements that suggest purchase and production orders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2596,6 +2596,19 @@ create trigger bsb_updated_at before update on "better_supabase"."production_ord
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What manufacturing declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_manufacturing"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"manufacturing","level":5,"operations":{"read":"manufacturing.read","write":"manufacturing.write","produce":"manufacturing.produce","manage":"manufacturing.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_manufacturing"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_manufacturing"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_154_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block-data manufacturing
@@ -2613,7 +2626,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_154_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block manufacturing@1 managed
--- @bsb-hash sha256:9b4006a3fb6b16c3c0206866f342ea71aab93fceacc474d7241bcb922f52d3a5
+-- @bsb-hash sha256:436dc12471038f8bed8598824a1b0ccd0a49b1710d625b5821488db7eef3b46a
 -- Versioned bills of materials with routings on work centers, production orders numbered MO-2026-0001 that allocate and consume components and receive the output at component plus work center cost through inventory, lot genealogy and recall, and material requirements that suggest purchase and production orders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5291,6 +5304,28 @@ create trigger bsb_updated_at before update on "better_supabase"."production_ord
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What manufacturing declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_manufacturing"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"manufacturing","level":5,"operations":{"read":"manufacturing.read","write":"manufacturing.write","produce":"manufacturing.produce","manage":"manufacturing.manage"},"tables":[
+  {"name":"better_supabase.boms","table":"\"better_supabase\".\"boms\"","tenant":"tenant_id"},
+  {"name":"better_supabase.work_centers","table":"\"better_supabase\".\"work_centers\"","tenant":"tenant_id"},
+  {"name":"better_supabase.bom_operations","table":"\"better_supabase\".\"bom_operations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.bom_components","table":"\"better_supabase\".\"bom_components\"","tenant":"tenant_id"},
+  {"name":"better_supabase.production_orders","table":"\"better_supabase\".\"production_orders\"","tenant":"tenant_id"},
+  {"name":"better_supabase.production_order_operations","table":"\"better_supabase\".\"production_order_operations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.production_consumptions","table":"\"better_supabase\".\"production_consumptions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_lot_links","table":"\"better_supabase\".\"stock_lot_links\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_manufacturing"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_manufacturing"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.production_orders deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"production_order","event_prefix":"production_order"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.boms deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bom","event_prefix":"bom"}');
@@ -5318,7 +5353,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_154_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block manufacturing@1 managed
--- @bsb-hash sha256:f298e02483b096f8736e29dc36ed57a6a3543a7e661bd9a1dbad9d5ac738c668
+-- @bsb-hash sha256:21832e38c0c32a0d37b29b78ce894821f5ee258544ef3766a3a95fbe73789d7e
 -- Versioned bills of materials with routings on work centers, production orders numbered MO-2026-0001 that allocate and consume components and receive the output at component plus work center cost through inventory, lot genealogy and recall, and material requirements that suggest purchase and production orders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7918,6 +7953,19 @@ create trigger bsb_updated_at before update on "app_private"."production_orders"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What manufacturing declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_manufacturing"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"manufacturing","level":5,"operations":{"read":"manufacturing.read","write":"manufacturing.write","produce":"manufacturing.produce","manage":"manufacturing.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_manufacturing"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_manufacturing"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_154_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block-data manufacturing
@@ -7935,7 +7983,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_154_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block manufacturing@1 managed
--- @bsb-hash sha256:03ef1e1e31c2b9c055df3b0702511c0a1c033716f92d0574ae23f7e5aa48d7f8
+-- @bsb-hash sha256:10ae980de166e6191ea41e091a02a37579fab3ab5419da9fd45ad9c9f8cc1c70
 -- Versioned bills of materials with routings on work centers, production orders numbered MO-2026-0001 that allocate and consume components and receive the output at component plus work center cost through inventory, lot genealogy and recall, and material requirements that suggest purchase and production orders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10530,6 +10578,19 @@ create trigger bsb_updated_at before update on "better_supabase"."production_ord
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What manufacturing declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_manufacturing"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"manufacturing","level":5,"operations":{"read":"manufacturing.read","write":"manufacturing.write","produce":"manufacturing.produce","manage":"manufacturing.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_manufacturing"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_manufacturing"() to service_role;
+
 -- blocks.manufacturing.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -10780,7 +10841,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_154_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block manufacturing@1 managed
--- @bsb-hash sha256:e6652fa6880b9c4046e945bd18161b66100adaa0f50725940a8b51257ae593f8
+-- @bsb-hash sha256:cec6ece87f6b773ebac020ec619d58285b5a85f6cc1e076707dda16061393db7
 -- Versioned bills of materials with routings on work centers, production orders numbered MO-2026-0001 that allocate and consume components and receive the output at component plus work center cost through inventory, lot genealogy and recall, and material requirements that suggest purchase and production orders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13335,6 +13396,19 @@ create trigger bsb_updated_at before update on "better_supabase"."production_ord
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What manufacturing declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_manufacturing"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"manufacturing","level":5,"operations":{"read":"manufacturing.read","write":"manufacturing.write","produce":"manufacturing.produce","manage":"manufacturing.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_manufacturing"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_manufacturing"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_154_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block-data manufacturing
@@ -13352,7 +13426,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_154_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block manufacturing@1 managed
--- @bsb-hash sha256:035b4f595b461aa12ea1c12459811d3d47c3519927031b1c188d067021fa3749
+-- @bsb-hash sha256:1909ec1aa2dba1d17f81c0a801107b0d124c559f8778fc206b9fdea619c79f9d
 -- Versioned bills of materials with routings on work centers, production orders numbered MO-2026-0001 that allocate and consume components and receive the output at component plus work center cost through inventory, lot genealogy and recall, and material requirements that suggest purchase and production orders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15946,6 +16020,19 @@ create trigger bsb_updated_at before update on "better_supabase"."work_centers"
 create trigger bsb_updated_at before update on "better_supabase"."production_orders"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What manufacturing declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_manufacturing"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"manufacturing","level":5,"operations":{"read":"manufacturing.read","write":"manufacturing.write","produce":"manufacturing.produce","manage":"manufacturing.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_manufacturing"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_manufacturing"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_154_manufacturing.sql
 -- better-supabase module: manufacturing

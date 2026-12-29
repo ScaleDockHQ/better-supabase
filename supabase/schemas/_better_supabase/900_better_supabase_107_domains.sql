@@ -1,6 +1,6 @@
 -- better-supabase module: domains
 -- @bsb-block domains@2 managed
--- @bsb-hash sha256:bc684da360430fc2a55efe783c9a01f07f2b7122e853f8f834109db7d26ce2c4
+-- @bsb-hash sha256:3f29202a16052114c31caa0b5ab879f2377558b8e73fde17dbe3b8d7f9497412
 -- Hostnames an organization serves its app on: custom domains verified by a DNS TXT record, subdomains of the platform domain, one primary per organization, and resolve_hostname() for the proxy.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -529,6 +529,25 @@ grant execute on function "better_supabase"."delete_hostname"(uuid) to authentic
 grant execute
   on function "better_supabase"."resolve_hostname"(text)
   to anon, authenticated, service_role;
+
+-- What domains declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_domains"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"domains","level":3,"operations":{"read":"domains.read","manage":"domains.manage"},"tables":[
+  {"name":"better_supabase.hostnames","table":"\"better_supabase\".\"hostnames\"","tenant":"tenant_id","restore":false}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_domains"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_domains"() to service_role;
 
 -- blocks.domains.api: entry points for the Data API.
 create schema if not exists "api";

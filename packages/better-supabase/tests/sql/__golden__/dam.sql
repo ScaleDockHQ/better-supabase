@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_162_dam.sql
 -- better-supabase module: dam
 -- @bsb-block dam@2 managed
--- @bsb-hash sha256:91f0c0f6d00eec6b3c87ed8813373a74124c93276abe2a5f23ae2929bab553f2
+-- @bsb-hash sha256:ee2ee0df286a92e0ed235824f71871754f03e6a263faca1e43638179824f29fe
 -- Renditions of drive files (thumbnails and web sizes made through the drive's preview renderers) and usage rights with a territory, a channel and an expiry date, with a reminder before a right ends.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -564,6 +564,19 @@ create trigger bsb_updated_at before update on "better_supabase"."dam_renditions
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What dam declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_dam"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"dam","level":4,"operations":{"read":"dam.read","write":"dam.write"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_dam"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_dam"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_162_dam.sql
 -- better-supabase module: dam
 -- @bsb-block-data dam
@@ -581,7 +594,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_162_dam.sql
 -- better-supabase module: dam
 -- @bsb-block dam@2 managed
--- @bsb-hash sha256:44112bff841c5580cced660c840fab73a4a621ebe0ef9433a2d28f19f006ce29
+-- @bsb-hash sha256:8bf50a09aa29fc03600fa6b633fa286a5021f3f7ba82b0849cfc316eaf088340
 -- Renditions of drive files (thumbnails and web sizes made through the drive's preview renderers) and usage rights with a territory, a channel and an expiry date, with a reminder before a right ends.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1213,6 +1226,22 @@ create trigger bsb_updated_at before update on "better_supabase"."dam_renditions
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What dam declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_dam"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"dam","level":4,"operations":{"read":"dam.read","write":"dam.write"},"tables":[
+  {"name":"better_supabase.dam_usage_rights","table":"\"better_supabase\".\"dam_usage_rights\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.dam_renditions","table":"\"better_supabase\".\"dam_renditions\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_dam"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_dam"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.dam_usage_rights deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"dam_usage_right","event_prefix":"dam_usage_right"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.dam_renditions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"dam_rendition","event_prefix":"dam_rendition"}');
@@ -1234,7 +1263,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_162_dam.sql
 -- better-supabase module: dam
 -- @bsb-block dam@2 managed
--- @bsb-hash sha256:6952c846c3c4d5b045f65b17384b3a1d7bc30008bda4b9ed82eec676be1c5c09
+-- @bsb-hash sha256:a9ba10d3c9a6a1e2ddff1b56bb4534334c6649bd0e7051ed39abe892582634d4
 -- Renditions of drive files (thumbnails and web sizes made through the drive's preview renderers) and usage rights with a territory, a channel and an expiry date, with a reminder before a right ends.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1802,6 +1831,19 @@ create trigger bsb_updated_at before update on "app_private"."dam_renditions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What dam declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_dam"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"dam","level":4,"operations":{"read":"dam.read","write":"dam.write"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_dam"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_dam"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_162_dam.sql
 -- better-supabase module: dam
 -- @bsb-block-data dam
@@ -1819,7 +1861,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_162_dam.sql
 -- better-supabase module: dam
 -- @bsb-block dam@2 managed
--- @bsb-hash sha256:7f07cae330aacad02404ff4a03b42369e1201076e8a41b9a11bf9362d3b510c1
+-- @bsb-hash sha256:bc6e3a23dae3d8576cc8edb9feb1160e70ea49f9a0fbbf6760ba7aceb6a0bdb6
 -- Renditions of drive files (thumbnails and web sizes made through the drive's preview renderers) and usage rights with a territory, a channel and an expiry date, with a reminder before a right ends.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2382,6 +2424,19 @@ create trigger bsb_updated_at before update on "better_supabase"."dam_renditions
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What dam declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_dam"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"dam","level":4,"operations":{"read":"dam.read","write":"dam.write"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_dam"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_dam"() to service_role;
+
 -- blocks.dam.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -2479,7 +2534,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_162_dam.sql
 -- better-supabase module: dam
 -- @bsb-block dam@2 managed
--- @bsb-hash sha256:3f6a46999a45bb9a62a32eafb1f62866edd5e68938c3beccaea6fc2aa24d4d84
+-- @bsb-hash sha256:7235d34d721ccb5b27497ee3e9aac08a75ef997423cf3519bd54ebc78c77ea6c
 -- Renditions of drive files (thumbnails and web sizes made through the drive's preview renderers) and usage rights with a territory, a channel and an expiry date, with a reminder before a right ends.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3037,6 +3092,19 @@ create trigger bsb_updated_at before update on "better_supabase"."dam_renditions
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What dam declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_dam"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"dam","level":4,"operations":{"read":"dam.read","write":"dam.write"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_dam"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_dam"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_162_dam.sql
 -- better-supabase module: dam
 -- @bsb-block-data dam
@@ -3054,7 +3122,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_162_dam.sql
 -- better-supabase module: dam
 -- @bsb-block dam@2 managed
--- @bsb-hash sha256:4a7c66514e963ebf6427ca00006e936e3a0e51b16af08344622e8ace7dd48ad2
+-- @bsb-hash sha256:43eeb1d0ba7dc54d04d47dae2b9db3dcaadb54cc7824182dbe553be9217d6773
 -- Renditions of drive files (thumbnails and web sizes made through the drive's preview renderers) and usage rights with a territory, a channel and an expiry date, with a reminder before a right ends.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3616,6 +3684,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."dam_renditions" as r
 create trigger bsb_updated_at before update on "better_supabase"."dam_renditions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What dam declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_dam"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"dam","level":4,"operations":{"read":"dam.read","write":"dam.write"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_dam"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_dam"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_162_dam.sql
 -- better-supabase module: dam

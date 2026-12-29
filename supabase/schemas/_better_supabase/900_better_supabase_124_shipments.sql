@@ -1,6 +1,6 @@
 -- better-supabase module: shipments
 -- @bsb-block shipments@4 managed
--- @bsb-hash sha256:175d6795e810e8872b2f4bcc8727ac8b683fb91ee6128ed51a6bf647be4b91d0
+-- @bsb-hash sha256:0d3c9555bfd67b73f288c9dbcaff05d296ee525657c804c71979b4cdfccb1f66
 -- Shipments with packages and addresses, labels bought through a versioned carrier interface, and a tracking timeline fed by polling or verified carrier webhooks, with the shipment's status taken from its latest tracking event.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2065,6 +2065,29 @@ create trigger bsb_updated_at
   before update on "better_supabase"."intrastat_lines"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What shipments declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_shipments"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"shipments","level":3,"operations":{"read":"shipments.read","manage":"shipments.manage"},"tables":[
+  {"name":"better_supabase.shipments","table":"\"better_supabase\".\"shipments\"","user":"created_by","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.shipment_packages","table":"\"better_supabase\".\"shipment_packages\"","tenant":"tenant_id"},
+  {"name":"better_supabase.shipment_tracking_events","table":"\"better_supabase\".\"shipment_tracking_events\"","tenant":"tenant_id"},
+  {"name":"better_supabase.shipment_lines","table":"\"better_supabase\".\"shipment_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.intrastat_lines","table":"\"better_supabase\".\"intrastat_lines\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_shipments"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_shipments"() to service_role;
 
 create trigger "bsb_search_shipment_index"
   after insert or delete on "better_supabase"."shipments"

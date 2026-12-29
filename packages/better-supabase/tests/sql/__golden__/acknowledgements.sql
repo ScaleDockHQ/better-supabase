@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_147_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block acknowledgements@1 managed
--- @bsb-hash sha256:95f7355736ed716d311629fbc31fa7d593865fc87fc60e9ed614acb5c87e2f95
+-- @bsb-hash sha256:dafd6f9bbbb17d633db9c89281041d51d94c421718a6808371ac60e8fffda7c3
 -- Members confirm they read the current version of a record: assignments to a member, a team or a role, a due date per assignment, a click or a completed signature, and a reminder once a version is overdue.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -611,6 +611,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."acknowledgements" as
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What acknowledgements declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_acknowledgements"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"acknowledgements","level":4,"operations":{"read":"acknowledgements.read","manage":"acknowledgements.manage","acknowledge":"acknowledgements.acknowledge"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_acknowledgements"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_acknowledgements"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_147_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block-data acknowledgements
@@ -628,7 +641,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_147_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block acknowledgements@1 managed
--- @bsb-hash sha256:455ceb53794857654fe8cabce358cb53e8d6eef4ba07d3779940799209248168
+-- @bsb-hash sha256:3bed9078fafd1697c310a595eec3d8b39a0a3663f10df88f1aa74ae1497e83fd
 -- Members confirm they read the current version of a record: assignments to a member, a team or a role, a due date per assignment, a click or a completed signature, and a reminder once a version is overdue.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1333,6 +1346,23 @@ create policy bsb_tenant_scope_delete on "better_supabase"."acknowledgements" as
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What acknowledgements declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_acknowledgements"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"acknowledgements","level":4,"operations":{"read":"acknowledgements.read","manage":"acknowledgements.manage","acknowledge":"acknowledgements.acknowledge"},"tables":[
+  {"name":"better_supabase.acknowledgement_assignments","table":"\"better_supabase\".\"acknowledgement_assignments\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.acknowledgements","table":"\"better_supabase\".\"acknowledgements\"","user":"user_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.acknowledgement_notices","table":"\"better_supabase\".\"acknowledgement_notices\"","user":"user_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_acknowledgements"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_acknowledgements"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.acknowledgements deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"acknowledgement","event_prefix":"acknowledgement"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.acknowledgement_assignments deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"acknowledgement_assignment","event_prefix":"acknowledgement_assignment"}');
@@ -1354,7 +1384,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_147_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block acknowledgements@1 managed
--- @bsb-hash sha256:bb16d14037cdcfe488c3f38fecbf22d6b5233eb5fe8fad0fffa65032e2ab2214
+-- @bsb-hash sha256:212949ac8fa1757c8b216622f7041e06ab350a6e7d97bc9a9e49ce452823ee1d
 -- Members confirm they read the current version of a record: assignments to a member, a team or a role, a due date per assignment, a click or a completed signature, and a reminder once a version is overdue.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1969,6 +1999,19 @@ create policy bsb_tenant_scope_delete on "app_private"."acknowledgements" as res
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What acknowledgements declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_acknowledgements"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"acknowledgements","level":4,"operations":{"read":"acknowledgements.read","manage":"acknowledgements.manage","acknowledge":"acknowledgements.acknowledge"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_acknowledgements"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_acknowledgements"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_147_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block-data acknowledgements
@@ -1986,7 +2029,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_147_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block acknowledgements@1 managed
--- @bsb-hash sha256:574fb6acd001e9a4b3750a2cfd8d0239bc4130fcb7040eee30da1c999602cf24
+-- @bsb-hash sha256:676ac8e7305fbea56cd1270217f979e09ed64ca4dbe1a15c2b63fc8e96bf713a
 -- Members confirm they read the current version of a record: assignments to a member, a team or a role, a due date per assignment, a click or a completed signature, and a reminder once a version is overdue.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2596,6 +2639,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."acknowledgements" as
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What acknowledgements declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_acknowledgements"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"acknowledgements","level":4,"operations":{"read":"acknowledgements.read","manage":"acknowledgements.manage","acknowledge":"acknowledgements.acknowledge"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_acknowledgements"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_acknowledgements"() to service_role;
+
 -- blocks.acknowledgements.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -2693,7 +2749,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_147_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block acknowledgements@1 managed
--- @bsb-hash sha256:4e114d6db553e0bfa847f0f42a0374a63c3ee0630fb63f3d4055e867ec49df57
+-- @bsb-hash sha256:ee3e833d7b0f37e01662e074f159a375fd46c7c3052259cf157327fd41c446fa
 -- Members confirm they read the current version of a record: assignments to a member, a team or a role, a due date per assignment, a click or a completed signature, and a reminder once a version is overdue.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3300,6 +3356,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."acknowledgements" as
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What acknowledgements declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_acknowledgements"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"acknowledgements","level":4,"operations":{"read":"acknowledgements.read","manage":"acknowledgements.manage","acknowledge":"acknowledgements.acknowledge"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_acknowledgements"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_acknowledgements"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_147_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block-data acknowledgements
@@ -3317,7 +3386,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_147_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block acknowledgements@1 managed
--- @bsb-hash sha256:eb3db5492dfb0fa687a130d361a44778149e13b7533a0e4dc240528144d71829
+-- @bsb-hash sha256:3b6f363e6e28b4c2ba2ce844933e1e9c5fa6653a5c6d4bfb203b04cabf383cc3
 -- Members confirm they read the current version of a record: assignments to a member, a team or a role, a due date per assignment, a click or a completed signature, and a reminder once a version is overdue.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3926,6 +3995,19 @@ create policy bsb_tenant_scope_update on "better_supabase"."acknowledgements" as
 create policy bsb_tenant_scope_delete on "better_supabase"."acknowledgements" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What acknowledgements declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_acknowledgements"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"acknowledgements","level":4,"operations":{"read":"acknowledgements.read","manage":"acknowledgements.manage","acknowledge":"acknowledgements.acknowledge"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_acknowledgements"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_acknowledgements"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_147_acknowledgements.sql
 -- better-supabase module: acknowledgements

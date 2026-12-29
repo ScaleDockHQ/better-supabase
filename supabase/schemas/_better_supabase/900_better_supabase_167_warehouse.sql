@@ -1,6 +1,6 @@
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
--- @bsb-hash sha256:02f1d329c06c94920925abf7abb73f752e4e2b9ccf8f1c29bee35764869112a5
+-- @bsb-hash sha256:79d4fe753eda575cae0d9c20c483d2dff6bc174410fe3d1f9ce240ac80e4cfd5
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3490,6 +3490,32 @@ create trigger bsb_updated_at
   before update on "better_supabase"."variant_sizes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What warehouse declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_warehouse"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"warehouse","level":5,"operations":{"read":"warehouse.read","pick":"warehouse.pick","manage":"warehouse.manage"},"tables":[
+  {"name":"better_supabase.pick_waves","table":"\"better_supabase\".\"pick_waves\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.pick_lists","table":"\"better_supabase\".\"pick_lists\"","user":"assignee_id","tenant":"tenant_id"},
+  {"name":"better_supabase.pick_lines","table":"\"better_supabase\".\"pick_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.count_plans","table":"\"better_supabase\".\"count_plans\"","tenant":"tenant_id"},
+  {"name":"better_supabase.putaway_rules","table":"\"better_supabase\".\"putaway_rules\"","tenant":"tenant_id"},
+  {"name":"better_supabase.bin_slots","table":"\"better_supabase\".\"bin_slots\"","tenant":"tenant_id"},
+  {"name":"better_supabase.tyre_sets","table":"\"better_supabase\".\"tyre_sets\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.variant_sizes","table":"\"better_supabase\".\"variant_sizes\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_warehouse"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_warehouse"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

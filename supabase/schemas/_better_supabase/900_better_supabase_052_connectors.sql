@@ -1,6 +1,6 @@
 -- better-supabase module: connectors
 -- @bsb-block connectors@1 managed
--- @bsb-hash sha256:ad70a40ad3565d9a41ad2b8fc9f8f07f04b1b1dd9fc4cbb628209f6c641aaec5
+-- @bsb-hash sha256:938c09561e7b587fc8d32b4a1d0d28b0ef8f52f386f1871cf1308d42d17539e5
 -- MCP servers per tenant with no, per-user OAuth or header auth; per-user grants that hold only a credential_ref; MCP sessions per chat; and tool list fingerprints that hold a changed list until an admin approves it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -757,6 +757,27 @@ create trigger bsb_updated_at
   before update on "better_supabase"."connector_servers"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What connectors declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_connectors"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"connectors","level":3,"operations":{"read":"connectors.read","use":"connectors.use","manage":"connectors.manage"},"tables":[
+  {"name":"better_supabase.connector_servers","table":"\"better_supabase\".\"connector_servers\"","tenant":"tenant_id","restore":false,"omit":["credential_ref"],"credentials":[{"column":"credential_ref"}]},
+  {"name":"better_supabase.connector_grants","table":"\"better_supabase\".\"connector_grants\"","user":"user_id","tenant":"tenant_id","restore":false,"omit":["credential_ref"],"credentials":[{"column":"credential_ref","user":"user_id"}]},
+  {"name":"better_supabase.connector_sessions","table":"\"better_supabase\".\"connector_sessions\"","user":"user_id","restore":false}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_connectors"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_connectors"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

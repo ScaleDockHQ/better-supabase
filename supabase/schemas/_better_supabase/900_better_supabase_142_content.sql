@@ -1,6 +1,6 @@
 -- better-supabase module: content
 -- @bsb-block content@3 managed
--- @bsb-hash sha256:b4ad63f1bbe937c1a1c007e1410a46e7710a40d0b5a6cbeda18fb6b686231f52
+-- @bsb-hash sha256:9a36a56e2535886f4e7a8722abf3fe71fbdf39773ac5dcdf362c7ed6d7901fb0
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1259,6 +1259,25 @@ create trigger bsb_updated_at
   before update on "better_supabase"."content_entries"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What content declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_content"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"content","level":4,"operations":{"read":"content.read","write":"content.write","publish":"content.publish"},"tables":[
+  {"name":"better_supabase.content_entries","table":"\"better_supabase\".\"content_entries\"","user":"author_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_content"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_content"() to service_role;
 
 create trigger "bsb_search_content_entry_index"
   after insert or delete on "better_supabase"."content_entries"

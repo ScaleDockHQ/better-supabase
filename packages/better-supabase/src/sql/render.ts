@@ -5,6 +5,7 @@ import type { BlockSqlFile, BlockSqlLayout, BlockSql } from "./module-types.ts";
 import { CONFIG_DEFAULTS } from "../config/defaults.ts";
 import { instancePrefix } from "../config/instances.ts";
 import { apiWrappers } from "./api-schema.ts";
+import { blockManifestSql } from "./block-manifest.ts";
 import { clientFunctions } from "./client-functions.ts";
 import { checkOptions } from "./context.ts";
 import { eventTriggersOf } from "./event-triggers.ts";
@@ -515,7 +516,9 @@ function moduleFiles(
     ? ""
     : rowRealtimeData(ctx, installed, true);
 
-  const extra = `${scoped(module.extras?.(ctx, layout) ?? "")}${searchTriggers === "" ? "" : `\n${searchTriggers}\n`}${rowAuditSchema === "" ? "" : `\n${rowAuditSchema}\n`}${rowRealtimeSchema === "" ? "" : `\n${rowRealtimeSchema}\n`}`;
+  const manifest = own ? blockManifestSql(ctx, layout, installed) : "";
+
+  const extra = `${scoped(module.extras?.(ctx, layout) ?? "")}${manifest}${searchTriggers === "" ? "" : `\n${searchTriggers}\n`}${rowAuditSchema === "" ? "" : `\n${rowAuditSchema}\n`}${rowRealtimeSchema === "" ? "" : `\n${rowRealtimeSchema}\n`}`;
   const wrappers = renameIdentifiers(deprecationWrappers(module, ctx), renames);
   const body = scoped(moduleSql(module, ctx, layout).trim());
   module.contract?.(ctx);

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_042_workflows.sql
 -- better-supabase module: workflows
 -- @bsb-block workflows@5 managed
--- @bsb-hash sha256:e348c1b06fc835af40b772ceb0f8ab888545dfdb64466bd51622cdb4266d226d
+-- @bsb-hash sha256:3eb3bc38dfad70d66ad5d1732321d67b89aa683aded2c66443b779238fb4c8b2
 -- Engine-neutral workflow runs that members read through RLS, with a Realtime ping per status change and workflow_run.completed, .failed and .cancelled outbox events, an idempotency key per run and a dispatch claim for starting one once; cron schedules with idempotent fires, counting semaphores, admission control for starts (concurrency, debounce, singleton) and a retention purge.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1062,6 +1062,19 @@ create trigger bsb_updated_at before update on "better_supabase"."workflow_runs"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What workflows declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_workflows"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"workflows","level":3,"operations":{"read":"workflows.read","run":"workflows.run","manage":"workflows.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_workflows"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_workflows"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_042_workflows.sql
 -- better-supabase module: workflows
 -- @bsb-block-data workflows
@@ -1079,7 +1092,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_042_workflows.sql
 -- better-supabase module: workflows
 -- @bsb-block workflows@5 managed
--- @bsb-hash sha256:4f559b65eba1f52e96005aa89c965b3c641863fa60459ebd23b9b9d090dfc16e
+-- @bsb-hash sha256:adc6c0fc2e8c405e872c9965a7e298f178b046c3e142bed059b251dd6d264fb0
 -- Engine-neutral workflow runs that members read through RLS, with a Realtime ping per status change and workflow_run.completed, .failed and .cancelled outbox events, an idempotency key per run and a dispatch claim for starting one once; cron schedules with idempotent fires, counting semaphores, admission control for starts (concurrency, debounce, singleton) and a retention purge.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2154,6 +2167,23 @@ create trigger bsb_updated_at before update on "better_supabase"."workflow_runs"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What workflows declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_workflows"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"workflows","level":3,"operations":{"read":"workflows.read","run":"workflows.run","manage":"workflows.manage"},"tables":[
+  {"name":"better_supabase.workflow_runs","table":"\"better_supabase\".\"workflow_runs\"","user":"actor_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.workflow_schedules","table":"\"better_supabase\".\"workflow_schedules\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.workflow_start_requests","table":"\"better_supabase\".\"workflow_start_requests\"","user":"actor_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_workflows"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_workflows"() to service_role;
+
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_042_workflows.sql
 -- better-supabase module: workflows
 -- @bsb-block-data workflows
@@ -2171,7 +2201,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_042_workflows.sql
 -- better-supabase module: workflows
 -- @bsb-block workflows@5 managed
--- @bsb-hash sha256:505dc9d753778c1362f8a04a6e3213b90229813cdb928e8e7a72c02f8f02ebc3
+-- @bsb-hash sha256:cfcca602b643a3a93cafcfd754c15f8b1a4fb881c29163ffed7ce94d7ef9e2a6
 -- Engine-neutral workflow runs that members read through RLS, with a Realtime ping per status change and workflow_run.completed, .failed and .cancelled outbox events, an idempotency key per run and a dispatch claim for starting one once; cron schedules with idempotent fires, counting semaphores, admission control for starts (concurrency, debounce, singleton) and a retention purge.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3237,6 +3267,19 @@ create trigger bsb_updated_at before update on "app_private"."workflow_runs"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What workflows declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_workflows"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"workflows","level":3,"operations":{"read":"workflows.read","run":"workflows.run","manage":"workflows.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_workflows"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_workflows"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_042_workflows.sql
 -- better-supabase module: workflows
 -- @bsb-block-data workflows
@@ -3254,7 +3297,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_042_workflows.sql
 -- better-supabase module: workflows
 -- @bsb-block workflows@5 managed
--- @bsb-hash sha256:a0276cc2f872d37ca137054375dd9ed3fee0396fb076bde3f76628eca9dff6e5
+-- @bsb-hash sha256:e87bb4b3e9bc5a22d2565f7bebbde922a50c9622629a99bfc2ea5128dde018c1
 -- Engine-neutral workflow runs that members read through RLS, with a Realtime ping per status change and workflow_run.completed, .failed and .cancelled outbox events, an idempotency key per run and a dispatch claim for starting one once; cron schedules with idempotent fires, counting semaphores, admission control for starts (concurrency, debounce, singleton) and a retention purge.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4315,6 +4358,19 @@ create trigger bsb_updated_at before update on "better_supabase"."workflow_runs"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What workflows declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_workflows"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"workflows","level":3,"operations":{"read":"workflows.read","run":"workflows.run","manage":"workflows.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_workflows"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_workflows"() to service_role;
+
 -- blocks.workflows.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -4523,7 +4579,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_042_workflows.sql
 -- better-supabase module: workflows
 -- @bsb-block workflows@5 managed
--- @bsb-hash sha256:fda36a526c3edd31a56df2d45f3b08f03500cf072eec15cc2185038e7c71da91
+-- @bsb-hash sha256:6a7f6eccc20551f95de0cc81b6e9aacd350e89759e5775bd42b262c19f38aefb
 -- Engine-neutral workflow runs that members read through RLS, with a Realtime ping per status change and workflow_run.completed, .failed and .cancelled outbox events, an idempotency key per run and a dispatch claim for starting one once; cron schedules with idempotent fires, counting semaphores, admission control for starts (concurrency, debounce, singleton) and a retention purge.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5563,6 +5619,19 @@ create trigger bsb_updated_at before update on "better_supabase"."workflow_runs"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What workflows declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_workflows"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"workflows","level":3,"operations":{"read":"workflows.read","run":"workflows.run","manage":"workflows.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_workflows"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_workflows"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_042_workflows.sql
 -- better-supabase module: workflows
 -- @bsb-block-data workflows
@@ -5580,7 +5649,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_042_workflows.sql
 -- better-supabase module: workflows
 -- @bsb-block workflows@5 managed
--- @bsb-hash sha256:e2621bd23d6070ddaf906248b6465759b8868c7459d0983b1e22ed89f45cb30a
+-- @bsb-hash sha256:95baae9118dffb3d74d84afc5d6d38b8d4b751b32590dec88c49ef67783763c6
 -- Engine-neutral workflow runs that members read through RLS, with a Realtime ping per status change and workflow_run.completed, .failed and .cancelled outbox events, an idempotency key per run and a dispatch claim for starting one once; cron schedules with idempotent fires, counting semaphores, admission control for starts (concurrency, debounce, singleton) and a retention purge.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6640,6 +6709,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."workflow_schedules" 
 create trigger bsb_updated_at before update on "better_supabase"."workflow_runs"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What workflows declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_workflows"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"workflows","level":3,"operations":{"read":"workflows.read","run":"workflows.run","manage":"workflows.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_workflows"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_workflows"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_042_workflows.sql
 -- better-supabase module: workflows

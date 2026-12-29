@@ -1,6 +1,6 @@
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
--- @bsb-hash sha256:86b267278c19fb6c5297f5f0d250d69507790cba97a739c3cc26d597c782f621
+-- @bsb-hash sha256:902b98eeecb488475ba08fe9fdcc95157b682e481e01ca486ae7ea73a7a56675
 -- Security advisories for a software vendor: products and versions with CycloneDX components, vulnerabilities enriched from OSV, EPSS and the CISA KEV catalog on a schedule, OpenVEX statements per version, and CSAF 2.0 advisories with a /.well-known/csaf handler, linked to incidents and risks through relations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2347,6 +2347,32 @@ create trigger bsb_updated_at
   before update on "better_supabase"."advisories"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What advisories declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_advisories"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"advisories","level":4,"operations":{"read":"advisories.read","write":"advisories.write","publish":"advisories.publish"},"tables":[
+  {"name":"better_supabase.advisory_products","table":"\"better_supabase\".\"advisory_products\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.advisory_product_versions","table":"\"better_supabase\".\"advisory_product_versions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.sbom_components","table":"\"better_supabase\".\"sbom_components\"","tenant":"tenant_id"},
+  {"name":"better_supabase.vulnerabilities","table":"\"better_supabase\".\"vulnerabilities\"","tenant":"tenant_id"},
+  {"name":"better_supabase.vex_statements","table":"\"better_supabase\".\"vex_statements\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.advisories","table":"\"better_supabase\".\"advisories\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.advisory_vulnerabilities","table":"\"better_supabase\".\"advisory_vulnerabilities\"","tenant":"tenant_id"},
+  {"name":"better_supabase.advisory_revisions","table":"\"better_supabase\".\"advisory_revisions\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_advisories"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_advisories"() to service_role;
 
 create trigger "bsb_search_advisory_index"
   after insert or delete on "better_supabase"."advisories"

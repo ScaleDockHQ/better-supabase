@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block channels@1 managed
--- @bsb-hash sha256:640d0c1823508869559f141066d15be53f40629d61886266295ad224e4714200
+-- @bsb-hash sha256:a9507658a48f0f858d75312ec249cad822a0b4ab200fba0e65e82c481bc8511b
 -- Named conversations on the messaging core: public channels anyone in the tenant reads and joins, private ones for their members, each with a topic, a purpose and an optional linked record. Create, rename, join, leave and browse; messages, threads, typing and read markers come from messaging.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -677,6 +677,19 @@ create trigger bsb_updated_at before update on "better_supabase"."channels"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What channels declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_channels"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"channels","level":5,"operations":{"read":"messages.read","create":"channels.create","manage":"channels.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_channels"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_channels"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block-data channels
@@ -694,7 +707,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block channels@1 managed
--- @bsb-hash sha256:3e1d864a05700aa513e396dfd58a471a5c8421f99295773be3f316a656685b6a
+-- @bsb-hash sha256:3a669b23ecb4a1f27c1697942df18e05c38d44ba6de36646465583abc8b3e760
 -- Named conversations on the messaging core: public channels anyone in the tenant reads and joins, private ones for their members, each with a topic, a purpose and an optional linked record. Create, rename, join, leave and browse; messages, threads, typing and read markers come from messaging.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1388,6 +1401,21 @@ create trigger bsb_updated_at before update on "better_supabase"."channels"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What channels declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_channels"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"channels","level":5,"operations":{"read":"messages.read","create":"channels.create","manage":"channels.manage"},"tables":[
+  {"name":"better_supabase.channels","table":"\"better_supabase\".\"channels\"","user":"created_by","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_channels"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_channels"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.channels deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"channel","event_prefix":"channel"}');
 
@@ -1408,7 +1436,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block channels@1 managed
--- @bsb-hash sha256:8a62db0ecc1e32b5455a1f1c891c8a8a9d074a38ceebd0bca28ab02a3b46e226
+-- @bsb-hash sha256:80bb677619b20fe5018b627cb3ecd0a746378f74eb8760073cd4175b845b56a5
 -- Named conversations on the messaging core: public channels anyone in the tenant reads and joins, private ones for their members, each with a topic, a purpose and an optional linked record. Create, rename, join, leave and browse; messages, threads, typing and read markers come from messaging.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2089,6 +2117,19 @@ create trigger bsb_updated_at before update on "app_private"."channels"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What channels declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_channels"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"channels","level":5,"operations":{"read":"messages.read","create":"channels.create","manage":"channels.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_channels"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_channels"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block-data channels
@@ -2106,7 +2147,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block channels@1 managed
--- @bsb-hash sha256:233f6da4a8fb62ff7a0e4143595300f493aec166e961b9e9119c925e4c63cbb4
+-- @bsb-hash sha256:485bcfe0742b3b27be27c72e0ed25c2cdb1104e91b834940f32075ceef9a0cd1
 -- Named conversations on the messaging core: public channels anyone in the tenant reads and joins, private ones for their members, each with a topic, a purpose and an optional linked record. Create, rename, join, leave and browse; messages, threads, typing and read markers come from messaging.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2782,6 +2823,19 @@ create trigger bsb_updated_at before update on "better_supabase"."channels"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What channels declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_channels"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"channels","level":5,"operations":{"read":"messages.read","create":"channels.create","manage":"channels.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_channels"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_channels"() to service_role;
+
 -- blocks.channels.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -2907,7 +2961,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block channels@1 managed
--- @bsb-hash sha256:8304705d5c5b3a7d8a12da05f4bf3a974373d5700570de2bfd04dfe103111cf1
+-- @bsb-hash sha256:14be302919a356928ff4c5517491b1f1b3cdd3f9e939657e23e8fcb588cf6643
 -- Named conversations on the messaging core: public channels anyone in the tenant reads and joins, private ones for their members, each with a topic, a purpose and an optional linked record. Create, rename, join, leave and browse; messages, threads, typing and read markers come from messaging.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3581,6 +3635,19 @@ create trigger bsb_updated_at before update on "better_supabase"."channels"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What channels declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_channels"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"channels","level":5,"operations":{"read":"messages.read","create":"channels.create","manage":"channels.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_channels"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_channels"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block-data channels
@@ -3598,7 +3665,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block channels@1 managed
--- @bsb-hash sha256:7b563c83a57971e8207accacef2b56caa4c6d6f547fcb10a883563e7838c7b09
+-- @bsb-hash sha256:b043b2be688bd106f61a0a3f20dce5465e0e09b3ca8cd853d84b05b1b3c62760
 -- Named conversations on the messaging core: public channels anyone in the tenant reads and joins, private ones for their members, each with a topic, a purpose and an optional linked record. Create, rename, join, leave and browse; messages, threads, typing and read markers come from messaging.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4273,6 +4340,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."channels" as restric
 create trigger bsb_updated_at before update on "better_supabase"."channels"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What channels declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_channels"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"channels","level":5,"operations":{"read":"messages.read","create":"channels.create","manage":"channels.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_channels"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_channels"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_130_channels.sql
 -- better-supabase module: channels

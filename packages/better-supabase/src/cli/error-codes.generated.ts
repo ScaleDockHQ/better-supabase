@@ -1106,6 +1106,7 @@ export const ERROR_CODES = [
   {"code":"LEGAL_ENTITY_NUMBER_TAKEN"},
   {"code":"LEGAL_HOLD_FORBIDDEN","message":"Only the service role places legal holds"},
   {"code":"LIFECYCLE_FISCAL_FORBIDDEN","message":"Only the service role sets fiscal retention"},
+  {"code":"LIFECYCLE_MANIFEST_OWNER"},
   {"code":"LIMS_METHOD_NOT_FOUND","message":"no such test method"},
   {"code":"LIMS_SAMPLE_NOT_FOUND","message":"no such sample"},
   {"code":"LINES_CURRENCY","message":"every line must be in the record"},

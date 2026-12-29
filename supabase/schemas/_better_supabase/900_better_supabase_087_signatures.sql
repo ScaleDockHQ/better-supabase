@@ -1,6 +1,6 @@
 -- better-supabase module: signatures
 -- @bsb-block signatures@2 managed
--- @bsb-hash sha256:1305cd359e87e48562995c78a16460ff7a3ae13085f36180c91afa35332869da
+-- @bsb-hash sha256:141934313624614daf698d82729d2b4801c528080ebae206842742ef80c2885b
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2966,6 +2966,27 @@ create policy bsb_tenant_scope_delete on "better_supabase"."signature_proofs"
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "signatures_tenant_idx" on "better_supabase"."signatures" ("tenant_id");
+
+-- What signatures declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_signatures"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"signatures","level":4,"operations":{"read":"signatures.read","request":"signatures.request","manage":"signatures.manage"},"tables":[
+  {"name":"better_supabase.signature_requests","table":"\"better_supabase\".\"signature_requests\"","user":"requested_by","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.signatures","table":"\"better_supabase\".\"signatures\"","user":"signer","tenant":"tenant_id"},
+  {"name":"better_supabase.signature_proofs","table":"\"better_supabase\".\"signature_proofs\"","user":"signer","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_signatures"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_signatures"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

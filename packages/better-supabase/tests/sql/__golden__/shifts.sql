@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
--- @bsb-hash sha256:d22bbbe52da5a1afe77223f3158e0c4fb046efc56ab07b0935efdc12da287060
+-- @bsb-hash sha256:261bc72b04b93e566227fa997bb085fedefc7cc5adadc1a0611da02cc1996a3c
 -- Shift templates that generate shifts on weekdays, shifts planned in draft and published per team and location, assignments checked for overlap, approved leave, required qualifications and rest time, open shift requests, swaps between members, availability, a roster, planned hours against contract hours, and time entries from worked shifts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1391,6 +1391,19 @@ create trigger bsb_updated_at before update on "better_supabase"."shift_assignme
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What shifts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_shifts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"shifts","level":4,"operations":{"read":"shifts.read","write":"shifts.write","request":"shifts.request","manage":"shifts.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_shifts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_shifts"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block-data shifts
@@ -1410,7 +1423,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
--- @bsb-hash sha256:3aec9a94ddcf79d01335ccff1f77cc2086d6f4bccc84ce21589888776e5d5442
+-- @bsb-hash sha256:f9da5504840eb91d64b0a5e58de22bbbd3330453f16c1279d34f5b2b654b9d7a
 -- Shift templates that generate shifts on weekdays, shifts planned in draft and published per team and location, assignments checked for overlap, approved leave, required qualifications and rest time, open shift requests, swaps between members, availability, a roster, planned hours against contract hours, and time entries from worked shifts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3242,6 +3255,25 @@ create trigger bsb_updated_at before update on "better_supabase"."shift_assignme
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What shifts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_shifts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"shifts","level":4,"operations":{"read":"shifts.read","write":"shifts.write","request":"shifts.request","manage":"shifts.manage"},"tables":[
+  {"name":"better_supabase.shift_templates","table":"\"better_supabase\".\"shift_templates\"","tenant":"tenant_id"},
+  {"name":"better_supabase.shifts","table":"\"better_supabase\".\"shifts\"","tenant":"tenant_id"},
+  {"name":"better_supabase.shift_assignments","table":"\"better_supabase\".\"shift_assignments\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.shift_swaps","table":"\"better_supabase\".\"shift_swaps\"","user":"from_id","tenant":"tenant_id"},
+  {"name":"better_supabase.shift_availability","table":"\"better_supabase\".\"shift_availability\"","user":"user_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_shifts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_shifts"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.shifts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shift","event_prefix":"shift"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.shift_templates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shift_template","event_prefix":"shift_template","archive_column":"archived_at"}');
@@ -3268,7 +3300,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
--- @bsb-hash sha256:7cb4ceaf9be4d34718ad1536d5c46232c36918cd198b62df711b5a6b651e7833
+-- @bsb-hash sha256:4873331a0fa6a7b321eed51ed108a9cb19fc963c279e607a0dc6f26074ab9ab7
 -- Shift templates that generate shifts on weekdays, shifts planned in draft and published per team and location, assignments checked for overlap, approved leave, required qualifications and rest time, open shift requests, swaps between members, availability, a roster, planned hours against contract hours, and time entries from worked shifts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4663,6 +4695,19 @@ create trigger bsb_updated_at before update on "app_private"."shift_assignments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What shifts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_shifts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"shifts","level":4,"operations":{"read":"shifts.read","write":"shifts.write","request":"shifts.request","manage":"shifts.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_shifts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_shifts"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block-data shifts
@@ -4682,7 +4727,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
--- @bsb-hash sha256:94d9d7d8a5b973f6972b03741b8cdbe3bb75b8c75eff7db1985d2e6e3f8c3a2f
+-- @bsb-hash sha256:4c35a79006e8008ddf5c4154a78ff4b97bc83651c60b9d5223bddbc906dbe008
 -- Shift templates that generate shifts on weekdays, shifts planned in draft and published per team and location, assignments checked for overlap, approved leave, required qualifications and rest time, open shift requests, swaps between members, availability, a roster, planned hours against contract hours, and time entries from worked shifts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6072,6 +6117,19 @@ create trigger bsb_updated_at before update on "better_supabase"."shift_assignme
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What shifts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_shifts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"shifts","level":4,"operations":{"read":"shifts.read","write":"shifts.write","request":"shifts.request","manage":"shifts.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_shifts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_shifts"() to service_role;
+
 -- blocks.shifts.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -6271,7 +6329,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
--- @bsb-hash sha256:f314b2a6b989b87d806d8a84e8ed57db16f10fbfe6c91c53c13eea2680bcd8e1
+-- @bsb-hash sha256:1093600d6f950009782c19acf844101ce1a70f514d6d495fe0cd48d0385ec065
 -- Shift templates that generate shifts on weekdays, shifts planned in draft and published per team and location, assignments checked for overlap, approved leave, required qualifications and rest time, open shift requests, swaps between members, availability, a roster, planned hours against contract hours, and time entries from worked shifts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7558,6 +7616,19 @@ create trigger bsb_updated_at before update on "better_supabase"."shift_assignme
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What shifts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_shifts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"shifts","level":4,"operations":{"read":"shifts.read","write":"shifts.write","request":"shifts.request","manage":"shifts.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_shifts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_shifts"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block-data shifts
@@ -7577,7 +7648,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
--- @bsb-hash sha256:bf57de2e17bea69fcb64ad7c61fdce072007ae649c79d290dc48f95ae9b1ffc4
+-- @bsb-hash sha256:09a85e430c22c2f620c3122a140e31ca8257d9c366da5f8a7bbd53d82997d568
 -- Shift templates that generate shifts on weekdays, shifts planned in draft and published per team and location, assignments checked for overlap, approved leave, required qualifications and rest time, open shift requests, swaps between members, availability, a roster, planned hours against contract hours, and time entries from worked shifts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8966,6 +9037,19 @@ create trigger bsb_updated_at before update on "better_supabase"."shifts"
 create trigger bsb_updated_at before update on "better_supabase"."shift_assignments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What shifts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_shifts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"shifts","level":4,"operations":{"read":"shifts.read","write":"shifts.write","request":"shifts.request","manage":"shifts.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_shifts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_shifts"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts

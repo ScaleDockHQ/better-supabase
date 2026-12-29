@@ -210,7 +210,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_139_lead_scoring.sql
 -- better-supabase module: lead-scoring
 -- @bsb-block lead-scoring@1 managed
--- @bsb-hash sha256:b5e8bcef4524a4b2559630b19097b7eaf1bc834d98e96df7b898cbd592e85bc3
+-- @bsb-hash sha256:6958930530169471732145ba5c3162d849cb78d1c8a09965095050525a46d46b
 -- Scores people, and optionally companies, under a tenant-editable score model. Each record's columns, enrichment status, segments and mail opens, clicks and replies feed the model, and the record is scored again when any of them change.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -486,6 +486,21 @@ create policy bsb_tenant_scope_update on "better_supabase"."lead_score_checks" a
 create policy bsb_tenant_scope_delete on "better_supabase"."lead_score_checks" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What lead-scoring declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_lead_scoring"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"lead-scoring","level":5,"tables":[
+  {"name":"better_supabase.lead_score_checks","table":"\"better_supabase\".\"lead_score_checks\"","tenant":"tenant_id","export":false}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_lead_scoring"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_lead_scoring"() to service_role;
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_139_lead_scoring.sql
 -- better-supabase module: lead-scoring

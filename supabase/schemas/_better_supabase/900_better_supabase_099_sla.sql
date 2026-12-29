@@ -1,6 +1,6 @@
 -- better-supabase module: sla
 -- @bsb-block sla@2 managed
--- @bsb-hash sha256:80e31d0335e4aa0a9aaa86b8d239ba804253f4333509b96377cf3be04ea0a267
+-- @bsb-hash sha256:61ca425972d7f372e67f45f8c2df53c7e2f8586e19278c7f19b50c38503dc4e1
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1742,6 +1742,26 @@ create trigger bsb_updated_at
   before update on "better_supabase"."sla_calendars"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What sla declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_sla"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"sla","level":4,"operations":{"read":"sla.read","manage":"sla.manage"},"tables":[
+  {"name":"better_supabase.sla_policies","table":"\"better_supabase\".\"sla_policies\"","tenant":"tenant_id"},
+  {"name":"better_supabase.sla_calendars","table":"\"better_supabase\".\"sla_calendars\"","tenant":"tenant_id"},
+  {"name":"better_supabase.sla_escalations","table":"\"better_supabase\".\"sla_escalations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.sla_clocks","table":"\"better_supabase\".\"sla_clocks\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+
+revoke execute on function better_supabase."block_manifest_sla"() from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_sla"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_211_custom_objects.sql
 -- better-supabase module: custom-objects
 -- @bsb-block custom-objects@1 managed
--- @bsb-hash sha256:21e83a1ba4a33c9a61792fe4f55b0cb67d28b8fc1b6eddc7d657020b66230c7f
+-- @bsb-hash sha256:e5673a787ae2f25458b865103d15f8816ef736cab4f7ece1a2ce8a3676983474
 -- Entity types an organization defines at runtime: object and field definitions as rows, records in one shared table with every value checked in the database against the fields, unique and indexed fields through value tables, keyset lists with filters and sorts on field values, and records that register as one record type for comments, attachments, timeline and search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1486,6 +1486,19 @@ create trigger bsb_updated_at before update on "better_supabase"."custom_object_
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What custom-objects declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_custom_objects"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"custom-objects","level":3,"operations":{"read":"custom_objects.read","write":"custom_objects.write","manage":"custom_objects.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_custom_objects"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_custom_objects"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_211_custom_objects.sql
 -- better-supabase module: custom-objects
 -- @bsb-block-data custom-objects
@@ -1503,7 +1516,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_211_custom_objects.sql
 -- better-supabase module: custom-objects
 -- @bsb-block custom-objects@1 managed
--- @bsb-hash sha256:ac2772296a278da55fb2b0996422abadeac692a9ac621433d939f5a4cb7a45ff
+-- @bsb-hash sha256:d22ffd874ed7e377456463ae7f5c4821ee3a2094f8397e8de7d800625b0515c1
 -- Entity types an organization defines at runtime: object and field definitions as rows, records in one shared table with every value checked in the database against the fields, unique and indexed fields through value tables, keyset lists with filters and sorts on field values, and records that register as one record type for comments, attachments, timeline and search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3087,6 +3100,25 @@ create trigger bsb_updated_at before update on "better_supabase"."custom_object_
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What custom-objects declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_custom_objects"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"custom-objects","level":3,"operations":{"read":"custom_objects.read","write":"custom_objects.write","manage":"custom_objects.manage"},"tables":[
+  {"name":"better_supabase.custom_objects","table":"\"better_supabase\".\"custom_objects\"","tenant":"tenant_id"},
+  {"name":"better_supabase.custom_object_fields","table":"\"better_supabase\".\"custom_object_fields\"","tenant":"tenant_id"},
+  {"name":"better_supabase.custom_object_records","table":"\"better_supabase\".\"custom_object_records\"","tenant":"tenant_id"},
+  {"name":"better_supabase.custom_object_unique_values","table":"\"better_supabase\".\"custom_object_unique_values\"","tenant":"tenant_id","export":false},
+  {"name":"better_supabase.custom_object_index_values","table":"\"better_supabase\".\"custom_object_index_values\"","tenant":"tenant_id","export":false}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_custom_objects"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_custom_objects"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.custom_objects deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"custom_object","event_prefix":"custom_object","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.custom_object_fields deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"custom_object_field","event_prefix":"custom_object_field","archive_column":"archived_at"}');
@@ -3109,7 +3141,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_211_custom_objects.sql
 -- better-supabase module: custom-objects
 -- @bsb-block custom-objects@1 managed
--- @bsb-hash sha256:ec292a27e56e714344fd80768c292fca1fd1702a4eedec6b0fd2cb61fa86e3a1
+-- @bsb-hash sha256:0ee1f9fca00c893fbdc3d3df329f94c1bf8e862dd27941efedc74f4147b4934e
 -- Entity types an organization defines at runtime: object and field definitions as rows, records in one shared table with every value checked in the database against the fields, unique and indexed fields through value tables, keyset lists with filters and sorts on field values, and records that register as one record type for comments, attachments, timeline and search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4599,6 +4631,19 @@ create trigger bsb_updated_at before update on "app_private"."custom_object_reco
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What custom-objects declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_custom_objects"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"custom-objects","level":3,"operations":{"read":"custom_objects.read","write":"custom_objects.write","manage":"custom_objects.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_custom_objects"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_custom_objects"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_211_custom_objects.sql
 -- better-supabase module: custom-objects
 -- @bsb-block-data custom-objects
@@ -4616,7 +4661,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_211_custom_objects.sql
 -- better-supabase module: custom-objects
 -- @bsb-block custom-objects@1 managed
--- @bsb-hash sha256:f52d832b81fda2ef19f02ff2242c4b6266147e9c382555f0975f72d267496751
+-- @bsb-hash sha256:7615b4a93041383f2fcea8ed17408f5addfe0737ac1f633ac53c7c207a000863
 -- Entity types an organization defines at runtime: object and field definitions as rows, records in one shared table with every value checked in the database against the fields, unique and indexed fields through value tables, keyset lists with filters and sorts on field values, and records that register as one record type for comments, attachments, timeline and search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6101,6 +6146,19 @@ create trigger bsb_updated_at before update on "better_supabase"."custom_object_
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What custom-objects declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_custom_objects"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"custom-objects","level":3,"operations":{"read":"custom_objects.read","write":"custom_objects.write","manage":"custom_objects.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_custom_objects"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_custom_objects"() to service_role;
+
 -- blocks.custom-objects.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -6264,7 +6322,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_211_custom_objects.sql
 -- better-supabase module: custom-objects
 -- @bsb-block custom-objects@1 managed
--- @bsb-hash sha256:6cd2efe7989ea866ef9c11cee31e4a747ff8823f651f8c6b3f2697f5667b0f33
+-- @bsb-hash sha256:c5357fc1096b985676731ce42c0c68ccd31882edfcec0d80d80fe8d0ed16abe0
 -- Entity types an organization defines at runtime: object and field definitions as rows, records in one shared table with every value checked in the database against the fields, unique and indexed fields through value tables, keyset lists with filters and sorts on field values, and records that register as one record type for comments, attachments, timeline and search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7734,6 +7792,19 @@ create trigger bsb_updated_at before update on "better_supabase"."custom_object_
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What custom-objects declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_custom_objects"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"custom-objects","level":3,"operations":{"read":"custom_objects.read","write":"custom_objects.write","manage":"custom_objects.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_custom_objects"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_custom_objects"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_211_custom_objects.sql
 -- better-supabase module: custom-objects
 -- @bsb-block-data custom-objects
@@ -7751,7 +7822,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_211_custom_objects.sql
 -- better-supabase module: custom-objects
 -- @bsb-block custom-objects@1 managed
--- @bsb-hash sha256:844e94ea836f1e46c9cfeca96fedbba2e4fbb75f1e6126405af39bd19d8de073
+-- @bsb-hash sha256:0f04d745055574f4fb9de0bb219bca8dfa8da51ef244218efef500c9439b19eb
 -- Entity types an organization defines at runtime: object and field definitions as rows, records in one shared table with every value checked in the database against the fields, unique and indexed fields through value tables, keyset lists with filters and sorts on field values, and records that register as one record type for comments, attachments, timeline and search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9235,6 +9306,19 @@ create trigger bsb_updated_at before update on "better_supabase"."custom_object_
 create trigger bsb_updated_at before update on "better_supabase"."custom_object_records"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What custom-objects declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_custom_objects"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"custom-objects","level":3,"operations":{"read":"custom_objects.read","write":"custom_objects.write","manage":"custom_objects.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_custom_objects"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_custom_objects"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_211_custom_objects.sql
 -- better-supabase module: custom-objects

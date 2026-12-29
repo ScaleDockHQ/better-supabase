@@ -200,7 +200,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_054_push.sql
 -- better-supabase module: push
 -- @bsb-block push@3 managed
--- @bsb-hash sha256:52e3ac902fa249cb1cedd44eb5e9a794989f4fe371e38b31d8959d0b01ac0b05
+-- @bsb-hash sha256:20cda885f70ab844313b2068ec9ab720a0b4ca8f22df23c6cd3541840e68f1f3
 -- The push tokens of each user's devices (Expo, FCM, APNs or Web Push) with RLS, behind register_push_device and unregister_push_device for the user and push_tokens_for and prune_push_tokens for the service role. With notifications, push_tickets keeps Expo's tickets per delivery for the receipt check. better-supabase/blocks/push registers Expo devices and sends through the Expo Push API.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -572,6 +572,21 @@ revoke execute on function "better_supabase"."unchecked_push_tickets"(integer, i
 grant execute on function "better_supabase"."unchecked_push_tickets"(integer, interval) to service_role;
 revoke execute on function "better_supabase"."complete_push_receipts"(jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."complete_push_receipts"(jsonb) to service_role;
+
+-- What push declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_push"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"push","level":0,"tables":[
+  {"name":"better_supabase.push_devices","table":"\"better_supabase\".\"push_devices\"","user":"user_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_push"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_push"() to service_role;
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_054_push.sql
 -- better-supabase module: push

@@ -1,6 +1,6 @@
 -- better-supabase module: connections
 -- @bsb-block connections@1 managed
--- @bsb-hash sha256:5ac3cb4440006d55ebb6856dc5428e1d832efc19d282c187fb0a6aa08d7a2141
+-- @bsb-hash sha256:e449141c0fdbd94521f3719633c943546de0ffd1e9677b2d9c7548846b69bcc3
 -- Accounts at external providers per tenant or member, with the token held through a credential_ref and a lease so one worker refreshes it; the sync state of each resource with its cursor or sync token, a full resync flag, health, backoff and a disable after repeated failures; and a map from external ids to local records with the etag each was written from, so a sync applies only what changed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1054,6 +1054,27 @@ create trigger bsb_updated_at
   before update on "better_supabase"."connection_mappings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What connections declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_connections"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"connections","level":3,"operations":{"read":"connections.read","manage":"connections.manage"},"tables":[
+  {"name":"better_supabase.connections","table":"\"better_supabase\".\"connections\"","user":"user_id","tenant":"tenant_id","omit":["refresh_claim","credential_ref"],"credentials":[{"column":"credential_ref"}]},
+  {"name":"better_supabase.connection_syncs","table":"\"better_supabase\".\"connection_syncs\"","tenant":"tenant_id","omit":["claim"]},
+  {"name":"better_supabase.connection_mappings","table":"\"better_supabase\".\"connection_mappings\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_connections"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_connections"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

@@ -30,11 +30,13 @@ Your app keeps importing `schema` from the same module. At runtime
 The storage hash covers columns, keys, checks, indexes, RLS and its policies,
 triggers, function bodies and the grants of `anon`, `authenticated` and
 `service_role`. Comments, column order, statistics and object ids don't change
-it. It covers the schemas `gen` types, and the `better_supabase` schema as one
-entry when you install blocks.
+it. It covers the schemas `gen` types, and the `better_supabase` schema when
+you install blocks.
 
 `contract.objects.json` lists a short hash per object, so `contract diff` can
-name the table or function that changed. No bundle imports it.
+name the table or function that changed. Everything a block in your config creates
+is one entry, such as `block invoices`; the rest of `better_supabase` is
+`schema better_supabase`. No bundle imports the file.
 
 Each table and function is one line, so two branches that change different
 tables merge cleanly except for the hash lines. Run `gen` after such a merge.
@@ -111,6 +113,7 @@ better-supabase contract diff /tmp/main.json
 ```txt
 Database:
   + table public.invoices
+  ~ block invoices
   ~ function public.search(query text)
 Client:
   + tables.invoices

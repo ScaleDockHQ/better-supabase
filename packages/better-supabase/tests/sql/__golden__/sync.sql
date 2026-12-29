@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_197_sync.sql
 -- better-supabase module: sync
 -- @bsb-block sync@1 managed
--- @bsb-hash sha256:25dc6499ab407ceaeeba45515f8c3cdc1cef16cacae49b61ce7244a244213e3c
+-- @bsb-hash sha256:f21c3cb85322ca33462024eaaffbeef2c051f9f447922413fe1ba08ef935abcf
 -- Outbound sync to outside systems such as accounting packages: connections with credentials held by reference, id maps between local and remote records, a status per record with leases, retries with backoff and rate limit holds, pull cursors and webhook de-duplication, behind a provider port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -973,6 +973,19 @@ create trigger bsb_updated_at before update on "better_supabase"."sync_connectio
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What sync declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_sync"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"sync","level":3,"operations":{"read":"sync.read","request":"sync.request","manage":"sync.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_sync"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_sync"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_197_sync.sql
 -- better-supabase module: sync
 -- @bsb-block-data sync
@@ -990,7 +1003,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_197_sync.sql
 -- better-supabase module: sync
 -- @bsb-block sync@1 managed
--- @bsb-hash sha256:b470af351c1251c2b7ba31b40518e3f00022b2942726367d64eb50be6b16422e
+-- @bsb-hash sha256:7956431e1d572c5459ad981ddf294cadb72409384939c19535349b0592fe6c8e
 -- Outbound sync to outside systems such as accounting packages: connections with credentials held by reference, id maps between local and remote records, a status per record with leases, retries with backoff and rate limit holds, pull cursors and webhook de-duplication, behind a provider port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2016,6 +2029,25 @@ create trigger bsb_updated_at before update on "better_supabase"."sync_connectio
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What sync declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_sync"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"sync","level":3,"operations":{"read":"sync.read","request":"sync.request","manage":"sync.manage"},"tables":[
+  {"name":"better_supabase.sync_connections","table":"\"better_supabase\".\"sync_connections\"","tenant":"tenant_id","omit":["credential_ref"],"credentials":[{"column":"credential_ref"}]},
+  {"name":"better_supabase.sync_id_maps","table":"\"better_supabase\".\"sync_id_maps\"","tenant":"tenant_id"},
+  {"name":"better_supabase.sync_states","table":"\"better_supabase\".\"sync_states\"","tenant":"tenant_id","omit":["claim"]},
+  {"name":"better_supabase.sync_connection_cursors","table":"\"better_supabase\".\"sync_connection_cursors\"","tenant":"tenant_id"},
+  {"name":"better_supabase.sync_connection_webhook_keys","table":"\"better_supabase\".\"sync_connection_webhook_keys\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_sync"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_sync"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.sync_connections deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"sync_connection","event_prefix":"sync_connection"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.sync_id_maps deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"sync_id_map","event_prefix":"sync_id_map"}');
@@ -2038,7 +2070,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_197_sync.sql
 -- better-supabase module: sync
 -- @bsb-block sync@1 managed
--- @bsb-hash sha256:f33f9306c62e4426dae27aee52f14dd4013cd1f50fb69bc19580a662afc3630f
+-- @bsb-hash sha256:a7b1e733d48fe323a0c9ba4fc3d937e5278db09959fe0c38be497543b8381374
 -- Outbound sync to outside systems such as accounting packages: connections with credentials held by reference, id maps between local and remote records, a status per record with leases, retries with backoff and rate limit holds, pull cursors and webhook de-duplication, behind a provider port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3016,6 +3048,19 @@ create trigger bsb_updated_at before update on "app_private"."sync_connection_cu
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What sync declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_sync"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"sync","level":3,"operations":{"read":"sync.read","request":"sync.request","manage":"sync.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_sync"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_sync"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_197_sync.sql
 -- better-supabase module: sync
 -- @bsb-block-data sync
@@ -3033,7 +3078,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_197_sync.sql
 -- better-supabase module: sync
 -- @bsb-block sync@1 managed
--- @bsb-hash sha256:a5bf7f9493c26b15a518557a863a19486660052fdbf21f55a8eb0482af3b7d19
+-- @bsb-hash sha256:6c70aa0ddbcb3a8862c7504d56e14ba268dc03a82614fe8a3038099f716b0f12
 -- Outbound sync to outside systems such as accounting packages: connections with credentials held by reference, id maps between local and remote records, a status per record with leases, retries with backoff and rate limit holds, pull cursors and webhook de-duplication, behind a provider port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4005,6 +4050,19 @@ create trigger bsb_updated_at before update on "better_supabase"."sync_connectio
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What sync declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_sync"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"sync","level":3,"operations":{"read":"sync.read","request":"sync.request","manage":"sync.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_sync"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_sync"() to service_role;
+
 -- blocks.sync.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -4214,7 +4272,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_197_sync.sql
 -- better-supabase module: sync
 -- @bsb-block sync@1 managed
--- @bsb-hash sha256:e752ece778f911cda1ddc91191c1ffce4cca273bce7356b336e3978c646706e7
+-- @bsb-hash sha256:e71e948797d29872ca68c029fff30c70fa650a3f47987481e958d6158d22ad35
 -- Outbound sync to outside systems such as accounting packages: connections with credentials held by reference, id maps between local and remote records, a status per record with leases, retries with backoff and rate limit holds, pull cursors and webhook de-duplication, behind a provider port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5176,6 +5234,19 @@ create trigger bsb_updated_at before update on "better_supabase"."sync_connectio
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What sync declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_sync"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"sync","level":3,"operations":{"read":"sync.read","request":"sync.request","manage":"sync.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_sync"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_sync"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_197_sync.sql
 -- better-supabase module: sync
 -- @bsb-block-data sync
@@ -5193,7 +5264,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_197_sync.sql
 -- better-supabase module: sync
 -- @bsb-block sync@1 managed
--- @bsb-hash sha256:e050d072bc5f57e9637488c3c25efac54021ee48178732f2a8c5b21c2fb1466f
+-- @bsb-hash sha256:8d2041c58b7b7f168470a4c2390df898b551f5f13dddc31bfcc37cb1c2ad541f
 -- Outbound sync to outside systems such as accounting packages: connections with credentials held by reference, id maps between local and remote records, a status per record with leases, retries with backoff and rate limit holds, pull cursors and webhook de-duplication, behind a provider port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6164,6 +6235,19 @@ create trigger bsb_updated_at before update on "better_supabase"."sync_states"
 create trigger bsb_updated_at before update on "better_supabase"."sync_connection_cursors"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What sync declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_sync"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"sync","level":3,"operations":{"read":"sync.read","request":"sync.request","manage":"sync.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_sync"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_sync"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_197_sync.sql
 -- better-supabase module: sync

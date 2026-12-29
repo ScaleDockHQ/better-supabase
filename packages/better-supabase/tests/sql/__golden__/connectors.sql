@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_052_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block connectors@1 managed
--- @bsb-hash sha256:444ae6805bb421d20045d30c8e70055a18676a31bce3d63875a30d2b9a4a163f
+-- @bsb-hash sha256:96f37cbeb9c5ae52812190ba62c582a6fa1ac16d4f4e5abf31da577de40b9b58
 -- MCP servers per tenant with no, per-user OAuth or header auth; per-user grants that hold only a credential_ref; MCP sessions per chat; and tool list fingerprints that hold a changed list until an admin approves it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -514,6 +514,19 @@ create trigger bsb_updated_at before update on "better_supabase"."connector_serv
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What connectors declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_connectors"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"connectors","level":3,"operations":{"read":"connectors.read","use":"connectors.use","manage":"connectors.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_connectors"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_connectors"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_052_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block-data connectors
@@ -531,7 +544,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_052_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block connectors@1 managed
--- @bsb-hash sha256:79fe98534e42c562d8673ad4ef7edda4c964cfc12727411b87269c572efc3f82
+-- @bsb-hash sha256:3a6d2c112e78fdff01d24a9dfea1d9fb6d42253407f317846df92ca52b17f9b7
 -- MCP servers per tenant with no, per-user OAuth or header auth; per-user grants that hold only a credential_ref; MCP sessions per chat; and tool list fingerprints that hold a changed list until an admin approves it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1096,6 +1109,23 @@ create trigger bsb_updated_at before update on "better_supabase"."connector_serv
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What connectors declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_connectors"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"connectors","level":3,"operations":{"read":"connectors.read","use":"connectors.use","manage":"connectors.manage"},"tables":[
+  {"name":"better_supabase.connector_servers","table":"\"better_supabase\".\"connector_servers\"","tenant":"tenant_id","restore":false,"omit":["credential_ref"],"credentials":[{"column":"credential_ref"}]},
+  {"name":"better_supabase.connector_grants","table":"\"better_supabase\".\"connector_grants\"","user":"user_id","tenant":"tenant_id","restore":false,"omit":["credential_ref"],"credentials":[{"column":"credential_ref","user":"user_id"}]},
+  {"name":"better_supabase.connector_sessions","table":"\"better_supabase\".\"connector_sessions\"","user":"user_id","restore":false}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_connectors"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_connectors"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.connector_servers deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"connector_server","event_prefix":"connector_server"}');
 
@@ -1116,7 +1146,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_052_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block connectors@1 managed
--- @bsb-hash sha256:ba62ad4170a4bb92ca7e992b0722d08cd4a08e834bd253ca788f071effd2b107
+-- @bsb-hash sha256:99a6d53ded65b2392c31795324c0aa34c2f52d4afddcd5b5037c7b356791d42a
 -- MCP servers per tenant with no, per-user OAuth or header auth; per-user grants that hold only a credential_ref; MCP sessions per chat; and tool list fingerprints that hold a changed list until an admin approves it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1634,6 +1664,19 @@ create trigger bsb_updated_at before update on "app_private"."connector_servers"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What connectors declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_connectors"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"connectors","level":3,"operations":{"read":"connectors.read","use":"connectors.use","manage":"connectors.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_connectors"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_connectors"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_052_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block-data connectors
@@ -1651,7 +1694,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_052_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block connectors@1 managed
--- @bsb-hash sha256:5fddeacd95e4401cc78e519d8dc957e3b227adb5b8c956dbce1919504984601e
+-- @bsb-hash sha256:b76c052a2c37920beff4c04ab7580cd2638132390368cd60e33b9591552236c2
 -- MCP servers per tenant with no, per-user OAuth or header auth; per-user grants that hold only a credential_ref; MCP sessions per chat; and tool list fingerprints that hold a changed list until an admin approves it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2164,6 +2207,19 @@ create trigger bsb_updated_at before update on "better_supabase"."connector_serv
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What connectors declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_connectors"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"connectors","level":3,"operations":{"read":"connectors.read","use":"connectors.use","manage":"connectors.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_connectors"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_connectors"() to service_role;
+
 -- blocks.connectors.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -2306,7 +2362,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_052_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block connectors@1 managed
--- @bsb-hash sha256:65e9078c77ec707c563aaf01686d44b04d955cd0794767046c44c26c1c30dc39
+-- @bsb-hash sha256:c5408692fe5efcdebf2432944137966fbba5ea5ddd42ad1e2722be21fb0dd78e
 -- MCP servers per tenant with no, per-user OAuth or header auth; per-user grants that hold only a credential_ref; MCP sessions per chat; and tool list fingerprints that hold a changed list until an admin approves it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2812,6 +2868,19 @@ create trigger bsb_updated_at before update on "better_supabase"."connector_serv
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What connectors declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_connectors"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"connectors","level":3,"operations":{"read":"connectors.read","use":"connectors.use","manage":"connectors.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_connectors"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_connectors"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_052_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block-data connectors
@@ -2829,7 +2898,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_052_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block connectors@1 managed
--- @bsb-hash sha256:4e23915ca07432c255cac493415b0dc87be2c531a9bd208508ed6e06af6ba415
+-- @bsb-hash sha256:d520f959f5b5feb5a0647031918aed5a195a453742e87bd5f22cb63bd86d5914
 -- MCP servers per tenant with no, per-user OAuth or header auth; per-user grants that hold only a credential_ref; MCP sessions per chat; and tool list fingerprints that hold a changed list until an admin approves it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3341,6 +3410,19 @@ create index "connector_grants_tenant_idx" on "better_supabase"."connector_grant
 create trigger bsb_updated_at before update on "better_supabase"."connector_servers"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What connectors declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_connectors"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"connectors","level":3,"operations":{"read":"connectors.read","use":"connectors.use","manage":"connectors.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_connectors"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_connectors"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_052_connectors.sql
 -- better-supabase module: connectors

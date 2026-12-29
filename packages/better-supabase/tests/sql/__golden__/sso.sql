@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_036_sso.sql
 -- better-supabase module: sso
 -- @bsb-block sso@4 managed
--- @bsb-hash sha256:ce7807e1ca79dd534605759ec4b3b82cd346fc3a8be99397764bbadc2f4a6f7e
+-- @bsb-hash sha256:7dc9289d217818abc767ebdd14fb0c8dae74aaf00f38e2a6999d2688cf1ba51b
 -- Verified email domains with auto-join and SSO enforcement, SAML providers per organization registered with Supabase Auth, and SCIM 2.0 users and groups that provision memberships and map groups to roles per organization.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1459,6 +1459,19 @@ create trigger bsb_updated_at before update on "better_supabase"."scim_groups"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What sso declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_sso"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"sso","level":3,"operations":{"manage":"sso.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_sso"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_sso"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_036_sso.sql
 -- better-supabase module: sso
 -- @bsb-block-data sso
@@ -1476,7 +1489,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_036_sso.sql
 -- better-supabase module: sso
 -- @bsb-block sso@4 managed
--- @bsb-hash sha256:f328e657889b4d6f3d7f9e18909d01ad2e941f708d6c79056bd42dbbfd2c417b
+-- @bsb-hash sha256:648e53abbbfc8a1e99de2f46357302d3a83cf8b2ddffbd08a45ec6b8d087af8c
 -- Verified email domains with auto-join and SSO enforcement, SAML providers per organization registered with Supabase Auth, and SCIM 2.0 users and groups that provision memberships and map groups to roles per organization.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3083,6 +3096,25 @@ create trigger bsb_updated_at before update on "better_supabase"."scim_groups"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What sso declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_sso"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"sso","level":3,"operations":{"manage":"sso.manage"},"tables":[
+  {"name":"better_supabase.sso_domains","table":"\"better_supabase\".\"sso_domains\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.sso_providers","table":"\"better_supabase\".\"sso_providers\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.scim_users","table":"\"better_supabase\".\"scim_users\"","user":"user_id","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.scim_groups","table":"\"better_supabase\".\"scim_groups\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.scim_group_roles","table":"\"better_supabase\".\"scim_group_roles\"","tenant":"tenant_id","restore":false}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_sso"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_sso"() to service_role;
+
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_036_sso.sql
 -- better-supabase module: sso
 -- @bsb-block-data sso
@@ -3100,7 +3132,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_036_sso.sql
 -- better-supabase module: sso
 -- @bsb-block sso@4 managed
--- @bsb-hash sha256:e79684834e5804dc9e2a8ecfe320770a1c9ba55edff5bbef9c658ca90ee999e4
+-- @bsb-hash sha256:a2e9fdddba7f8caf8099f3aaaab1701c47e4b8f6efc411d4402a8f9589b8850a
 -- Verified email domains with auto-join and SSO enforcement, SAML providers per organization registered with Supabase Auth, and SCIM 2.0 users and groups that provision memberships and map groups to roles per organization.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4563,6 +4595,19 @@ create trigger bsb_updated_at before update on "app_private"."scim_groups"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What sso declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_sso"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"sso","level":3,"operations":{"manage":"sso.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_sso"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_sso"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_036_sso.sql
 -- better-supabase module: sso
 -- @bsb-block-data sso
@@ -4580,7 +4625,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_036_sso.sql
 -- better-supabase module: sso
 -- @bsb-block sso@4 managed
--- @bsb-hash sha256:ce615abe3c09439e8401beee812e2d315e6ae42ae438266860d419dba5014e13
+-- @bsb-hash sha256:e9e1a11abd8dc30ff9b6275ed4501cb246baf52caa3d372da0cda4c2f76b05db
 -- Verified email domains with auto-join and SSO enforcement, SAML providers per organization registered with Supabase Auth, and SCIM 2.0 users and groups that provision memberships and map groups to roles per organization.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6038,6 +6083,19 @@ create trigger bsb_updated_at before update on "better_supabase"."scim_groups"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What sso declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_sso"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"sso","level":3,"operations":{"manage":"sso.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_sso"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_sso"() to service_role;
+
 -- blocks.sso.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -6326,7 +6384,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_036_sso.sql
 -- better-supabase module: sso
 -- @bsb-block sso@4 managed
--- @bsb-hash sha256:f58235131c217f8c44c424920b1793a820b43a68c197c67bd274931cbbd93b9a
+-- @bsb-hash sha256:c8b4696103150a7be5e29ca092dba50e8c5f5dceebebad933ace8bd35e9022fe
 -- Verified email domains with auto-join and SSO enforcement, SAML providers per organization registered with Supabase Auth, and SCIM 2.0 users and groups that provision memberships and map groups to roles per organization.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7776,6 +7834,19 @@ create trigger bsb_updated_at before update on "better_supabase"."scim_groups"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What sso declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_sso"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"sso","level":3,"operations":{"manage":"sso.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_sso"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_sso"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_036_sso.sql
 -- better-supabase module: sso
 -- @bsb-block-data sso
@@ -7793,7 +7864,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_036_sso.sql
 -- better-supabase module: sso
 -- @bsb-block sso@4 managed
--- @bsb-hash sha256:aa4491e2e2523542af5ecddfa3595fa742d294014d04bb67252947148f2d6235
+-- @bsb-hash sha256:e5339b68132630d63cb599e2d862ed2eb0ac3458d0d7d40af557054e3dbda257
 -- Verified email domains with auto-join and SSO enforcement, SAML providers per organization registered with Supabase Auth, and SCIM 2.0 users and groups that provision memberships and map groups to roles per organization.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9250,6 +9321,19 @@ create trigger bsb_updated_at before update on "better_supabase"."scim_users"
 create trigger bsb_updated_at before update on "better_supabase"."scim_groups"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What sso declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_sso"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"sso","level":3,"operations":{"manage":"sso.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_sso"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_sso"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_036_sso.sql
 -- better-supabase module: sso

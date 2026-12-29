@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block memory@7 managed
--- @bsb-hash sha256:e363330347a2ddc05f2a2e6f3fd5ca0c32f4d47c16b74bb7162307867b3d60b5
+-- @bsb-hash sha256:65d19d0e3f7ea80499eba195806dcede1d4cd86726e74b5021de3a86753aa857
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1593,6 +1593,19 @@ create trigger bsb_updated_at before update on "better_supabase"."memory_documen
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What memory declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_memory"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"memory","level":3,"operations":{"read":"memory.read","manage":"memory.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_memory"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_memory"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block-data memory
@@ -1610,7 +1623,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block memory@7 managed
--- @bsb-hash sha256:554c7c22fd9602543c791456c2f06e2a81c8db3b766c8fa0c42f45ebe39517e5
+-- @bsb-hash sha256:ff4fcdf9b49eb491e96ae51197099e09163c31a41adb3a345425f11471aaae55
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3205,6 +3218,22 @@ create trigger bsb_updated_at before update on "better_supabase"."memory_documen
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What memory declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_memory"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"memory","level":3,"operations":{"read":"memory.read","manage":"memory.manage"},"tables":[
+  {"name":"better_supabase.memories","table":"\"better_supabase\".\"memories\"","user":"owner_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.memory_message_embeddings","table":"\"better_supabase\".\"memory_message_embeddings\"","user":"user_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_memory"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_memory"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.memories deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"memory","event_prefix":"memory"}');
 
@@ -3225,7 +3254,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block memory@7 managed
--- @bsb-hash sha256:aaa011a0c7d43296b2da6b81868cd0d413eebfab29860afff0a07675a050b0d6
+-- @bsb-hash sha256:d58a045d05f83ab05cafe3a38c49df6412de2467d8405b623b10465c6bcb3ce5
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4822,6 +4851,19 @@ create trigger bsb_updated_at before update on "app_private"."memory_documents"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What memory declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_memory"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"memory","level":3,"operations":{"read":"memory.read","manage":"memory.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_memory"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_memory"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block-data memory
@@ -4839,7 +4881,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block memory@7 managed
--- @bsb-hash sha256:8ecefb59cfd641074ecaecb19a94d57deba85bf5c86c3b218cbb7aee17b04500
+-- @bsb-hash sha256:db22f998d198a65830494ede6307a7acb68de40f60ce9b5cb234b5aaeb593e31
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6431,6 +6473,19 @@ create trigger bsb_updated_at before update on "better_supabase"."memory_documen
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What memory declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_memory"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"memory","level":3,"operations":{"read":"memory.read","manage":"memory.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_memory"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_memory"() to service_role;
+
 -- blocks.memory.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -6656,7 +6711,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block memory@7 managed
--- @bsb-hash sha256:2eaf9d99e5ddd4c40bdce0f34568790a62fe9b647a3cfde3cb77a48d135323c9
+-- @bsb-hash sha256:e85fb4fd1496e41aa895788657cefd0edbec703eccb1521b8bc23b5d99286c21
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8239,6 +8294,19 @@ create trigger bsb_updated_at before update on "better_supabase"."memory_documen
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What memory declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_memory"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"memory","level":3,"operations":{"read":"memory.read","manage":"memory.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_memory"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_memory"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block-data memory
@@ -8256,7 +8324,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block memory@7 managed
--- @bsb-hash sha256:209c57a962735ce988582d219b0aeea395d8cd3d1f18915c8bb6144b9c38c476
+-- @bsb-hash sha256:27541f8843996cfac262e8c1294f815faea15732e2f3646884c1028842296ea5
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9847,6 +9915,19 @@ create trigger bsb_updated_at before update on "better_supabase"."memories"
 create trigger bsb_updated_at before update on "better_supabase"."memory_documents"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What memory declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_memory"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"memory","level":3,"operations":{"read":"memory.read","manage":"memory.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_memory"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_memory"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_050_memory.sql
 -- better-supabase module: memory

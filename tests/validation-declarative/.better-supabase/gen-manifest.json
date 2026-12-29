@@ -48,12 +48,12 @@
     },
     {
       "path": "supabase/schemas/900_better_supabase_019_permissions.sql",
-      "hash": "sha256:a5b7b404ad4e70b2414eff9876edc8cfa26f41db001b28130ce3bfa511150213",
+      "hash": "sha256:efd0fe747335fc1aa5a96c206c09a77f3cab572b2c2e3d0b551dac7985f2f804",
       "task": "sql"
     },
     {
       "path": "supabase/schemas/900_better_supabase_021_organizations.sql",
-      "hash": "sha256:f211d500b8b9073c83fa1750bdfdc9b778f0a94dc088b4b6f31d7a21180121ec",
+      "hash": "sha256:f7828d398b181fa505dc7b5536f5b3847df85efecc5c9a7b4eb42f88cab3f4a4",
       "task": "sql"
     },
     {

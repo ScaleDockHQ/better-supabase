@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:a3868a312f118918e2f0c4004af49456867807d852247037c11582cf656083eb
+-- @bsb-hash sha256:ffba4e8f9a26419da3bb4931620fba78236a1a18285c18189a868d3ec0bd85e9
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1251,6 +1251,19 @@ create trigger bsb_updated_at before update on "better_supabase"."rfq_quotes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What rfqs declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_rfqs"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"rfqs","level":4,"operations":{"read":"rfqs.read","write":"rfqs.write","manage":"rfqs.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_rfqs"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_rfqs"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block-data rfqs
@@ -1268,7 +1281,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:e55803a010b298d3dfbb3824fd543a57dea80a9540c1c4ba5f469524d1881566
+-- @bsb-hash sha256:fef04407c6704d2fb8626b81a8daf1bb58d1d38e3cb22449878eae964b6e2977
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2687,6 +2700,25 @@ create trigger bsb_updated_at before update on "better_supabase"."rfq_quotes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What rfqs declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_rfqs"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"rfqs","level":4,"operations":{"read":"rfqs.read","write":"rfqs.write","manage":"rfqs.manage"},"tables":[
+  {"name":"better_supabase.rfqs","table":"\"better_supabase\".\"rfqs\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.rfq_lines","table":"\"better_supabase\".\"rfq_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.rfq_suppliers","table":"\"better_supabase\".\"rfq_suppliers\"","tenant":"tenant_id"},
+  {"name":"better_supabase.rfq_quotes","table":"\"better_supabase\".\"rfq_quotes\"","user":"submitted_by","tenant":"tenant_id"},
+  {"name":"better_supabase.rfq_quote_lines","table":"\"better_supabase\".\"rfq_quote_lines\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_rfqs"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_rfqs"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.rfqs deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"rfq","event_prefix":"rfq"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.rfq_lines deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"rfq_line","event_prefix":"rfq_line"}');
@@ -2711,7 +2743,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:893142dd19616f05fbf2638a56ef1fbb4ce9533fc29b69166e4b3e306272db36
+-- @bsb-hash sha256:3361f0785b14a159bcc8fe8c3c7600270ebcf6d2d87005783a9756687fe237f5
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3966,6 +3998,19 @@ create trigger bsb_updated_at before update on "app_private"."rfq_quotes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What rfqs declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_rfqs"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"rfqs","level":4,"operations":{"read":"rfqs.read","write":"rfqs.write","manage":"rfqs.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_rfqs"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_rfqs"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block-data rfqs
@@ -3983,7 +4028,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:6fdf4efd0494690a68027a1bd4efee943cc3ab837114fc58237020ac6a302ec6
+-- @bsb-hash sha256:87cc0ce0997e7401654a604a6eca1a0b63dbb6adffe042ceb5e85b36122e2e82
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5233,6 +5278,19 @@ create trigger bsb_updated_at before update on "better_supabase"."rfq_quotes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What rfqs declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_rfqs"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"rfqs","level":4,"operations":{"read":"rfqs.read","write":"rfqs.write","manage":"rfqs.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_rfqs"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_rfqs"() to service_role;
+
 -- blocks.rfqs.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5374,7 +5432,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:275c344d0c9c78d67f5c5c8c225451cca0cb0468d86e0adade45e6b4d628302a
+-- @bsb-hash sha256:28b0b964dacacdb42c431ccfdc8bd837a3f1e62c34b7fe7587074b60f382b3ee
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6558,6 +6616,19 @@ create trigger bsb_updated_at before update on "better_supabase"."rfq_quotes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What rfqs declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_rfqs"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"rfqs","level":4,"operations":{"read":"rfqs.read","write":"rfqs.write","manage":"rfqs.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_rfqs"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_rfqs"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block-data rfqs
@@ -6575,7 +6646,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:8057283d1867fee7ed6bd0eb50ea5dab3a47d17f032da292436f99d08825d52a
+-- @bsb-hash sha256:68673a85e3e6b2f9e35131eb7e8348544325ad9135a5085a1866b89393c3d6d8
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7824,6 +7895,19 @@ create trigger bsb_updated_at before update on "better_supabase"."rfqs"
 create trigger bsb_updated_at before update on "better_supabase"."rfq_quotes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What rfqs declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_rfqs"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"rfqs","level":4,"operations":{"read":"rfqs.read","write":"rfqs.write","manage":"rfqs.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_rfqs"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_rfqs"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs

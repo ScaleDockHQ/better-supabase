@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_062_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
--- @bsb-hash sha256:5c843b3a6912567705ab51a2ca8ea592e2c0ef141edb072387e42e126b75d194
+-- @bsb-hash sha256:05165bfdf141710725029d6b923c4a52424bd16c1a0e83ee94d7e6b8f6b1d948
 -- Hashed share links, view counts and per-user state. The token is returned once. Resolving a link hashes the token the caller presents, so a stored plaintext token keeps working after it is hashed. A link can take a password, checked with bcrypt and rate-limited per link, and turn off downloads.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -275,6 +275,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."share_links" as rest
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What share-links declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_share_links"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"share-links","level":3,"operations":{"create":"share_links.create","read":"share_links.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_share_links"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_share_links"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_062_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block-data share-links
@@ -292,7 +305,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_062_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
--- @bsb-hash sha256:eeece2af8cb115261b4663c2fa3318c55c861448b11328963c93f307744641bf
+-- @bsb-hash sha256:60367976433a078911c706cbfce1c7d46e6ebf8d1b627e6241c29524ddac5422
 -- Hashed share links, view counts and per-user state. The token is returned once. Resolving a link hashes the token the caller presents, so a stored plaintext token keeps working after it is hashed. A link can take a password, checked with bcrypt and rate-limited per link, and turn off downloads.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -727,6 +740,21 @@ create policy bsb_tenant_scope_delete on "better_supabase"."share_links" as rest
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What share-links declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_share_links"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"share-links","level":3,"operations":{"create":"share_links.create","read":"share_links.read"},"tables":[
+  {"name":"better_supabase.share_links","table":"\"better_supabase\".\"share_links\"","user":"created_by","tenant":"tenant_id","restore":false,"omit":["token_hash","password_hash"],"record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_share_links"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_share_links"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.share_links deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"share_link","event_prefix":"share_link"}');
 
@@ -754,7 +782,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_062_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
--- @bsb-hash sha256:6f72771b397de02d7168607d995b7985dc40585f95a9996384aeb8db63eec36f
+-- @bsb-hash sha256:89d8e2ec2044920bb90492fcbff3ac7de2e8caa6bddaed2fcfad9ed858ac4d0c
 -- Hashed share links, view counts and per-user state. The token is returned once. Resolving a link hashes the token the caller presents, so a stored plaintext token keeps working after it is hashed. A link can take a password, checked with bcrypt and rate-limited per link, and turn off downloads.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1033,6 +1061,19 @@ create policy bsb_tenant_scope_delete on "app_private"."share_links" as restrict
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What share-links declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_share_links"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"share-links","level":3,"operations":{"create":"share_links.create","read":"share_links.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_share_links"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_share_links"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_062_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block-data share-links
@@ -1050,7 +1091,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_062_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
--- @bsb-hash sha256:6d833834a6766f597cd9d4bab2d13d3f6dbacc8f00123348ccd5658a8d860acb
+-- @bsb-hash sha256:50930f6f6cfd4e410c29aa4b7e9b06a621fa86f29f519986f7434f00db8d5fc6
 -- Hashed share links, view counts and per-user state. The token is returned once. Resolving a link hashes the token the caller presents, so a stored plaintext token keeps working after it is hashed. A link can take a password, checked with bcrypt and rate-limited per link, and turn off downloads.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1324,6 +1365,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."share_links" as rest
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What share-links declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_share_links"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"share-links","level":3,"operations":{"create":"share_links.create","read":"share_links.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_share_links"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_share_links"() to service_role;
+
 -- blocks.share-links.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -1400,7 +1454,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_062_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
--- @bsb-hash sha256:73c05af2b567ae345b9f380ac5797455906476e343daf2b64d45d96f90620cbe
+-- @bsb-hash sha256:db3d8d0d49abfe74d9d3a4068ca9bb800c7622b07c135fba75a850c9e3d61258
 -- Hashed share links, view counts and per-user state. The token is returned once. Resolving a link hashes the token the caller presents, so a stored plaintext token keeps working after it is hashed. A link can take a password, checked with bcrypt and rate-limited per link, and turn off downloads.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1669,6 +1723,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."share_links" as rest
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What share-links declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_share_links"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"share-links","level":3,"operations":{"create":"share_links.create","read":"share_links.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_share_links"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_share_links"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_062_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block-data share-links
@@ -1686,7 +1753,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_062_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
--- @bsb-hash sha256:9f815eca575c955af9b75fd319ff1c81ba478ff98e0719291bd37ce608aed1f4
+-- @bsb-hash sha256:2e8345540819e5ac84a1a7eca969f78e0a373a8607b764a028d84149fba1673f
 -- Hashed share links, view counts and per-user state. The token is returned once. Resolving a link hashes the token the caller presents, so a stored plaintext token keeps working after it is hashed. A link can take a password, checked with bcrypt and rate-limited per link, and turn off downloads.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1959,6 +2026,19 @@ create policy bsb_tenant_scope_update on "better_supabase"."share_links" as rest
 create policy bsb_tenant_scope_delete on "better_supabase"."share_links" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What share-links declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_share_links"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"share-links","level":3,"operations":{"create":"share_links.create","read":"share_links.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_share_links"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_share_links"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_062_share_links.sql
 -- better-supabase module: share-links

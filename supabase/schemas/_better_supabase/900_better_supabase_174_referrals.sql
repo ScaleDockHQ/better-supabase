@@ -1,6 +1,6 @@
 -- better-supabase module: referrals
 -- @bsb-block referrals@2 managed
--- @bsb-hash sha256:b9b69608f6e2adc24b5b094a8480aed7298e3098665ecb459f83c9a38165d90c
+-- @bsb-hash sha256:c253de9837328958091aa0c156410281a025840be08923ec8e86f71bd042e06a
 -- Referral codes per member, attribution when the referred user or organization signs up, and a reward posted once to the ledger when the referral qualifies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -857,6 +857,26 @@ create policy bsb_tenant_scope_delete on "better_supabase"."referrals"
   for delete
   to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What referrals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_referrals"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"referrals","level":4,"operations":{"read":"referrals.read","write":"referrals.write","manage":"referrals.manage"},"tables":[
+  {"name":"better_supabase.referral_codes","table":"\"better_supabase\".\"referral_codes\"","user":"referrer_id","tenant":"tenant_id"},
+  {"name":"better_supabase.referrals","table":"\"better_supabase\".\"referrals\"","user":"referrer_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_referrals"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_referrals"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

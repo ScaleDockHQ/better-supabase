@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_192_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
--- @bsb-hash sha256:095b89e623e2537b1a9a98f6add09958e9da38341bcbfafec92ce32e1e1495bb
+-- @bsb-hash sha256:ce85c0193d016c147cf32231b314a3559ef38dbd0752daeacdf20c4cfa42464c
 -- Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1178,6 +1178,19 @@ create trigger bsb_updated_at before update on "better_supabase"."value_wallets"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What stored-value declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_stored_value"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"stored-value","level":4,"operations":{"read":"stored_value.read","manage":"stored_value.manage","redeem":"stored_value.redeem"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_stored_value"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_stored_value"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_192_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block-data stored-value
@@ -1195,7 +1208,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_192_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
--- @bsb-hash sha256:e8a4e9cabce7bbb1df08f456e6c565d5eb21a0ade0d75b97316838eeb1ba4750
+-- @bsb-hash sha256:896aa0cbada2cdd701f0cb31e543ffbf67d8bd8b80f40465c83ecfb024f21582
 -- Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2540,6 +2553,23 @@ create trigger bsb_updated_at before update on "better_supabase"."value_wallets"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What stored-value declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_stored_value"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"stored-value","level":4,"operations":{"read":"stored_value.read","manage":"stored_value.manage","redeem":"stored_value.redeem"},"tables":[
+  {"name":"better_supabase.value_wallets","table":"\"better_supabase\".\"value_wallets\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.value_lots","table":"\"better_supabase\".\"value_lots\"","tenant":"tenant_id"},
+  {"name":"better_supabase.value_movements","table":"\"better_supabase\".\"value_movements\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_stored_value"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_stored_value"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.value_wallets deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"value_wallet","event_prefix":"value_wallet"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.value_lots deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"value_lot","event_prefix":"value_lot"}');
@@ -2562,7 +2592,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_192_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
--- @bsb-hash sha256:6f32b9db65c424de3dae5e71c1dfc4ce040ccf61ca6e10507e600218dcf1a0da
+-- @bsb-hash sha256:b61fb63494291dccc5ba1425b7c5aae3f8810662d4a748f5e5e1272c8aa51742
 -- Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3744,6 +3774,19 @@ create trigger bsb_updated_at before update on "app_private"."value_wallets"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What stored-value declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_stored_value"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"stored-value","level":4,"operations":{"read":"stored_value.read","manage":"stored_value.manage","redeem":"stored_value.redeem"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_stored_value"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_stored_value"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_192_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block-data stored-value
@@ -3761,7 +3804,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_192_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
--- @bsb-hash sha256:979c45e78971bb630d9e0a5809a0f7eb5a4aa33ff6ad25d851a02b3203552472
+-- @bsb-hash sha256:0a7fa4d781133bd5a8b95998fec44f747faee32a6f836044242095208bb2cf49
 -- Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4938,6 +4981,19 @@ create trigger bsb_updated_at before update on "better_supabase"."value_wallets"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What stored-value declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_stored_value"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"stored-value","level":4,"operations":{"read":"stored_value.read","manage":"stored_value.manage","redeem":"stored_value.redeem"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_stored_value"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_stored_value"() to service_role;
+
 -- blocks.stored-value.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5083,7 +5139,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_192_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
--- @bsb-hash sha256:7e07395bee022c4c399a3888485a1ec393e65fb0a0876bf640bd779a0e05d9e6
+-- @bsb-hash sha256:0f99d7c24129e56cf6d1d9c13cd88cb345ef75d44d9cfb6942b9ac32dac96422
 -- Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6243,6 +6299,19 @@ create trigger bsb_updated_at before update on "better_supabase"."value_wallets"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What stored-value declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_stored_value"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"stored-value","level":4,"operations":{"read":"stored_value.read","manage":"stored_value.manage","redeem":"stored_value.redeem"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_stored_value"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_stored_value"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_192_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block-data stored-value
@@ -6260,7 +6329,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_192_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
--- @bsb-hash sha256:ebdb4baf9338016da5b67ac747650cd87de7b240d6068b789b571a4bcccece6f
+-- @bsb-hash sha256:f2d0f39022f83ace0ed4663b15317c5d06396acba451ca23cf8da2bb71b1794b
 -- Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7436,6 +7505,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."value_movements" as 
 create trigger bsb_updated_at before update on "better_supabase"."value_wallets"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What stored-value declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_stored_value"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"stored-value","level":4,"operations":{"read":"stored_value.read","manage":"stored_value.manage","redeem":"stored_value.redeem"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_stored_value"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_stored_value"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_192_stored_value.sql
 -- better-supabase module: stored-value

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_150_medications.sql
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
--- @bsb-hash sha256:4f8bfaa9613a140af9dca1c2d4ef52effa908b63449bb948950403aa6f43f427
+-- @bsb-hash sha256:16d25036eabfc4795d9421b95e0bdce95782edbde32e8e70768f69f59be9293a
 -- A medication catalog per organization, orders for a record with a dose, route, schedule and an as-needed maximum, orders imported from a pharmacy, planned doses, each dose recorded as given, refused, skipped or missed with a second check for high-risk medication, and a medication chart per record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1374,6 +1374,19 @@ create trigger bsb_updated_at before update on "better_supabase"."medication_ord
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What medications declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_medications"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"medications","level":4,"operations":{"read":"medications.read","prescribe":"medications.prescribe","administer":"medications.administer","manage":"medications.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_medications"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_medications"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_150_medications.sql
 -- better-supabase module: medications
 -- @bsb-block-data medications
@@ -1391,7 +1404,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_150_medications.sql
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
--- @bsb-hash sha256:ccf10bb9892c17cf151fa18fa6a524a174c3a4713616c81429d8fef18c1e64fa
+-- @bsb-hash sha256:e50d71852dba2ecc9180530c099a3dc7c7f631ff517b07ce9707d272b2cc1688
 -- A medication catalog per organization, orders for a record with a dose, route, schedule and an as-needed maximum, orders imported from a pharmacy, planned doses, each dose recorded as given, refused, skipped or missed with a second check for high-risk medication, and a medication chart per record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2907,6 +2920,23 @@ create trigger bsb_updated_at before update on "better_supabase"."medication_ord
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What medications declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_medications"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"medications","level":4,"operations":{"read":"medications.read","prescribe":"medications.prescribe","administer":"medications.administer","manage":"medications.manage"},"tables":[
+  {"name":"better_supabase.medications","table":"\"better_supabase\".\"medications\"","tenant":"tenant_id"},
+  {"name":"better_supabase.medication_orders","table":"\"better_supabase\".\"medication_orders\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.medication_administrations","table":"\"better_supabase\".\"medication_administrations\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_medications"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_medications"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.medications deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"medication","event_prefix":"medication","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.medication_orders deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"medication_order","event_prefix":"medication_order"}');
@@ -2929,7 +2959,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_150_medications.sql
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
--- @bsb-hash sha256:58492ee60cdac6353b7f1afb58b37d44607cc7ccc8ef8761a9aa2920a12dcad0
+-- @bsb-hash sha256:651cbae10edb1726d8fe6e06992970ada03e5da39205d85cda57513141c76ed8
 -- A medication catalog per organization, orders for a record with a dose, route, schedule and an as-needed maximum, orders imported from a pharmacy, planned doses, each dose recorded as given, refused, skipped or missed with a second check for high-risk medication, and a medication chart per record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4307,6 +4337,19 @@ create trigger bsb_updated_at before update on "app_private"."medication_orders"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What medications declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_medications"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"medications","level":4,"operations":{"read":"medications.read","prescribe":"medications.prescribe","administer":"medications.administer","manage":"medications.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_medications"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_medications"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_150_medications.sql
 -- better-supabase module: medications
 -- @bsb-block-data medications
@@ -4324,7 +4367,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_150_medications.sql
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
--- @bsb-hash sha256:83d8aa3532e853661bdb2c395115b077a93d99429885dc807751a6fef4323052
+-- @bsb-hash sha256:2214dfa3049d28b7ebf5a313785b9e9d50e414e3cbaa1065cda33b8d2421926a
 -- A medication catalog per organization, orders for a record with a dose, route, schedule and an as-needed maximum, orders imported from a pharmacy, planned doses, each dose recorded as given, refused, skipped or missed with a second check for high-risk medication, and a medication chart per record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5697,6 +5740,19 @@ create trigger bsb_updated_at before update on "better_supabase"."medication_ord
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What medications declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_medications"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"medications","level":4,"operations":{"read":"medications.read","prescribe":"medications.prescribe","administer":"medications.administer","manage":"medications.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_medications"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_medications"() to service_role;
+
 -- blocks.medications.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5874,7 +5930,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_150_medications.sql
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
--- @bsb-hash sha256:077cc2219a66fe25989456e76d4f62ab4121db5de754eea20d35dffd2f0d70df
+-- @bsb-hash sha256:b305ce0ec5f46dd0682b92d4e6db5c5b92271518a8bcd26819e50d24486abc10
 -- A medication catalog per organization, orders for a record with a dose, route, schedule and an as-needed maximum, orders imported from a pharmacy, planned doses, each dose recorded as given, refused, skipped or missed with a second check for high-risk medication, and a medication chart per record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7230,6 +7286,19 @@ create trigger bsb_updated_at before update on "better_supabase"."medication_ord
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What medications declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_medications"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"medications","level":4,"operations":{"read":"medications.read","prescribe":"medications.prescribe","administer":"medications.administer","manage":"medications.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_medications"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_medications"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_150_medications.sql
 -- better-supabase module: medications
 -- @bsb-block-data medications
@@ -7247,7 +7316,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_150_medications.sql
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
--- @bsb-hash sha256:22beee94a57500dcc46ae1fb4e65d64c53cfa36e7eb5273f07c1d45df80f51c5
+-- @bsb-hash sha256:35406e69b0b2b74c1a94d73d9e1b045c18b73ffe9b0fa6626b1bfb5fb48c6e60
 -- A medication catalog per organization, orders for a record with a dose, route, schedule and an as-needed maximum, orders imported from a pharmacy, planned doses, each dose recorded as given, refused, skipped or missed with a second check for high-risk medication, and a medication chart per record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8619,6 +8688,19 @@ create trigger bsb_updated_at before update on "better_supabase"."medications"
 create trigger bsb_updated_at before update on "better_supabase"."medication_orders"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What medications declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_medications"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"medications","level":4,"operations":{"read":"medications.read","prescribe":"medications.prescribe","administer":"medications.administer","manage":"medications.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_medications"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_medications"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_150_medications.sql
 -- better-supabase module: medications

@@ -1,6 +1,6 @@
 -- better-supabase module: prompts
 -- @bsb-block prompts@2 managed
--- @bsb-hash sha256:886272a5eb71633af547c3d6b38de10aae5e17807e9c3475bca9ff701d3b8519
+-- @bsb-hash sha256:1c652c71d11c2551c2710aaae46e3220b20c4b8b0a825a600bcf10e60e1ff70f
 -- Versioned prompt templates by name, per tenant or for the whole system, with labels such as production that point at one version; only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -695,6 +695,26 @@ create trigger bsb_updated_at
   before update on "better_supabase"."prompt_labels"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What prompts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_prompts"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"prompts","level":0,"tables":[
+  {"name":"better_supabase.prompt_versions","table":"\"better_supabase\".\"prompt_versions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.prompt_labels","table":"\"better_supabase\".\"prompt_labels\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_prompts"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_prompts"() to service_role;
 
 -- blocks.prompts.api: entry points for the Data API.
 create schema if not exists "api";

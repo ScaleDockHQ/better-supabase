@@ -11,6 +11,7 @@ import type {
 import type { Snapshot } from "../introspect/types.ts";
 
 import { blockTables } from "../../sql/index.ts";
+import { getBlockOwners } from "../contract/block-owners.ts";
 import {
   buildContract,
   contractFiles,
@@ -277,10 +278,14 @@ export async function render(
     ...runtime,
   };
 
-  const scope = contractScope(config);
+  const owners = await getBlockOwners(declared);
+  const scope = { ...contractScope(config), owners };
 
-  const storage = await cachedStorage(config.root, [digests, scope], () =>
-    storageOf(snapshot, scope, model.catalog),
+  // The owners are a `Map`, which JSON writes as `{}`, so the key lists them.
+  const storage = await cachedStorage(
+    config.root,
+    [digests, contractScope(config), [...owners]],
+    () => storageOf(snapshot, scope, model.catalog),
   );
 
   const mapper = config.gen.contentMapper === true;

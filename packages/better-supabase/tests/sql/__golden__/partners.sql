@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
--- @bsb-hash sha256:3f8bf756817226d8b745adedf2d3ad892868c4b84630f5e5871ab13be3537d77
+-- @bsb-hash sha256:4ee84b9785eb0413829c29752930bb638c219940279d78f96b77c17146132f87
 -- Partner companies that manage tenants. Assigning a tenant, the partner permission check, and ending support sessions when a partner is disabled.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -539,6 +539,19 @@ $$;
 revoke execute on function "better_supabase"."partner_tenants"(text) from public, anon;
 grant execute on function "better_supabase"."partner_tenants"(text) to authenticated, service_role;
 
+-- What partners declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_partners"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"partners","level":4,"operations":{"assign":"partners.assign","read":"partners.read","disable":"partners.disable"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_partners"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_partners"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block-data partners
@@ -556,7 +569,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
--- @bsb-hash sha256:53b9ac8bcfd79b80ac5da02950b0731f5653c8d963114c4a8f429487cff4f90d
+-- @bsb-hash sha256:b5b1dfd885a00a88d77c162b1863f8407dd9125743654cc78250eb5ccb4aee7a
 -- Partner companies that manage tenants. Assigning a tenant, the partner permission check, and ending support sessions when a partner is disabled.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1193,6 +1206,19 @@ $$;
 revoke execute on function "better_supabase"."partner_audit"(uuid, timestamptz, integer, bigint) from public, anon;
 grant execute on function "better_supabase"."partner_audit"(uuid, timestamptz, integer, bigint) to authenticated, service_role;
 
+-- What partners declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_partners"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"partners","level":4,"operations":{"assign":"partners.assign","read":"partners.read","disable":"partners.disable"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_partners"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_partners"() to service_role;
+
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block-data partners
@@ -1210,7 +1236,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
--- @bsb-hash sha256:e6743826e4a05c6a3762439fe37d7a54e71fbe84a5ae5917bc111fd22bab947a
+-- @bsb-hash sha256:7f6046130abe3288907451343e8364174f0dbe16c9794ced00d97c2c498071f5
 -- Partner companies that manage tenants. Assigning a tenant, the partner permission check, and ending support sessions when a partner is disabled.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1753,6 +1779,19 @@ $$;
 revoke execute on function "app_private"."partner_tenants"(text) from public, anon;
 grant execute on function "app_private"."partner_tenants"(text) to authenticated, service_role;
 
+-- What partners declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_partners"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"partners","level":4,"operations":{"assign":"partners.assign","read":"partners.read","disable":"partners.disable"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_partners"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_partners"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block-data partners
@@ -1770,7 +1809,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
--- @bsb-hash sha256:4bd60cbc1d53c76b261d8735382a921737d023afbe90826dc8ed3ce7ac237312
+-- @bsb-hash sha256:0d61ca05a34a8567ca31fa532fb356f5b274c116592cbaa71625e46fca9b7edb
 -- Partner companies that manage tenants. Assigning a tenant, the partner permission check, and ending support sessions when a partner is disabled.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2308,6 +2347,19 @@ $$;
 revoke execute on function "better_supabase"."partner_tenants"(text) from public, anon;
 grant execute on function "better_supabase"."partner_tenants"(text) to authenticated, service_role;
 
+-- What partners declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_partners"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"partners","level":4,"operations":{"assign":"partners.assign","read":"partners.read","disable":"partners.disable"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_partners"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_partners"() to service_role;
+
 -- blocks.partners.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -2448,7 +2500,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
--- @bsb-hash sha256:d56e76595ce8bdf7705d2519e238480b7b267490cc1fd9771ed6d3f4c7b6a80e
+-- @bsb-hash sha256:41194c02b01663e99ff5ccdf27e9ea077a6abfe15326917a11212c2767e6b4dd
 -- Partner companies that manage tenants. Assigning a tenant, the partner permission check, and ending support sessions when a partner is disabled.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2981,6 +3033,19 @@ $$;
 
 revoke execute on function "better_supabase"."partner_tenants"(text) from public, anon;
 grant execute on function "better_supabase"."partner_tenants"(text) to authenticated, service_role;
+
+-- What partners declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_partners"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"partners","level":4,"operations":{"assign":"partners.assign","read":"partners.read","disable":"partners.disable"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_partners"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_partners"() to service_role;
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_185_partners.sql
 -- better-supabase module: partners

@@ -1,6 +1,6 @@
 -- better-supabase module: workflows
 -- @bsb-block workflows@5 managed
--- @bsb-hash sha256:7e4c0c636368e3d73037e8913cc0ee8b0851bdb2a2750df98848c73b1c8555b3
+-- @bsb-hash sha256:be2023601a55c35cfb9f8d9f8f2868dd3688f1a76433ad3e1cf3d251db5b9b87
 -- Engine-neutral workflow runs that members read through RLS, with a Realtime ping per status change and workflow_run.completed, .failed and .cancelled outbox events, an idempotency key per run and a dispatch claim for starting one once; cron schedules with idempotent fires, counting semaphores, admission control for starts (concurrency, debounce, singleton) and a retention purge.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1374,6 +1374,27 @@ create trigger bsb_updated_at
   before update on "better_supabase"."workflow_runs"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What workflows declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_workflows"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"workflows","level":3,"operations":{"read":"workflows.read","run":"workflows.run","manage":"workflows.manage"},"tables":[
+  {"name":"better_supabase.workflow_runs","table":"\"better_supabase\".\"workflow_runs\"","user":"actor_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.workflow_schedules","table":"\"better_supabase\".\"workflow_schedules\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.workflow_start_requests","table":"\"better_supabase\".\"workflow_start_requests\"","user":"actor_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_workflows"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_workflows"() to service_role;
 
 -- blocks.workflows.api: entry points for the Data API.
 create schema if not exists "api";

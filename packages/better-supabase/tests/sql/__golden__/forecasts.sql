@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
 -- @bsb-block forecasts@1 managed
--- @bsb-hash sha256:b78cd5a0e633634fd23cdb1c9c867449a2f138f33fd2e8a92b500c6f4729d945
+-- @bsb-hash sha256:63b0e737d8dc094abce903cf14f1334966c6ba70da1be090905faeaba03567f8
 -- Snapshots of the deals forecast call over time: the totals by category and every deal they counted, a list per period, and what changed between two snapshots (added, removed, won, lost, moved).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -531,6 +531,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."forecast_snapshot_de
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What forecasts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_forecasts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"forecasts","level":6,"operations":{"read":"forecasts.read","snapshot":"forecasts.snapshot"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_forecasts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_forecasts"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
 -- @bsb-block-data forecasts
@@ -548,7 +561,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
 -- @bsb-block forecasts@1 managed
--- @bsb-hash sha256:22fdb107343a2d8d53cd856fc9413247505a4201c539a40c51ac859991f3d3b3
+-- @bsb-hash sha256:d1fde2d68303dcd237732a159ad3a2175104d7262d5fff94d3d23afb2dd45375
 -- Snapshots of the deals forecast call over time: the totals by category and every deal they counted, a list per period, and what changed between two snapshots (added, removed, won, lost, moved).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1078,6 +1091,22 @@ create policy bsb_tenant_scope_delete on "better_supabase"."forecast_snapshot_de
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What forecasts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_forecasts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"forecasts","level":6,"operations":{"read":"forecasts.read","snapshot":"forecasts.snapshot"},"tables":[
+  {"name":"better_supabase.forecast_snapshots","table":"\"better_supabase\".\"forecast_snapshots\"","tenant":"tenant_id"},
+  {"name":"better_supabase.forecast_snapshot_deals","table":"\"better_supabase\".\"forecast_snapshot_deals\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_forecasts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_forecasts"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.forecast_snapshots deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"forecast_snapshot","event_prefix":"forecast_snapshot"}');
 
@@ -1098,7 +1127,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
 -- @bsb-block forecasts@1 managed
--- @bsb-hash sha256:8639782c5c09a64b8a86cd061a2c121a2fb36a62c29d041ddf23fd10dcd2f302
+-- @bsb-hash sha256:6fbc875b3ea83082dbc2fd0c2119723e3142b8c6dedc40206545ba01cfaf495a
 -- Snapshots of the deals forecast call over time: the totals by category and every deal they counted, a list per period, and what changed between two snapshots (added, removed, won, lost, moved).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1633,6 +1662,19 @@ create policy bsb_tenant_scope_delete on "app_private"."forecast_snapshot_deals"
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What forecasts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_forecasts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"forecasts","level":6,"operations":{"read":"forecasts.read","snapshot":"forecasts.snapshot"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_forecasts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_forecasts"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
 -- @bsb-block-data forecasts
@@ -1650,7 +1692,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
 -- @bsb-block forecasts@1 managed
--- @bsb-hash sha256:93ab62a903896622868d3c12cc8c747577e7a6453e60f92733a025c36c49ac74
+-- @bsb-hash sha256:54880dd91c5031b285bb42d652d122169d1ff7f8cc2189d1e0fe463df2e2bb3b
 -- Snapshots of the deals forecast call over time: the totals by category and every deal they counted, a list per period, and what changed between two snapshots (added, removed, won, lost, moved).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2180,6 +2222,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."forecast_snapshot_de
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What forecasts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_forecasts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"forecasts","level":6,"operations":{"read":"forecasts.read","snapshot":"forecasts.snapshot"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_forecasts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_forecasts"() to service_role;
+
 -- blocks.forecasts.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -2250,7 +2305,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
 -- @bsb-block forecasts@1 managed
--- @bsb-hash sha256:1b123a4fd28c0e0d294f2903f01e4d7174cbe8fac03479a7ce4ffbbf878fcecc
+-- @bsb-hash sha256:388ef7b4f3f638b0e1bf256701e0cc2c7c182f0d320c7d63e47b9322e4602dd3
 -- Snapshots of the deals forecast call over time: the totals by category and every deal they counted, a list per period, and what changed between two snapshots (added, removed, won, lost, moved).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2776,6 +2831,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."forecast_snapshot_de
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What forecasts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_forecasts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"forecasts","level":6,"operations":{"read":"forecasts.read","snapshot":"forecasts.snapshot"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_forecasts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_forecasts"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
 -- @bsb-block-data forecasts
@@ -2793,7 +2861,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
 -- @bsb-block forecasts@1 managed
--- @bsb-hash sha256:a72c16bb6d57ab4a1cec17dcba8d7f254eb2e9ea3807654941ac4d6912e598e9
+-- @bsb-hash sha256:f6d01364c9d4b9720e26bd1f7f9f89b2992b53b03f3e70a5e98bdd2e7c2f649c
 -- Snapshots of the deals forecast call over time: the totals by category and every deal they counted, a list per period, and what changed between two snapshots (added, removed, won, lost, moved).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3322,6 +3390,19 @@ create policy bsb_tenant_scope_update on "better_supabase"."forecast_snapshot_de
 create policy bsb_tenant_scope_delete on "better_supabase"."forecast_snapshot_deals" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What forecasts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_forecasts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"forecasts","level":6,"operations":{"read":"forecasts.read","snapshot":"forecasts.snapshot"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_forecasts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_forecasts"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts

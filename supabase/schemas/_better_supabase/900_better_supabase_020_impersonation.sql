@@ -1,6 +1,6 @@
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:a3656599e1f74cf238a6cf3a675c52ec2380df71620e194a36cbf98d7411dc60
+-- @bsb-hash sha256:199afbcd6991bf6179656581d06ad18884f51f01b9d785e74e2edc9150915deb
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1522,6 +1522,26 @@ create policy bsb_tenant_scope_delete on "better_supabase"."support_requests"
 create index "support_sessions_tenant_idx" on "better_supabase"."support_sessions" ("tenant_id");
 
 create index "support_requests_tenant_idx" on "better_supabase"."support_requests" ("tenant_id");
+
+-- What impersonation declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_impersonation"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"impersonation","level":3,"operations":{"start":"impersonation.start","read":"impersonation.read","revoke":"impersonation.revoke"},"tables":[
+  {"name":"better_supabase.support_sessions","table":"\"better_supabase\".\"support_sessions\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.support_requests","table":"\"better_supabase\".\"support_requests\"","tenant":"tenant_id","restore":false}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_impersonation"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_impersonation"() to service_role;
 
 -- blocks.impersonation.api: entry points for the Data API.
 create schema if not exists "api";

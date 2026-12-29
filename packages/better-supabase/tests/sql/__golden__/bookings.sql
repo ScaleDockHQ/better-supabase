@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block bookings@3 managed
--- @bsb-hash sha256:5c4a968c1c83728f43a05c11d12c91fca702471edb99fc720ea1fa4774a70266
+-- @bsb-hash sha256:7d2d717ede5920bb1b2c96dfc67025a7d8c314bc961f4a68c2e0f7e293890b70
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2673,6 +2673,19 @@ create trigger bsb_updated_at before update on "better_supabase"."booking_waitli
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What bookings declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_bookings"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"bookings","level":3,"operations":{"manage":"bookings.manage","create":"bookings.create","read":"bookings.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_bookings"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_bookings"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block-data bookings
@@ -2692,7 +2705,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block bookings@3 managed
--- @bsb-hash sha256:75850287b54c014cd98fa8725af3ce32fd4bed82ad1bb28e1ee292373ca65e08
+-- @bsb-hash sha256:41f1082871aeb59c50e108eb352df5f9cddd0580b76b39f0c4f9e18a9ff8996f
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5696,6 +5709,32 @@ create trigger bsb_updated_at before update on "better_supabase"."booking_waitli
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What bookings declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_bookings"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"bookings","level":3,"operations":{"manage":"bookings.manage","create":"bookings.create","read":"bookings.read"},"tables":[
+  {"name":"better_supabase.booking_resources","table":"\"better_supabase\".\"booking_resources\"","tenant":"tenant_id"},
+  {"name":"better_supabase.booking_availability","table":"\"better_supabase\".\"booking_availability\"","tenant":"tenant_id"},
+  {"name":"better_supabase.booking_exceptions","table":"\"better_supabase\".\"booking_exceptions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.booking_services","table":"\"better_supabase\".\"booking_services\"","tenant":"tenant_id"},
+  {"name":"better_supabase.bookings","table":"\"better_supabase\".\"bookings\"","user":"customer_id","tenant":"tenant_id"},
+  {"name":"better_supabase.booking_seats","table":"\"better_supabase\".\"booking_seats\"","tenant":"tenant_id"},
+  {"name":"better_supabase.booking_resource_links","table":"\"better_supabase\".\"booking_resource_links\"","tenant":"tenant_id"},
+  {"name":"better_supabase.booking_policies","table":"\"better_supabase\".\"booking_policies\"","tenant":"tenant_id"},
+  {"name":"better_supabase.booking_charges","table":"\"better_supabase\".\"booking_charges\"","tenant":"tenant_id"},
+  {"name":"better_supabase.booking_waitlist_entries","table":"\"better_supabase\".\"booking_waitlist_entries\"","user":"customer_id","tenant":"tenant_id"},
+  {"name":"better_supabase.booking_pencils","table":"\"better_supabase\".\"booking_pencils\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.booking_loan_cars","table":"\"better_supabase\".\"booking_loan_cars\"","user":"created_by","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_bookings"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_bookings"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.bookings deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"booking","event_prefix":"booking","archive_column":"archived_at"}');
 
@@ -5718,7 +5757,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block bookings@3 managed
--- @bsb-hash sha256:73de308b22996543e20ad561d91309f72b8866404e77b09bee6366424f577678
+-- @bsb-hash sha256:d476353de2dbec0f50dd02590788ae04f4a5833a0b3c957be13579c611e635e8
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8395,6 +8434,19 @@ create trigger bsb_updated_at before update on "app_private"."booking_waitlist_e
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What bookings declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_bookings"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"bookings","level":3,"operations":{"manage":"bookings.manage","create":"bookings.create","read":"bookings.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_bookings"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_bookings"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block-data bookings
@@ -8414,7 +8466,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block bookings@3 managed
--- @bsb-hash sha256:68235ecc92f1f2f155e72f1c379af9238f2d4fa3e9eaa9f6384b9ed0603e1a28
+-- @bsb-hash sha256:1067e8423e6ed1ddb67995019f20206fdbf535aa47c405a09fada6d8528602bf
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11086,6 +11138,19 @@ create trigger bsb_updated_at before update on "better_supabase"."booking_waitli
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What bookings declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_bookings"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"bookings","level":3,"operations":{"manage":"bookings.manage","create":"bookings.create","read":"bookings.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_bookings"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_bookings"() to service_role;
+
 -- blocks.bookings.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -11538,7 +11603,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block bookings@3 managed
--- @bsb-hash sha256:0d95c60f3abfd180f58f040ddfcf10a804e63d295d4e65294112632f00ba0a30
+-- @bsb-hash sha256:42b6549f4f78255cfb6ac1f04ba034476c1e2cb21b29c8bbd02d0530436bde41
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14179,6 +14244,19 @@ create trigger bsb_updated_at before update on "better_supabase"."booking_waitli
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What bookings declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_bookings"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"bookings","level":3,"operations":{"manage":"bookings.manage","create":"bookings.create","read":"bookings.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_bookings"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_bookings"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block-data bookings
@@ -14198,7 +14276,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block bookings@3 managed
--- @bsb-hash sha256:970d94bac5b7c75284c0eb0ba1c482449d17d60ca7c58182c0ad97d158d759ba
+-- @bsb-hash sha256:f5d48bbaea46df420fc006c30f4efa2b268934891ce90fa042c4ffa503837c4e
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -16869,6 +16947,19 @@ create trigger bsb_updated_at before update on "better_supabase"."booking_polici
 create trigger bsb_updated_at before update on "better_supabase"."booking_waitlist_entries"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What bookings declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_bookings"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"bookings","level":3,"operations":{"manage":"bookings.manage","create":"bookings.create","read":"bookings.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_bookings"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_bookings"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings

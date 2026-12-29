@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_078_access_requests.sql
 -- better-supabase module: access-requests
 -- @bsb-block access-requests@1 managed
--- @bsb-hash sha256:fbb07ebaacddb442b89ce30a189f3d932478c95b93a44dab55755eeee7d36eaa
+-- @bsb-hash sha256:0d0571fb6bb619d2e6b19a6959574920b2f2d09ffea8bbecbbc8a56f7bf052c2
 -- Members ask for a role or for access to one record, for a set time if they like. The request goes through approvals; the final approval grants it, and the grant ends early on request or when it expires. Emergency access opens a record at once and waits for a review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -486,6 +486,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."access_requests" as 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What access-requests declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_access_requests"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"access-requests","level":4,"operations":{"read":"access_requests.read","create":"access_requests.create","manage":"access_requests.manage","emergency":"access_requests.emergency","review":"access_requests.review"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_access_requests"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_access_requests"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_078_access_requests.sql
 -- better-supabase module: access-requests
 -- @bsb-block-data access-requests
@@ -503,7 +516,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_078_access_requests.sql
 -- better-supabase module: access-requests
 -- @bsb-block access-requests@1 managed
--- @bsb-hash sha256:2538b041c7c766e1e5678274ac2bf9d9b01a57cbeb6f9c8151c23355ee4d00c1
+-- @bsb-hash sha256:451a0262f7907f6cb8e17ab7ada37bdf82f5faa8ea8e6f6450862a2499e4e2b4
 -- Members ask for a role or for access to one record, for a set time if they like. The request goes through approvals; the final approval grants it, and the grant ends early on request or when it expires. Emergency access opens a record at once and waits for a review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1358,6 +1371,21 @@ create policy bsb_tenant_scope_delete on "better_supabase"."access_requests" as 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What access-requests declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_access_requests"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"access-requests","level":4,"operations":{"read":"access_requests.read","create":"access_requests.create","manage":"access_requests.manage","emergency":"access_requests.emergency","review":"access_requests.review"},"tables":[
+  {"name":"better_supabase.access_requests","table":"\"better_supabase\".\"access_requests\"","user":"user_id","tenant":"tenant_id","restore":false,"record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_access_requests"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_access_requests"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.access_requests deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"access_request","event_prefix":"access_request"}');
 
@@ -1378,7 +1406,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_078_access_requests.sql
 -- better-supabase module: access-requests
 -- @bsb-block access-requests@1 managed
--- @bsb-hash sha256:80327766d613210f04add051147a3ffae7c65ec5f745ae51504e7ddcb4568ac7
+-- @bsb-hash sha256:775f58e11dd7a5811f4823fd3748f9200546392c6de2f8e2a61c7d9c455dbca5
 -- Members ask for a role or for access to one record, for a set time if they like. The request goes through approvals; the final approval grants it, and the grant ends early on request or when it expires. Emergency access opens a record at once and waits for a review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1868,6 +1896,19 @@ create policy bsb_tenant_scope_delete on "app_private"."access_requests" as rest
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What access-requests declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_access_requests"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"access-requests","level":4,"operations":{"read":"access_requests.read","create":"access_requests.create","manage":"access_requests.manage","emergency":"access_requests.emergency","review":"access_requests.review"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_access_requests"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_access_requests"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_078_access_requests.sql
 -- better-supabase module: access-requests
 -- @bsb-block-data access-requests
@@ -1885,7 +1926,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_078_access_requests.sql
 -- better-supabase module: access-requests
 -- @bsb-block access-requests@1 managed
--- @bsb-hash sha256:f86dd39b04a9e10ea2b0b61ca6b716724ec1758e2feb5349c19fa83cb1ff553a
+-- @bsb-hash sha256:5dfa50b941e5d082d23bfd1e97a7da3d5e96538e9aa398d44eaf5b1b13e205f4
 -- Members ask for a role or for access to one record, for a set time if they like. The request goes through approvals; the final approval grants it, and the grant ends early on request or when it expires. Emergency access opens a record at once and waits for a review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2370,6 +2411,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."access_requests" as 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What access-requests declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_access_requests"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"access-requests","level":4,"operations":{"read":"access_requests.read","create":"access_requests.create","manage":"access_requests.manage","emergency":"access_requests.emergency","review":"access_requests.review"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_access_requests"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_access_requests"() to service_role;
+
 -- blocks.access-requests.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -2438,7 +2492,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_078_access_requests.sql
 -- better-supabase module: access-requests
 -- @bsb-block access-requests@1 managed
--- @bsb-hash sha256:dee7544927fd277e1224e15b49789a6ca6d3d10cb23eb6406f82bc1515ce74b3
+-- @bsb-hash sha256:91b37720b138671333f1bbadcd78a4ab86ec323bd8581c559c84040ff0cf46cd
 -- Members ask for a role or for access to one record, for a set time if they like. The request goes through approvals; the final approval grants it, and the grant ends early on request or when it expires. Emergency access opens a record at once and waits for a review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2922,6 +2976,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."access_requests" as 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What access-requests declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_access_requests"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"access-requests","level":4,"operations":{"read":"access_requests.read","create":"access_requests.create","manage":"access_requests.manage","emergency":"access_requests.emergency","review":"access_requests.review"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_access_requests"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_access_requests"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_078_access_requests.sql
 -- better-supabase module: access-requests
 -- @bsb-block-data access-requests
@@ -2939,7 +3006,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_078_access_requests.sql
 -- better-supabase module: access-requests
 -- @bsb-block access-requests@1 managed
--- @bsb-hash sha256:272955f097972a5e996210abcaa317d8b2924d7007733adcabd0e7f3f1117cee
+-- @bsb-hash sha256:67dd40bad631c714ab7e1734e061317b179309ea3d83f55cc2900f28f5a67f63
 -- Members ask for a role or for access to one record, for a set time if they like. The request goes through approvals; the final approval grants it, and the grant ends early on request or when it expires. Emergency access opens a record at once and waits for a review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3423,6 +3490,19 @@ create policy bsb_tenant_scope_update on "better_supabase"."access_requests" as 
 create policy bsb_tenant_scope_delete on "better_supabase"."access_requests" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What access-requests declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_access_requests"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"access-requests","level":4,"operations":{"read":"access_requests.read","create":"access_requests.create","manage":"access_requests.manage","emergency":"access_requests.emergency","review":"access_requests.review"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_access_requests"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_access_requests"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_078_access_requests.sql
 -- better-supabase module: access-requests
