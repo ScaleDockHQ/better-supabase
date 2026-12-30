@@ -238,7 +238,7 @@
     },
     {
       "path": "../../../supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql",
-      "hash": "sha256:19c7aaacc8999ee94120ff44bf81b0411f3e36e30723cadcf5bc60277d4c7687",
+      "hash": "sha256:ae49369981ebaa63a5631a2a970d89cd90cd77863e084f99737ad9f928a216d6",
       "task": "sql"
     },
     {
@@ -1278,7 +1278,7 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_047_ai_chat.sql",
-      "hash": "sha256:2c38aeb58c25116ec3a2bab4f4ef51835192d1f0a3298cd38f50f4fc20cd05fa",
+      "hash": "sha256:a7d6153882826e536f3848da0099bbc0ba75873a886e3fc84fd423d5522df7de",
       "task": "sql"
     },
     {
@@ -2508,12 +2508,12 @@
     },
     {
       "path": "src/lib/supabase/contract.json",
-      "hash": "sha256:ab6e8c3f7110689832a340f697ca192ed3b3bb19d056be12f17df6b3954c4b71",
+      "hash": "sha256:d4da54a1d8e3f4fd40fbc2e28a24960457a2f07ba978b4a9aa8614780a0de62a",
       "task": "types"
     },
     {
       "path": "src/lib/supabase/contract.objects.json",
-      "hash": "sha256:4045294638930ae1cd680427841d9d798725351055efbf2af04d66ea2e36d8e4",
+      "hash": "sha256:bdeedc3101f4b301a362e44d63f59404baf9bff54a27d09b5f42cb396be4949c",
       "task": "types"
     },
     {

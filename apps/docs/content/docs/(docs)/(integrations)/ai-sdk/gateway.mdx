@@ -15,23 +15,33 @@ figures. None of it needs a new table.
 `gatewayOptions` is the one builder of `providerOptions` for a call through
 the gateway. Every part is optional, and the parts apply in this order:
 
-| Input         | What it adds                                                                             |
-| ------------- | ---------------------------------------------------------------------------------------- |
-| `context`     | `user` and the tags `org:`, `chat:` and `feature:`, for spend attribution                |
-| `options`     | The gateway's own options, such as `order`. A `user` in it is dropped, `tags` are added. |
-| `keys`        | A tenant's own keys as `byok` ([tenant keys](/docs/ai-sdk/providers))                    |
-| `promptCache` | `caching: "auto"` and a `sessionId` ([prompt caching](/docs/ai-sdk/prompt-cache))        |
-| `downgrade`   | The tag `downgraded-from:<model>` and the tier's fallback models                         |
-| `policy`      | The organization's policy, applied last                                                  |
+| Input             | What it adds                                                                                              |
+| ----------------- | --------------------------------------------------------------------------------------------------------- |
+| `context`         | `user` and the tags `org:`, `chat:` and `feature:`, for spend attribution                                 |
+| `options`         | The gateway's own options, such as `order`. A `user` in it is dropped, `tags` are added.                  |
+| `keys`            | A tenant's own keys as `byok` ([tenant keys](/docs/ai-sdk/providers))                                     |
+| `promptCache`     | `caching: "auto"` and a `sessionId` ([prompt caching](/docs/ai-sdk/prompt-cache))                         |
+| `sessionId`       | `sessionId` for provider affinity, without turning on `caching: "auto"`                                   |
+| `inferenceRegion` | `inferenceRegion`, accepting `"eu"`, `"us"`, `"au"`, `"jp"`, `"global"` or a structured region            |
+| `speed`           | `speed: "fast"` when `"fast"`, or omits `speed` when `"normal"` (`allowFallbackFromFast` forwards as set) |
+| `downgrade`       | The tag `downgraded-from:<model>` and the tier's fallback models                                          |
+| `policy`          | The organization's policy, applied last                                                                   |
 
 ```ts
-import { gatewayOptions } from "better-supabase/ai-sdk";
+import {
+  gatewayOptions,
+  toGatewayInferenceRegion,
+} from "better-supabase/ai-sdk";
 
 const providerOptions = gatewayOptions({
   context: { userId, organizationId, chatId, feature: "chat" },
   options: { order: ["anthropic", "bedrock"] },
-  promptCache: true,
+  inferenceRegion: "eu",
+  speed: "fast",
+  sessionId: `chat:${chatId}`,
 });
+
+const region = toGatewayInferenceRegion("eu");
 ```
 
 It returns `{ gateway }`. With a `policy` it returns a `Result` of that,

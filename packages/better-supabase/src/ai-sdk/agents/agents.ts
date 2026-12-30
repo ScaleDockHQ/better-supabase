@@ -55,6 +55,7 @@ import {
   agentRunContext,
   agentToolOperation,
   assertModelAllowed,
+  modelIdOf,
 } from "./authorization.ts";
 import { createCompactor } from "./compaction.ts";
 
@@ -519,6 +520,8 @@ export function agentRuntimeParts(
             : { promptCache: options.promptCache }),
         });
 
+  const checkedModels = new Map<string, Promise<void>>();
+
   return {
     tools: cache === undefined ? tools : markTools(tools, cache),
     ask,
@@ -549,9 +552,28 @@ export function agentRuntimeParts(
     withGateway: (providerOptions) =>
       mergeGatewayOptions(providerOptions, gateway),
     checkModel: async (model) => {
-      if (authorizeModel !== undefined) {
-        await assertModelAllowed(authorizeModel, model, run);
+      if (authorizeModel === undefined) {
+        return;
       }
+
+      const modelId = modelIdOf(model);
+      const cached = checkedModels.get(modelId);
+
+      if (cached !== undefined) {
+        return cached;
+      }
+
+      const check = assertModelAllowed(authorizeModel, model, run).catch(
+        (error: unknown) => {
+          checkedModels.delete(modelId);
+
+          throw error;
+        },
+      );
+
+      checkedModels.set(modelId, check);
+
+      return check;
     },
   };
 }
@@ -605,6 +627,10 @@ export function createAgentRuntime(
       await parts.checkModel(step.model);
 
       const own = prepareStep === undefined ? {} : await prepareStep(step);
+
+      if (own?.model !== undefined) {
+        await parts.checkModel(own.model);
+      }
 
       if (compact === undefined) {
         return own;

@@ -152,7 +152,7 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "AI_APPROVAL_DECIDED": "Ai approval decided.",
   "AI_APPROVAL_EXISTS": "Ai approval exists.",
   "AI_APPROVAL_INPUT_CHANGED": "The tool input changed after it was approved; ask for approval again.",
-  "AI_APPROVAL_INVALID": "Approve or deny.",
+  "AI_APPROVAL_INVALID": "Expected an array of approvals.",
   "AI_APPROVAL_NOT_APPROVED": "Ai approval not approved.",
   "AI_APPROVAL_NOT_FOUND": "Ai approval not found.",
   "AI_BATCH_FORBIDDEN": "You may not start batches here.",

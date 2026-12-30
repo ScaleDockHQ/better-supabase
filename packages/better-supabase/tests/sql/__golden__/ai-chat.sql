@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
--- @bsb-block ai-chat@11 managed
--- @bsb-hash sha256:5ffa17cbb166aa4d28fc3ca10e2b715558fcdf59b097bafb9ccc78980410abb1
+-- @bsb-block ai-chat@12 managed
+-- @bsb-hash sha256:25123734d30bd2cb9c8f791a67973a8a030818187b61e85eeba985aa946d02c5
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2466,6 +2466,38 @@ $$;
 revoke execute on function "better_supabase"."record_ai_tool_approval"(uuid, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."record_ai_tool_approval"(uuid, jsonb) to service_role;
 
+-- Records several waiting tool calls of a chat in one transaction (the service
+-- role only). Each entry has the shape of record_ai_tool_approval; a retry
+-- returns the stored rows in the same order.
+create or replace function "better_supabase"."record_ai_tool_approvals"(chat uuid, approvals jsonb)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_item jsonb;
+  v_out jsonb := '[]'::jsonb;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  if jsonb_typeof(record_ai_tool_approvals.approvals) is distinct from 'array' then
+    raise exception 'Expected an array of approvals' using errcode = '22023', hint = 'AI_APPROVAL_INVALID';
+  end if;
+  if jsonb_array_length(record_ai_tool_approvals.approvals) = 0 then
+    return '[]'::jsonb;
+  end if;
+  for v_item in select * from jsonb_array_elements(record_ai_tool_approvals.approvals) loop
+    v_out := v_out || jsonb_build_array("better_supabase"."record_ai_tool_approval"(record_ai_tool_approvals.chat, v_item));
+  end loop;
+  return v_out;
+end;
+$$;
+revoke execute on function "better_supabase"."record_ai_tool_approvals"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_ai_tool_approvals"(uuid, jsonb) to service_role;
+
 -- Records the decision on a waiting tool call, once; decide_ai_tool_approval calls it after its own checks.
 -- Repeating the same decision returns the row.
 create or replace function "better_supabase"."apply_ai_tool_approval"(approval_id text, approved boolean, reason text default null)
@@ -4326,21 +4358,21 @@ grant execute on function better_supabase."block_manifest_ai_chat"() to service_
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
--- @bsb-hash sha256:250e056a13b8e699dfea58e712ccc19c9259e813eaed822675b6e35edf146831
+-- @bsb-hash sha256:82c2569cb8e7f67385ff0794729f1dc8ea194f7821380889a03ea38e245fcc06
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-chat', 11, 'managed')
+values ('ai-chat', 12, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
--- @bsb-block ai-chat@11 managed
--- @bsb-hash sha256:5ddeb1806c88179a2967ab16b538c2c719b4ebc79c12e84d107c214352ae91cf
+-- @bsb-block ai-chat@12 managed
+-- @bsb-hash sha256:c0481edba9dbbd6c056baabf47097929c7e8a49f2e2c87f90e6960766833cd26
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6861,6 +6893,38 @@ $$;
 revoke execute on function "better_supabase"."record_ai_tool_approval"(uuid, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."record_ai_tool_approval"(uuid, jsonb) to service_role;
 
+-- Records several waiting tool calls of a chat in one transaction (the service
+-- role only). Each entry has the shape of record_ai_tool_approval; a retry
+-- returns the stored rows in the same order.
+create or replace function "better_supabase"."record_ai_tool_approvals"(chat uuid, approvals jsonb)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_item jsonb;
+  v_out jsonb := '[]'::jsonb;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  if jsonb_typeof(record_ai_tool_approvals.approvals) is distinct from 'array' then
+    raise exception 'Expected an array of approvals' using errcode = '22023', hint = 'AI_APPROVAL_INVALID';
+  end if;
+  if jsonb_array_length(record_ai_tool_approvals.approvals) = 0 then
+    return '[]'::jsonb;
+  end if;
+  for v_item in select * from jsonb_array_elements(record_ai_tool_approvals.approvals) loop
+    v_out := v_out || jsonb_build_array("better_supabase"."record_ai_tool_approval"(record_ai_tool_approvals.chat, v_item));
+  end loop;
+  return v_out;
+end;
+$$;
+revoke execute on function "better_supabase"."record_ai_tool_approvals"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_ai_tool_approvals"(uuid, jsonb) to service_role;
+
 -- Records the decision on a waiting tool call, once; decide_ai_tool_approval and the approvals module call it after their own checks.
 -- Repeating the same decision returns the row.
 create or replace function "better_supabase"."apply_ai_tool_approval"(approval_id text, approved boolean, reason text default null)
@@ -8646,21 +8710,21 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
--- @bsb-hash sha256:250e056a13b8e699dfea58e712ccc19c9259e813eaed822675b6e35edf146831
+-- @bsb-hash sha256:82c2569cb8e7f67385ff0794729f1dc8ea194f7821380889a03ea38e245fcc06
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-chat', 11, 'managed')
+values ('ai-chat', 12, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
--- @bsb-block ai-chat@11 managed
--- @bsb-hash sha256:cacd440a0283ddc7adefaa39cdcfa6753dd7bb5cabeadb1746c45bc11ee737ba
+-- @bsb-block ai-chat@12 managed
+-- @bsb-hash sha256:674500356c9d78957b02af791b720ed29583f2c63057df4e1ff36136ff7ec0b0
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11130,6 +11194,38 @@ $$;
 revoke execute on function "app_private"."record_ai_tool_approval"(uuid, jsonb) from public, anon, authenticated;
 grant execute on function "app_private"."record_ai_tool_approval"(uuid, jsonb) to service_role;
 
+-- Records several waiting tool calls of a chat in one transaction (the service
+-- role only). Each entry has the shape of record_ai_tool_approval; a retry
+-- returns the stored rows in the same order.
+create or replace function "app_private"."record_ai_tool_approvals"(chat uuid, approvals jsonb)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_item jsonb;
+  v_out jsonb := '[]'::jsonb;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  if jsonb_typeof(record_ai_tool_approvals.approvals) is distinct from 'array' then
+    raise exception 'Expected an array of approvals' using errcode = '22023', hint = 'AI_APPROVAL_INVALID';
+  end if;
+  if jsonb_array_length(record_ai_tool_approvals.approvals) = 0 then
+    return '[]'::jsonb;
+  end if;
+  for v_item in select * from jsonb_array_elements(record_ai_tool_approvals.approvals) loop
+    v_out := v_out || jsonb_build_array("app_private"."record_ai_tool_approval"(record_ai_tool_approvals.chat, v_item));
+  end loop;
+  return v_out;
+end;
+$$;
+revoke execute on function "app_private"."record_ai_tool_approvals"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "app_private"."record_ai_tool_approvals"(uuid, jsonb) to service_role;
+
 -- Records the decision on a waiting tool call, once; decide_ai_tool_approval calls it after its own checks.
 -- Repeating the same decision returns the row.
 create or replace function "app_private"."apply_ai_tool_approval"(approval_id text, approved boolean, reason text default null)
@@ -12990,21 +13086,21 @@ grant execute on function better_supabase."block_manifest_ai_chat"() to service_
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
--- @bsb-hash sha256:250e056a13b8e699dfea58e712ccc19c9259e813eaed822675b6e35edf146831
+-- @bsb-hash sha256:82c2569cb8e7f67385ff0794729f1dc8ea194f7821380889a03ea38e245fcc06
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-chat', 11, 'managed')
+values ('ai-chat', 12, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
--- @bsb-block ai-chat@11 managed
--- @bsb-hash sha256:917991a730d968bcbcdd724259ce970fe97009c5c2885d291041ed6e419eaf9a
+-- @bsb-block ai-chat@12 managed
+-- @bsb-hash sha256:060825260fbaff7c58e9c014a4c8a0cc5cfe76d9e8b1a1c0cbe5ee554f1394bb
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15469,6 +15565,38 @@ $$;
 revoke execute on function "better_supabase"."record_ai_tool_approval"(uuid, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."record_ai_tool_approval"(uuid, jsonb) to service_role;
 
+-- Records several waiting tool calls of a chat in one transaction (the service
+-- role only). Each entry has the shape of record_ai_tool_approval; a retry
+-- returns the stored rows in the same order.
+create or replace function "better_supabase"."record_ai_tool_approvals"(chat uuid, approvals jsonb)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_item jsonb;
+  v_out jsonb := '[]'::jsonb;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  if jsonb_typeof(record_ai_tool_approvals.approvals) is distinct from 'array' then
+    raise exception 'Expected an array of approvals' using errcode = '22023', hint = 'AI_APPROVAL_INVALID';
+  end if;
+  if jsonb_array_length(record_ai_tool_approvals.approvals) = 0 then
+    return '[]'::jsonb;
+  end if;
+  for v_item in select * from jsonb_array_elements(record_ai_tool_approvals.approvals) loop
+    v_out := v_out || jsonb_build_array("better_supabase"."record_ai_tool_approval"(record_ai_tool_approvals.chat, v_item));
+  end loop;
+  return v_out;
+end;
+$$;
+revoke execute on function "better_supabase"."record_ai_tool_approvals"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_ai_tool_approvals"(uuid, jsonb) to service_role;
+
 -- Records the decision on a waiting tool call, once; decide_ai_tool_approval calls it after its own checks.
 -- Repeating the same decision returns the row.
 create or replace function "better_supabase"."apply_ai_tool_approval"(approval_id text, approved boolean, reason text default null)
@@ -17649,6 +17777,15 @@ as $$ select "better_supabase"."record_ai_tool_approval"($1, $2) $$;
 revoke execute on function "api"."record_ai_tool_approval"(uuid, jsonb) from public, anon, authenticated;
 grant execute on function "api"."record_ai_tool_approval"(uuid, jsonb) to service_role;
 
+create or replace function "api"."record_ai_tool_approvals"(chat uuid, approvals jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."record_ai_tool_approvals"($1, $2) $$;
+revoke execute on function "api"."record_ai_tool_approvals"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "api"."record_ai_tool_approvals"(uuid, jsonb) to service_role;
+
 create or replace function "api"."decide_ai_tool_approval"(approval_id text, approved boolean, reason text default null)
 returns jsonb
 language sql
@@ -18075,21 +18212,21 @@ grant execute on function "api"."list_ai_run_handoffs"(uuid) to authenticated, s
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
--- @bsb-hash sha256:250e056a13b8e699dfea58e712ccc19c9259e813eaed822675b6e35edf146831
+-- @bsb-hash sha256:82c2569cb8e7f67385ff0794729f1dc8ea194f7821380889a03ea38e245fcc06
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-chat', 11, 'managed')
+values ('ai-chat', 12, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
--- @bsb-block ai-chat@11 managed
--- @bsb-hash sha256:0e9064f60ad565afdf6a239edb284fe1eac6ff7703bd75f1371831ffa590cfb6
+-- @bsb-block ai-chat@12 managed
+-- @bsb-hash sha256:fe86c4778221af4eb30e6a113de52e25810433fa6827a73608ecc78ba7726b06
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -20512,6 +20649,38 @@ $$;
 revoke execute on function "better_supabase"."record_ai_tool_approval"(uuid, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."record_ai_tool_approval"(uuid, jsonb) to service_role;
 
+-- Records several waiting tool calls of a chat in one transaction (the service
+-- role only). Each entry has the shape of record_ai_tool_approval; a retry
+-- returns the stored rows in the same order.
+create or replace function "better_supabase"."record_ai_tool_approvals"(chat uuid, approvals jsonb)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_item jsonb;
+  v_out jsonb := '[]'::jsonb;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  if jsonb_typeof(record_ai_tool_approvals.approvals) is distinct from 'array' then
+    raise exception 'Expected an array of approvals' using errcode = '22023', hint = 'AI_APPROVAL_INVALID';
+  end if;
+  if jsonb_array_length(record_ai_tool_approvals.approvals) = 0 then
+    return '[]'::jsonb;
+  end if;
+  for v_item in select * from jsonb_array_elements(record_ai_tool_approvals.approvals) loop
+    v_out := v_out || jsonb_build_array("better_supabase"."record_ai_tool_approval"(record_ai_tool_approvals.chat, v_item));
+  end loop;
+  return v_out;
+end;
+$$;
+revoke execute on function "better_supabase"."record_ai_tool_approvals"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_ai_tool_approvals"(uuid, jsonb) to service_role;
+
 -- Records the decision on a waiting tool call, once; decide_ai_tool_approval calls it after its own checks.
 -- Repeating the same decision returns the row.
 create or replace function "better_supabase"."apply_ai_tool_approval"(approval_id text, approved boolean, reason text default null)
@@ -22371,21 +22540,21 @@ grant execute on function better_supabase."block_manifest_ai_chat"() to service_
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
--- @bsb-hash sha256:250e056a13b8e699dfea58e712ccc19c9259e813eaed822675b6e35edf146831
+-- @bsb-hash sha256:82c2569cb8e7f67385ff0794729f1dc8ea194f7821380889a03ea38e245fcc06
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-chat', 11, 'managed')
+values ('ai-chat', 12, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
--- @bsb-block ai-chat@11 managed
--- @bsb-hash sha256:c7831fa3f7a36b80f73a784ee64ebb7dfdba6b3ec39512c2d5fe7ff1a6e70f89
+-- @bsb-block ai-chat@12 managed
+-- @bsb-hash sha256:792dc35fe866804b7cf1cc35d4da2cf3765e04d737409b172567a58002fc6f76
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -24850,6 +25019,38 @@ $$;
 revoke execute on function "better_supabase"."record_ai_tool_approval"(uuid, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."record_ai_tool_approval"(uuid, jsonb) to service_role;
 
+-- Records several waiting tool calls of a chat in one transaction (the service
+-- role only). Each entry has the shape of record_ai_tool_approval; a retry
+-- returns the stored rows in the same order.
+create or replace function "better_supabase"."record_ai_tool_approvals"(chat uuid, approvals jsonb)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_item jsonb;
+  v_out jsonb := '[]'::jsonb;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  if jsonb_typeof(record_ai_tool_approvals.approvals) is distinct from 'array' then
+    raise exception 'Expected an array of approvals' using errcode = '22023', hint = 'AI_APPROVAL_INVALID';
+  end if;
+  if jsonb_array_length(record_ai_tool_approvals.approvals) = 0 then
+    return '[]'::jsonb;
+  end if;
+  for v_item in select * from jsonb_array_elements(record_ai_tool_approvals.approvals) loop
+    v_out := v_out || jsonb_build_array("better_supabase"."record_ai_tool_approval"(record_ai_tool_approvals.chat, v_item));
+  end loop;
+  return v_out;
+end;
+$$;
+revoke execute on function "better_supabase"."record_ai_tool_approvals"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_ai_tool_approvals"(uuid, jsonb) to service_role;
+
 -- Records the decision on a waiting tool call, once; decide_ai_tool_approval calls it after its own checks.
 -- Repeating the same decision returns the row.
 create or replace function "better_supabase"."apply_ai_tool_approval"(approval_id text, approved boolean, reason text default null)
@@ -26710,13 +26911,13 @@ grant execute on function better_supabase."block_manifest_ai_chat"() to service_
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
--- @bsb-hash sha256:250e056a13b8e699dfea58e712ccc19c9259e813eaed822675b6e35edf146831
+-- @bsb-hash sha256:82c2569cb8e7f67385ff0794729f1dc8ea194f7821380889a03ea38e245fcc06
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-chat', 11, 'managed')
+values ('ai-chat', 12, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

@@ -92,6 +92,12 @@ $$;`);
 /** The version changes of the `ai-chat` module, newest first. */
 export const AI_CHAT_UPGRADES: readonly BlockSqlUpgrade[] = [
   {
+    from: 11,
+    description:
+      "record_ai_tool_approvals(chat, approvals) records several waiting tool calls of a chat in one transaction for the service role and returns them as a jsonb array. No table changes.",
+    sql: () => "",
+  },
+  {
     from: 10,
     description:
       "ai_messages.native is json instead of jsonb, so a stored answer keeps the key order of the model's output and the next turn sends the same bytes to the prompt cache; rows written before the upgrade keep the order jsonb gave them. upsert_ai_assistant_message takes native as json (the upgrade drops the jsonb signature), and ai_message_path returns native as JSON text. ai_chats gains summary and summary_through_id: set_ai_chat_summary(chat, summary, through_message_id) keeps the summary of the older messages on the chat for the service role. A second claim_ai_chat_stream of the stream that holds the chat records external_run_id on the run when it has none.",

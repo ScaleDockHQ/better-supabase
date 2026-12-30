@@ -162,6 +162,10 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
       abortSignal: abort.signal,
       providerOptions: turn.providerOptions,
       ...(turn.toolOrder === undefined ? {} : { toolOrder: turn.toolOrder }),
+      ...(turn.tools === undefined ? {} : { tools: turn.tools }),
+      ...(turn.promptCache === undefined
+        ? {}
+        : { promptCache: turn.promptCache }),
       ...(options.toolApprovalSecret === undefined
         ? {}
         : { toolApprovalSecret: options.toolApprovalSecret }),
