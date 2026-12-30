@@ -4,7 +4,13 @@ import type { ModelMessage } from "ai";
 import type { AiMessage } from "../../blocks/ai-chat/message.ts";
 import type { GatewayOptions } from "../gateway-options.ts";
 import type { ModelApproval, ModelSource } from "../model-messages.ts";
-import type { TurnDecision, TurnRunStatus } from "../turn-store.ts";
+import type {
+  TurnDecision,
+  TurnRunStatus,
+  TurnStep,
+  TurnStore,
+  TurnStreamExtras,
+} from "../turn-store.ts";
 import type {
   StopSignal,
   TurnInbox,
@@ -16,6 +22,7 @@ import type {
 
 import { WORKFLOW_ATTRIBUTES } from "../../workflow-sdk/attributes.ts";
 import { fromModelMessages } from "../model-messages.ts";
+import { runTurnStep } from "../turn-store.ts";
 import {
   approvalRequests,
   approvalResponses,
@@ -27,6 +34,12 @@ import {
   streamTurn,
   turnInbox,
 } from "./turn-blocks.ts";
+
+const EMPTY_EXTRAS: TurnStreamExtras = {
+  data: [],
+  metadata: {},
+  unfinished: [],
+};
 
 /**
  * What `durableChat` starts the turn's workflow with. Every field is
@@ -56,6 +69,11 @@ export interface DurableTurnInput<CONTEXT = undefined> {
    * the route's `promptCache`. It reaches the agent as `args.pinnedTools`.
    */
   readonly toolOrder?: readonly string[];
+  /**
+   * When `true`, skips the initial `claimTurn` step because the route already
+   * claimed the stream and owns `runId`.
+   */
+  readonly alreadyClaimed?: boolean;
   /**
    * What the app's `context(request, turn)` returned (`durableChat`). It must
    * be JSON-serializable, because it travels through the workflow's event log,
@@ -108,10 +126,26 @@ export interface DurableTurnAgentOptions<CONTEXT = undefined> {
   readonly inbox: TurnInbox<string>;
 }
 
-/** What `durableTurn` runs on; the workflow passes the Workflow SDK's functions. */
-export interface DurableTurnDeps<
+/** Input passed to `DurableTurnBaseDeps.collectExtras` after each segment. */
+export interface DurableTurnExtrasInput {
+  readonly workflowRunId: string;
+  readonly streamId: string;
+  readonly cursor: number;
+  readonly previous: TurnStreamExtras;
+  readonly partial: boolean;
+}
+
+/** Result returned by `DurableTurnBaseDeps.collectExtras`. */
+export interface DurableTurnExtrasResult {
+  readonly nextIndex: number;
+  readonly extras: TurnStreamExtras;
+}
+
+/** Shared options for `durableTurn`, independent of how store calls run. */
+export interface DurableTurnBaseDeps<
   CONTEXT = undefined,
-> extends TurnRuntime<AiMessage> {
+  MESSAGE = AiMessage,
+> extends Omit<TurnRuntime<MESSAGE>, "step"> {
   /** `getWritable`. */
   readonly getWritable: (options: {
     readonly namespace: string;
@@ -131,7 +165,41 @@ export interface DurableTurnDeps<
    * database write. Default `false`: the answer is saved when a pass ends.
    */
   readonly persistSteps?: boolean;
+  /**
+   * When `true`, skips the initial `claimTurn` step because the route already
+   * claimed the stream.
+   */
+  readonly alreadyClaimed?: boolean;
+  /**
+   * Reads only the new segment's stream from its cursor (for example via a
+   * `"use step"` wrapper calling `collectStreamSnapshot`) and accumulates UI
+   * extras across segments so `settleTurn` never rereads earlier streams from
+   * index 0.
+   */
+  readonly collectExtras?: (
+    input: DurableTurnExtrasInput,
+  ) => Promise<DurableTurnExtrasResult>;
+  /**
+   * When `true`, omits `streams` from `save` calls (useful for custom stores
+   * that persist stream parts directly or do not read World streams).
+   */
+  readonly skipStreamRead?: boolean;
+  /** Converts canonical `AiMessage` to a custom store's `MESSAGE` type. */
+  readonly formatMessage?: (message: AiMessage) => MESSAGE;
 }
+
+/**
+ * What `durableTurn` runs on; the workflow passes the Workflow SDK's functions
+ * plus either a recorded `step` function or a custom `TurnStore`.
+ */
+export type DurableTurnDeps<
+  CONTEXT = undefined,
+  MESSAGE = AiMessage,
+> = DurableTurnBaseDeps<CONTEXT, MESSAGE> &
+  (
+    | { readonly step: TurnStep<MESSAGE>; readonly store?: undefined }
+    | { readonly store: TurnStore<MESSAGE>; readonly step?: undefined }
+  );
 
 export interface DurableTurnResult {
   readonly status: TurnRunStatus;
@@ -177,23 +245,59 @@ function settled(
   }
 }
 
+function runtimeOf<CONTEXT, MESSAGE>(
+  deps: DurableTurnDeps<CONTEXT, MESSAGE>,
+): TurnRuntime<MESSAGE> {
+  let step: TurnStep<MESSAGE>;
+
+  if (deps.step === undefined) {
+    const { store } = deps;
+
+    step = (name, stepInput) => runTurnStep(store, name, stepInput);
+  } else {
+    ({ step } = deps);
+  }
+
+  return {
+    runId: deps.runId,
+    createHook: deps.createHook,
+    sleep: deps.sleep,
+    step,
+    ...(deps.setAttributes === undefined
+      ? {}
+      : { setAttributes: deps.setAttributes }),
+  };
+}
+
 /**
  * One durable answer, inside a `"use workflow"` function, composed from the
- * turn blocks. It claims the chat for the run (`claimTurn`), then repeats: run
- * the agent for one segment (`streamTurn`), save the answer, record the
- * approvals it asked for and release the segment (`settleTurn`), and wait for
- * the decisions (`awaitApprovals`). The stop hook (`durableStopToken`) aborts a
- * pass and ends a wait; the steer hook (`durableSteerToken`) fills
- * `args.inbox`. A wait that ends without its decisions denies what is still
- * pending, and a pass that throws keeps the steps it finished: their usage is
- * recorded and their messages are saved.
+ * turn blocks. It claims the chat for the run (`claimTurn`, skipped when
+ * `alreadyClaimed` is `true`), then repeats: run the agent for one segment
+ * (`streamTurn`), save the answer, record the approvals it asked for and
+ * release the segment (`settleTurn`), and wait for the decisions
+ * (`awaitApprovals`). The stop hook (`durableStopToken`) aborts a pass and ends
+ * a wait; the steer hook (`durableSteerToken`) fills `args.inbox`. A wait that
+ * ends without its decisions denies what is still pending, and a pass that
+ * throws keeps the steps it finished: their usage is recorded and their
+ * messages are saved.
  */
 export async function durableTurn<CONTEXT = undefined>(
   input: DurableTurnInput<CONTEXT>,
   deps: DurableTurnDeps<CONTEXT>,
+): Promise<DurableTurnResult>;
+export async function durableTurn<CONTEXT, MESSAGE>(
+  input: DurableTurnInput<CONTEXT>,
+  deps: DurableTurnDeps<CONTEXT, MESSAGE> & {
+    readonly formatMessage: (message: AiMessage) => MESSAGE;
+  },
+): Promise<DurableTurnResult>;
+export async function durableTurn<CONTEXT = undefined, MESSAGE = AiMessage>(
+  input: DurableTurnInput<CONTEXT>,
+  deps: DurableTurnDeps<CONTEXT, MESSAGE>,
 ): Promise<DurableTurnResult> {
   const { chatId: threadId, messageId, organizationId } = input;
   const tenant = organizationId === undefined ? {} : { organizationId };
+  const runtime = runtimeOf(deps);
 
   const lost = (segments: number): DurableTurnResult => ({
     status: "cancelled",
@@ -202,7 +306,7 @@ export async function durableTurn<CONTEXT = undefined>(
     owned: false,
   });
 
-  const started = await startTurn(deps, {
+  const started = await startTurn(runtime, {
     token: durableStopToken(deps.runId),
   });
 
@@ -218,15 +322,19 @@ export async function durableTurn<CONTEXT = undefined>(
 
   const resumes = resumeHook[Symbol.asyncIterator]();
 
-  const inbox = turnInbox<string>(deps, {
+  const inbox = turnInbox<string>(runtime, {
     token: durableSteerToken(deps.runId),
   });
 
-  const claim = await claimTurn(deps, {
+  const alreadyClaimed =
+    input.alreadyClaimed === true || deps.alreadyClaimed === true;
+
+  const claim = await claimTurn(runtime, {
     threadId,
     streamId: input.streamId,
     model: input.model,
     messageId,
+    ...(alreadyClaimed ? { alreadyClaimed: true, runId: input.runId } : {}),
   });
 
   if (!claim.claimed) {
@@ -237,23 +345,45 @@ export async function durableTurn<CONTEXT = undefined>(
   const approvals = new Map<string, ModelApproval>();
   const sources: ModelSource[] = [];
   const streamIds: string[] = [input.streamId];
+  const cursors = new Map<string, number>();
+  let accumulatedExtras: TurnStreamExtras = EMPTY_EXTRAS;
   let conversation = input.messages;
   let segment: TurnResume = { streamId: input.streamId, runId: input.runId };
   let segments = 0;
 
-  const answer = (messages: readonly ModelMessage[]): AiMessage =>
-    fromModelMessages(messageId, messages.slice(historyLength), {
-      sources,
-      approvals: [...approvals.values()],
-    });
+  const answer = (messages: readonly ModelMessage[]): MESSAGE => {
+    const canonical = fromModelMessages(
+      messageId,
+      messages.slice(historyLength),
+      { sources, approvals: [...approvals.values()] },
+    );
+
+    if (deps.formatMessage !== undefined) {
+      return deps.formatMessage(canonical);
+    }
+
+    const identity: (value: AiMessage) => AiMessage | MESSAGE = (value) =>
+      value;
+
+    // SAFETY: the public overloads require `formatMessage` whenever MESSAGE is not AiMessage, so omitting it guarantees MESSAGE is AiMessage.
+    return identity(canonical) as MESSAGE;
+  };
 
   const streams = () => ({
     workflowRunId: deps.runId,
     streamIds: [...streamIds],
   });
 
+  const streamSaveSource = () => {
+    if (deps.collectExtras === undefined) {
+      return deps.skipStreamRead === true ? {} : { streams: streams() };
+    }
+
+    return { extras: accumulatedExtras };
+  };
+
   if (claim.stopRequested === true) {
-    await settleTurn(deps, {
+    await settleTurn(runtime, {
       threadId,
       streamId: segment.streamId,
       runId: segment.runId,
@@ -298,7 +428,7 @@ export async function durableTurn<CONTEXT = undefined>(
       ...(deps.persistSteps === true
         ? {
             onStep: (steps) =>
-              persistStep(deps, {
+              persistStep(runtime, {
                 threadId,
                 message: answer([
                   ...before,
@@ -328,7 +458,20 @@ export async function durableTurn<CONTEXT = undefined>(
       });
     }
 
-    await settleTurn(deps, {
+    if (deps.collectExtras !== undefined) {
+      const snapshot = await deps.collectExtras({
+        workflowRunId: deps.runId,
+        streamId,
+        cursor: cursors.get(streamId) ?? 0,
+        previous: accumulatedExtras,
+        partial: pass.threw,
+      });
+
+      cursors.set(streamId, snapshot.nextIndex);
+      accumulatedExtras = snapshot.extras;
+    }
+
+    await settleTurn(runtime, {
       threadId,
       streamId,
       runId,
@@ -341,8 +484,10 @@ export async function durableTurn<CONTEXT = undefined>(
       ...(pass.error === undefined ? {} : { error: pass.error }),
       requests,
       messageId,
-      streams: streams(),
-      ...(pass.threw ? { partial: { streamId } } : {}),
+      ...streamSaveSource(),
+      ...(pass.threw && deps.collectExtras === undefined
+        ? { partial: { streamId } }
+        : {}),
     });
 
     if (requests.length === 0) {
@@ -351,7 +496,7 @@ export async function durableTurn<CONTEXT = undefined>(
 
     await deps.setAttributes?.({ [WORKFLOW_ATTRIBUTES.phase]: "waiting" });
 
-    const waited = await awaitApprovals(deps, {
+    const waited = await awaitApprovals(runtime, {
       threadId,
       approvalIds: requests.map((request) => request.approvalId),
       resumes,
@@ -362,7 +507,7 @@ export async function durableTurn<CONTEXT = undefined>(
       seen: (resume) => streamIds.includes(resume.streamId),
       // A claimed segment that never runs still holds the chat's stream.
       drop: (claimed) =>
-        deps.step("release", {
+        runtime.step("release", {
           threadId,
           streamId: claimed.streamId,
           runId: claimed.runId,
@@ -376,14 +521,14 @@ export async function durableTurn<CONTEXT = undefined>(
     if (waited.outcome !== "decided") {
       // Nothing continues this answer, and its pending approvals are denied:
       // the saved message shows them as such.
-      await deps.step("save", {
+      await runtime.step("save", {
         threadId,
         message: answer(conversation),
         parentId: input.parentId,
         model: input.model,
         runId,
         status: "aborted",
-        streams: streams(),
+        ...streamSaveSource(),
       });
 
       return { status: "cancelled", messageId, segments, owned: true };

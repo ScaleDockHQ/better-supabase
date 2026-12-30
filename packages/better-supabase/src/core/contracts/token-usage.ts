@@ -2,7 +2,7 @@
  * The token counts of one model call, named after the OpenTelemetry GenAI
  * `gen_ai.usage.*` attributes. Every place that keeps tokens (the `ai_runs`
  * columns and `usage` object, the gateway cost helpers, the usage meters of
- * `gatewayCostEntries` and `meterTelemetry`) uses these keys.
+ * `usageEntries` and `meterTelemetry`) uses these keys.
  */
 export interface TokenUsage {
   /** `gen_ai.usage.input_tokens`: every input token, cached ones included. */

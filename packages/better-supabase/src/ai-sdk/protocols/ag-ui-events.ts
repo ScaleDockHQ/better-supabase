@@ -183,7 +183,9 @@ function outcomeOf(finish: AssistantFinish): AgUiOutcome {
   };
 }
 
-function usageOf(finish: AssistantFinish): { usage?: readonly AgUiUsage[] } {
+function agUiUsageOf(finish: AssistantFinish): {
+  usage?: readonly AgUiUsage[];
+} {
   const { usage, model } = finish;
 
   return usage === undefined
@@ -552,6 +554,6 @@ export async function* agUiEvents(
     threadId,
     runId,
     outcome: outcomeOf(finish),
-    ...usageOf(finish),
+    ...agUiUsageOf(finish),
   };
 }

@@ -60,7 +60,7 @@ const GENERIC_ERROR = "The answer could not be finished.";
 
 const seconds = (): number => Math.floor(Date.now() / 1000);
 
-function usageOf(
+function responsesUsageOf(
   finish: AssistantFinish | undefined,
 ): ResponsesResource["usage"] {
   const usage = finish?.usage;
@@ -375,7 +375,7 @@ export async function* responsesEvents(
   }
 
   const finish = await answer.finished().catch(() => undefined);
-  const usage = usageOf(finish);
+  const usage = responsesUsageOf(finish);
   yield* transcoder.close();
 
   if (

@@ -1,11 +1,8 @@
 import type { UIMessage } from "ai";
 
-import { JsonToSseTransformStream } from "ai";
-import { getRun, resumeHook, start } from "workflow/api";
-import { HookNotFoundError } from "workflow/errors";
+import { start } from "workflow/api";
 
-import type { AiChat, AiChatRecord } from "../../blocks/ai-chat/ai-chat.ts";
-import type { AiRun } from "../../blocks/ai-chat/durable.ts";
+import type { AiChatRecord } from "../../blocks/ai-chat/ai-chat.ts";
 import type { DbError } from "../../core/errors.ts";
 import type { StreamStore } from "../../streams/store.ts";
 import type {
@@ -20,7 +17,6 @@ import type { DurableTurnInput } from "./turn.ts";
 import { dbError } from "../../core/errors.ts";
 import { isRecord } from "../../core/guards.ts";
 import { problemResponse } from "../../core/problem.ts";
-import { resumeFromStore, teeToStore } from "../../streams/tee.ts";
 import { WORKFLOW_ATTRIBUTES } from "../../workflow-sdk/attributes.ts";
 import { tenantOf } from "../chat/assistant-turn.ts";
 import { badRequest, getJson } from "../http.ts";
@@ -30,13 +26,16 @@ import {
 } from "../prompt-cache.ts";
 import { endDisplaced, resumeClaimed, WORKFLOW_ENGINE } from "./continue.ts";
 import { decisionsOf, respondedOf } from "./decisions.ts";
-import { durableSteerToken, durableStopToken } from "./turn.ts";
 import {
-  resumeUIStreamResponse,
-  runSse,
-  segmentChunks,
-  uiTailIndex,
-} from "./ui-stream.ts";
+  busyResponse,
+  notDurableResponse,
+  notWaitingResponse,
+  releaseDurableRun,
+  resumeDurableTurn,
+  steerDurableTurn,
+  stopDurableTurn,
+  streamDurableSegment,
+} from "./server-control.ts";
 
 /** Who asks, for one request. */
 export type DurableChatContext = AssistantContext;
@@ -76,6 +75,13 @@ export interface DurableChatOptions<
    * the assistant's own `promptCache` set.
    */
   readonly promptCache?: PromptCache;
+  /**
+   * When `true`, marks started turns with `alreadyClaimed: true` so
+   * `durableTurn` reuses the stream claim from `assistant.prepare` instead of
+   * repeating a second `claimTurn` step. Enable this when your store or route
+   * links the workflow run id outside `claimTurn`.
+   */
+  readonly alreadyClaimed?: boolean;
   /**
    * Called when the release of a turn that did not start fails, after which the
    * chat stays claimed until the claim goes stale. It only observes; a throw is
@@ -134,38 +140,6 @@ export interface DurableChat {
   ): Promise<Response>;
 }
 
-function busy(): Response {
-  return problemResponse(
-    dbError("conflict", "An answer is already being written.", {
-      code: "AI_CHAT_BUSY",
-    }),
-  );
-}
-
-function notDurable(): Response {
-  return problemResponse(
-    dbError("conflict", "The approvals belong to no durable run.", {
-      code: "AI_CHAT_NOT_DURABLE",
-    }),
-  );
-}
-
-function notWaiting(): Response {
-  return problemResponse(
-    dbError("conflict", "The turn is no longer waiting.", {
-      code: "AI_CHAT_NOT_WAITING",
-    }),
-  );
-}
-
-function stopFailed(): Response {
-  return problemResponse(
-    dbError("unexpected", "The answer could not be stopped.", {
-      code: "AI_CHAT_STOP_FAILED",
-    }),
-  );
-}
-
 /**
  * Durable chat routes on the Workflow SDK: each turn is a workflow run
  * (`durableTurn`), so an answer outlives the request, a reload replays it and
@@ -176,57 +150,6 @@ export function durableChat<
   UI_MESSAGE extends UIMessage = UIMessage,
   CONTEXT = undefined,
 >(options: DurableChatOptions<UI_MESSAGE, CONTEXT>): DurableChat {
-  const releaseRun = async (
-    context: DurableChatContext,
-    input: Parameters<AiChat["runs"]["release"]>[0],
-  ): Promise<void> => {
-    const released = await context.chats.runs.release(input);
-
-    if (released.ok) {
-      return;
-    }
-
-    try {
-      options.onStoreError?.(released.error, "release");
-    } catch {
-      // The callback only observes.
-    }
-  };
-
-  async function streamSegment(
-    context: DurableChatContext,
-    chat: Pick<AiChatRecord, "ownerId" | "organizationId">,
-    workflowRunId: string,
-    streamId: string,
-    messageId: string | undefined,
-  ): Promise<Response> {
-    const tail = await uiTailIndex(workflowRunId, streamId);
-
-    const teed = teeToStore(
-      options.streams,
-      streamId,
-      segmentChunks(workflowRunId, streamId, messageId, 0).pipeThrough(
-        new JsonToSseTransformStream(),
-      ),
-      {
-        owner: chat.ownerId,
-        ...(chat.organizationId === undefined
-          ? {}
-          : { tenant: chat.organizationId }),
-        kind: "chat",
-        ...(options.streamTtl === undefined ? {} : { ttl: options.streamTtl }),
-      },
-    );
-
-    context.waitUntil?.(
-      (async () => {
-        await teed.persisted;
-      })(),
-    );
-
-    return runSse(teed.stream, workflowRunId, tail);
-  }
-
   async function startTurn(
     body: unknown,
     context: DurableChatContext,
@@ -247,7 +170,7 @@ export function durableChat<
       status: "failed" | "cancelled",
       error?: string,
     ): Promise<void> =>
-      releaseRun(context, {
+      releaseDurableRun(options, context, {
         chatId: chat.id,
         streamId,
         status,
@@ -308,6 +231,7 @@ export function durableChat<
               },
             },
       ...(toolOrder === undefined ? {} : { toolOrder }),
+      ...(options.alreadyClaimed === true ? { alreadyClaimed: true } : {}),
       ...(appContext === undefined ? {} : { context: appContext }),
     };
 
@@ -331,10 +255,16 @@ export function durableChat<
       return failed();
     }
 
-    // The run links itself to the chat: its first step (`claimTurn`) repeats
-    // this claim with the workflow run id, and learns there whether a stop
-    // arrived before it.
-    return streamSegment(context, chat, workflowRunId, streamId, messageId);
+    // By default the run links itself to the chat in `claimTurn`; when
+    // `alreadyClaimed` is enabled, the workflow reuses the route's claim.
+    return streamDurableSegment(
+      options,
+      context,
+      chat,
+      workflowRunId,
+      streamId,
+      messageId,
+    );
   }
 
   /**
@@ -382,15 +312,15 @@ export function durableChat<
         }
 
         case "not_durable": {
-          return notDurable();
+          return notDurableResponse();
         }
 
         case "busy": {
-          return busy();
+          return busyResponse();
         }
 
         case "continued": {
-          return notWaiting();
+          return notWaitingResponse();
         }
 
         default: {
@@ -421,7 +351,7 @@ export function durableChat<
           streamId: turn.streamId,
           messageId: turn.messageId,
         }
-      : notWaiting();
+      : notWaitingResponse();
   }
 
   async function respond(
@@ -462,265 +392,14 @@ export function durableChat<
       );
     }
 
-    return streamSegment(
+    return streamDurableSegment(
+      options,
       context,
       continued.chat,
       continued.workflowRunId,
       continued.streamId,
       continued.messageId,
     );
-  }
-
-  /** The chat's running durable run, else its latest one. */
-  async function latestRun(
-    context: DurableChatContext,
-    chat: AiChatRecord,
-  ): Promise<AiRun | undefined | Response> {
-    if (chat.activeRunId !== undefined) {
-      const run = await context.chats.runs.get(chat.activeRunId);
-
-      if (!run.ok) {
-        return problemResponse(run.error);
-      }
-
-      return run.data;
-    }
-
-    const runs = await context.chats.runs.list({ chatId: chat.id, limit: 1 });
-
-    if (!runs.ok) {
-      return problemResponse(runs.error);
-    }
-
-    return runs.data[0];
-  }
-
-  async function resume(
-    chatId: string,
-    context: DurableChatContext,
-    resumeOptions: {
-      readonly startIndex?: number;
-      readonly signal?: AbortSignal;
-    } = {},
-  ): Promise<Response> {
-    const chat = await context.chats.chats.get(chatId);
-
-    if (!chat.ok) {
-      return chat.error.kind === "not_found"
-        ? new Response(null, { status: 204 })
-        : problemResponse(chat.error);
-    }
-
-    const run = await latestRun(context, chat.data);
-
-    if (run instanceof Response) {
-      return run;
-    }
-
-    const streamId = run?.streamId;
-
-    if (run === undefined || streamId === undefined) {
-      return new Response(null, { status: 204 });
-    }
-
-    const requested = Math.trunc(resumeOptions.startIndex ?? 0);
-
-    const workflowRunId =
-      run.engine === WORKFLOW_ENGINE ? run.externalRunId : undefined;
-
-    if (workflowRunId !== undefined) {
-      const live = await resumeUIStreamResponse(workflowRunId, {
-        namespace: streamId,
-        ...(run.assistantMessageId === undefined
-          ? {}
-          : { messageId: run.assistantMessageId }),
-        startIndex: requested,
-        ...(resumeOptions.signal === undefined
-          ? {}
-          : { signal: resumeOptions.signal }),
-      }).catch(() => undefined);
-
-      // Without the World's stream, the stream store has the copy the client read.
-      if (live !== undefined && live.status !== 204) {
-        return live;
-      }
-    }
-
-    // The store keeps UI chunks, so a negative index counts from its own length.
-    let fromIdx = Math.max(0, requested);
-
-    if (requested < 0) {
-      const status = await options.streams.status(streamId);
-
-      fromIdx = Math.max(
-        0,
-        (status.ok ? (status.data?.next ?? 0) : 0) + requested,
-      );
-    }
-
-    const stored = await resumeFromStore(options.streams, streamId, {
-      fromIdx,
-      ...(resumeOptions.signal === undefined
-        ? {}
-        : { signal: resumeOptions.signal }),
-    });
-
-    if (!stored.ok) {
-      return problemResponse(stored.error);
-    }
-
-    return stored.data === undefined
-      ? new Response(null, { status: 204 })
-      : runSse(stored.data, run.externalRunId);
-  }
-
-  /**
-   * Stops the turn that waits on the chat's pending approvals. Nothing is
-   * streaming then, so `runs.stop` finds no run; the turn is reached through
-   * the run that asked for the approvals.
-   */
-  async function stopWaiting(
-    chatId: string,
-    context: DurableChatContext,
-  ): Promise<Response> {
-    const approvals = await context.chats.approvals.list({ chatId });
-
-    if (!approvals.ok) {
-      return problemResponse(approvals.error);
-    }
-
-    const runId = approvals.data.findLast(
-      (row) => row.decision === "pending" && row.runId !== undefined,
-    )?.runId;
-
-    if (runId === undefined) {
-      return new Response(null, { status: 204 });
-    }
-
-    const run = await context.chats.runs.get(runId);
-
-    if (!run.ok) {
-      return problemResponse(run.error);
-    }
-
-    const workflowRunId = run.data.externalRunId;
-
-    if (run.data.engine !== WORKFLOW_ENGINE || workflowRunId === undefined) {
-      return new Response(null, { status: 204 });
-    }
-
-    try {
-      await resumeHook(durableStopToken(workflowRunId), {});
-    } catch (cause) {
-      // Without the hook the turn has ended: nothing waits any more.
-      if (!HookNotFoundError.is(cause)) {
-        return stopFailed();
-      }
-    }
-
-    return new Response(null, { status: 204 });
-  }
-
-  async function stop(
-    chatId: string,
-    context: DurableChatContext,
-  ): Promise<Response> {
-    const stopped = await context.chats.runs.stop(chatId);
-
-    if (!stopped.ok) {
-      return problemResponse(stopped.error);
-    }
-
-    if (stopped.data === undefined) {
-      return stopWaiting(chatId, context);
-    }
-
-    const run = await context.chats.runs.get(stopped.data.runId);
-
-    if (!run.ok) {
-      return problemResponse(run.error);
-    }
-
-    const workflowRunId = run.data.externalRunId;
-
-    if (workflowRunId === undefined) {
-      return new Response(null, { status: 204 });
-    }
-
-    try {
-      await resumeHook(durableStopToken(workflowRunId), {});
-    } catch {
-      let cancelled = true;
-
-      try {
-        await getRun(workflowRunId).cancel();
-      } catch {
-        cancelled = false;
-      }
-
-      await releaseRun(context, {
-        chatId,
-        streamId: stopped.data.streamId,
-        status: "cancelled",
-      });
-
-      if (!cancelled) {
-        return stopFailed();
-      }
-    }
-
-    return new Response(null, { status: 204 });
-  }
-
-  async function steer(
-    chatId: string,
-    text: string,
-    context: DurableChatContext,
-  ): Promise<Response> {
-    if (text.trim() === "") {
-      return badRequest("Expected a text.");
-    }
-
-    const notRunning = (): Response =>
-      problemResponse(
-        dbError("conflict", "No durable answer is being written.", {
-          code: "AI_CHAT_NOT_RUNNING",
-        }),
-      );
-
-    const chat = await context.chats.chats.get(chatId);
-
-    if (!chat.ok) {
-      return problemResponse(chat.error);
-    }
-
-    if (chat.data.activeRunId === undefined) {
-      return notRunning();
-    }
-
-    const run = await context.chats.runs.get(chat.data.activeRunId);
-
-    if (!run.ok) {
-      return problemResponse(run.error);
-    }
-
-    const workflowRunId = run.data.externalRunId;
-
-    if (run.data.engine !== WORKFLOW_ENGINE || workflowRunId === undefined) {
-      return notRunning();
-    }
-
-    try {
-      await resumeHook(durableSteerToken(workflowRunId), text);
-    } catch (cause) {
-      if (HookNotFoundError.is(cause)) {
-        return notRunning();
-      }
-
-      throw cause;
-    }
-
-    return new Response(null, { status: 204 });
   }
 
   async function decide(
@@ -745,5 +424,12 @@ export function durableChat<
     );
   }
 
-  return { respond, resume, stop, steer, decide };
+  return {
+    respond,
+    resume: (chatId, context, resumeOptions) =>
+      resumeDurableTurn(options, chatId, context, resumeOptions),
+    stop: (chatId, context) => stopDurableTurn(options, chatId, context),
+    steer: (chatId, text, context) => steerDurableTurn(chatId, text, context),
+    decide,
+  };
 }
