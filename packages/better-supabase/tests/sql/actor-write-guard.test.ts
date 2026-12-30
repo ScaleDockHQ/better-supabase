@@ -169,9 +169,9 @@ function functionsOf(sql: string): readonly SqlFunction[] {
 const DECISION_NAME =
   /^(?:accept|acknowledge|approve|attest|award|calibrate|capture|certify|charge|clawback|collect|confirm|countersign|decide|decline|file|finalize|pay|place|post|qualify|refund|refuse|reimburse|reject|respond|reverse|review|seal|settle|sign|verify|void|write_off)(?:_|$)|_(?:filing|payment|refund|review|scorecard)s?$/;
 
-/** The body records the caller as the person who decided. */
+/** The body records the caller as the person who decided or overrode. */
 const DECIDER_COLUMN =
-  /"(?:acknowledged|approved|calibrated|confirmed|decided|paid|posted|refunded|reviewed|signed|verified)_by"\s*=\s*(?:auth\.uid\(\)|v_(?:me|caller|actor)\b)/;
+  /"?\b(?:acknowledged|approved|calibrated|confirmed|decided|overridden|paid|posted|refunded|reviewed|signed|verified)_by"?\s*=\s*(?:auth\.uid\(\)|v_(?:me|caller|actor)\b)/;
 
 /** The body books money. */
 const BOOKS_MONEY =

@@ -1653,7 +1653,7 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_125_contracts.sql",
-      "hash": "sha256:30150200755d1f44f8cf5ec48bbb0d310b7d8f71c4d7e15f6ac3b8bfbc306fe1",
+      "hash": "sha256:0a7f6cdd006026a9d2f231668db7f19eb48fa060179830badbec7c63223927e5",
       "task": "sql"
     },
     {

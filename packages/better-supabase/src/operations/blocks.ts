@@ -532,7 +532,11 @@ const CONTRACTS_DESCRIPTORS: readonly BlockOpDescriptor[] = [
     risk: "medium",
     idempotent: true,
     emits: [],
-    errors: ["CONTRACT_FORBIDDEN"],
+    errors: [
+      "ACTOR_APPROVAL_FORBIDDEN",
+      "CONTRACT_FORBIDDEN",
+      "COVERAGE_NOT_FOUND",
+    ],
   },
   {
     name: "contracts.redecide_coverage",
@@ -546,7 +550,11 @@ const CONTRACTS_DESCRIPTORS: readonly BlockOpDescriptor[] = [
     risk: "medium",
     idempotent: true,
     emits: [],
-    errors: ["CONTRACT_NOT_FOUND", "CONTRACT_FORBIDDEN"],
+    errors: [
+      "ACTOR_APPROVAL_FORBIDDEN",
+      "CONTRACT_NOT_FOUND",
+      "CONTRACT_FORBIDDEN",
+    ],
   },
   {
     name: "contracts.grant_warranty",
