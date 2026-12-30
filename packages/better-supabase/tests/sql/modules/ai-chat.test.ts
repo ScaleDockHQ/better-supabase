@@ -252,6 +252,14 @@ describe("ai-chat approval continuation", () => {
     expect(sql).toContain(
       'grant execute on function "better_supabase"."decide_ai_tool_approvals"(uuid, jsonb) to authenticated, service_role;',
     );
+    expect(sql).toContain(
+      'grant execute on function "better_supabase"."record_ai_tool_approvals"(uuid, jsonb) to service_role;',
+    );
+
+    const batchRecord = functionBody(sql, "record_ai_tool_approvals");
+
+    expect(batchRecord).toContain('"record_ai_tool_approval"(');
+    expect(batchRecord).toContain("AI_APPROVAL_INVALID");
     // The chat row is locked before the first decision, so two calls run one
     // after the other and the second sees what the first decided.
     expect(decide.indexOf("for update")).toBeGreaterThan(-1);

@@ -331,6 +331,14 @@ export interface AiChat<
       chatId: string;
       request: AiToolApprovalRequest;
     }): AsyncResult<AiToolApproval>;
+    /**
+     * Records several waiting tool calls of one chat in one transaction
+     * (service role). A retry returns the stored rows in the same order.
+     */
+    requestAll(input: {
+      chatId: string;
+      requests: readonly AiToolApprovalRequest[];
+    }): AsyncResult<readonly AiToolApproval[]>;
     decide(input: {
       approvalId: string;
       approved: boolean;

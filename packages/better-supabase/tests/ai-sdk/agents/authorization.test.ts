@@ -248,28 +248,45 @@ describe("createAgentRuntime authorizeModel", () => {
     }
   });
 
-  it("checks before every model call", async () => {
+  it("checks each model once per runtime and checks a switched model in prepareStep", async () => {
     const allowed = vi.fn(() => Promise.resolve(true));
     const { agent: run, model } = runtime({ authorizeModel: allowed });
 
     expect((await run.generate({ prompt: "Hi" })).text).toBe("Done");
-    expect(allowed).toHaveBeenCalledTimes(2);
+    expect(allowed).toHaveBeenCalledOnce();
     expect(model.doGenerateCalls).toHaveLength(2);
 
-    let calls = 0;
-
-    const once = vi.fn(() => {
-      calls += 1;
-
-      return calls === 1;
+    const switched = new MockLanguageModelV4({
+      modelId: "anthropic/claude-sonnet-5",
+      doGenerate: () => Promise.resolve(answer),
     });
 
-    const refused = runtime({ authorizeModel: once });
+    const checkSwitched = vi.fn(
+      (modelId: string) => modelId === "openai/gpt-5",
+    );
+
+    const refused = runtime({
+      authorizeModel: checkSwitched,
+      prepareStep: ({ stepNumber }) =>
+        stepNumber === 1 ? { model: switched } : {},
+    });
 
     await expect(refused.agent.generate({ prompt: "Hi" })).rejects.toThrow(
-      "openai/gpt-5",
+      "anthropic/claude-sonnet-5",
     );
     expect(refused.model.doGenerateCalls).toHaveLength(1);
+    expect(switched.doGenerateCalls).toHaveLength(0);
+    expect(checkSwitched).toHaveBeenCalledTimes(2);
+    expect(checkSwitched).toHaveBeenNthCalledWith(
+      1,
+      "openai/gpt-5",
+      expect.anything(),
+    );
+    expect(checkSwitched).toHaveBeenNthCalledWith(
+      2,
+      "anthropic/claude-sonnet-5",
+      expect.anything(),
+    );
   });
 
   it("reads a model given as a string id", async () => {

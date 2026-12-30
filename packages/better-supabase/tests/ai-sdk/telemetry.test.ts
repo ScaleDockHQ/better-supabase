@@ -102,7 +102,7 @@ describe("meterTelemetry", () => {
     });
   });
 
-  it("writes the same meters as gatewayCostEntries, cost included", async () => {
+  it("writes the same meters as usageEntries, cost included", async () => {
     const { usage, rows } = fakeUsage();
     await generateText({
       model: new MockLanguageModelV4({

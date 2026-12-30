@@ -1,9 +1,6 @@
 import type { ModelCallStreamPart } from "@ai-sdk/workflow";
-import type { UIMessageChunk } from "ai";
 
-import { normalizeUIMessageStreamParts } from "@ai-sdk/workflow";
 import { FatalError, RetryableError } from "workflow";
-import { getRun } from "workflow/api";
 
 import type { AiChat } from "../../blocks/ai-chat/ai-chat.ts";
 import type {
@@ -27,15 +24,19 @@ import type {
   TurnStepName,
   TurnStepOutput,
   TurnStore,
+  TurnStreamExtras,
 } from "../turn-store.ts";
 
-import { isRecord } from "../../core/block-helpers.ts";
 import { DbException } from "../../core/db-exception.ts";
 import { dbError, isRaised } from "../../core/errors.ts";
 import { AI_SDK_UI_FORMAT, toUIMessage } from "../messages.ts";
 import { runTurnStep } from "../turn-store.ts";
 import { runRelease } from "../usage.ts";
-import { createWorkflowToUIChunkTransform } from "./ui-stream.ts";
+import {
+  collectExtrasFromParts,
+  collectStreamSnapshot,
+  EMPTY_STREAM_EXTRAS,
+} from "./stream-snapshot.ts";
 
 export interface AiChatTurnStoreOptions {
   /**
@@ -47,162 +48,69 @@ export interface AiChatTurnStoreOptions {
   ) => Promise<unknown>;
 }
 
-interface UIExtras {
-  readonly data: AiDataPart[];
-  readonly metadata: Record<string, unknown>;
-  /** The text and reasoning of the step a failed pass did not finish. */
-  readonly unfinished: (AiTextPart | AiReasoningPart)[];
-}
-
-/**
- * The chunks of `stream`, one at a time.
- *
- * @yields {UIMessageChunk} Each chunk, until the stream ends.
- */
-async function* chunksOf(
-  stream: ReadableStream<UIMessageChunk>,
-): AsyncGenerator<UIMessageChunk> {
-  const reader = stream.getReader();
-
-  for (;;) {
-    const next = await reader.read();
-
-    if (next.done) {
-      return;
-    }
-
-    yield next.value;
-  }
-}
-
-function recordUiExtra(
-  chunk: Record<string, unknown>,
-  data: Map<string, AiDataPart>,
-  metadata: Record<string, unknown>,
-): boolean {
-  const type = typeof chunk["type"] === "string" ? chunk["type"] : "";
-
-  if (type === "message-metadata" && isRecord(chunk["messageMetadata"])) {
-    Object.assign(metadata, chunk["messageMetadata"]);
-
-    return true;
-  }
-
-  if (type.startsWith("data-") && "data" in chunk) {
-    if (chunk["transient"] === true) {
-      return true;
-    }
-
-    const name = type.slice("data-".length);
-    const id = typeof chunk["id"] === "string" ? chunk["id"] : undefined;
-
-    // A later chunk with the same id replaces the earlier one, preserving
-    // first-seen order in the Map.
-    data.set(`${name}:${id ?? data.size}`, {
-      type: "data",
-      name,
-      ...(id === undefined ? {} : { id }),
-      data: chunk["data"],
-    });
-
-    return true;
-  }
-
-  return false;
-}
-
-/**
- * Keeps the text and reasoning of the step that is open in `open`, keyed by
- * kind and id in stream order. A step that starts or finishes empties it: a
- * finished step is in the model messages already.
- */
-function recordUnfinished(
-  chunk: Record<string, unknown>,
-  open: Map<string, AiTextPart | AiReasoningPart>,
-): void {
-  const { type, id, delta } = chunk;
-
-  if (type === "start-step" || type === "finish-step") {
-    open.clear();
-
-    return;
-  }
-
-  if (
-    (type !== "text-delta" && type !== "reasoning-delta") ||
-    typeof id !== "string" ||
-    typeof delta !== "string" ||
-    delta === ""
-  ) {
-    return;
-  }
-
-  const kind = type === "text-delta" ? "text" : "reasoning";
-  const key = `${kind}:${id}`;
-
-  open.set(key, {
-    type: kind,
-    text: (open.get(key)?.text ?? "") + delta,
-    state: "done",
-  });
-}
-
-/**
- * What only the UI stream carries: the persistent `data-*` parts and the
- * message metadata of every segment and, for the segment of a pass that threw
- * (`partial`), the text of the step it did not finish. All of it is read
- * through the same `createWorkflowToUIChunkTransform` path that live delivery
- * and resume use. Read failures propagate so the workflow step can retry
- * instead of silently saving a model-only message.
- */
-async function uiExtras(
-  workflowRunId: string,
-  streamIds: readonly string[],
-  partial: string | undefined,
-): Promise<UIExtras> {
-  const data = new Map<string, AiDataPart>();
-  const metadata: Record<string, unknown> = {};
-  const open = new Map<string, AiTextPart | AiReasoningPart>();
-
-  for (const namespace of streamIds) {
-    const raw = getRun(workflowRunId).getReadable<ModelCallStreamPart>({
-      namespace,
-    });
-
-    const chunks = raw.pipeThrough(createWorkflowToUIChunkTransform());
-
-    for await (const chunk of normalizeUIMessageStreamParts(chunksOf(chunks))) {
-      if (!isRecord(chunk)) {
-        continue;
-      }
-
-      if (!recordUiExtra(chunk, data, metadata) && namespace === partial) {
-        recordUnfinished(chunk, open);
-      }
-    }
-  }
-
-  return { data: [...data.values()], metadata, unfinished: [...open.values()] };
-}
-
-async function withExtras(input: TurnSaveInput<AiMessage>): Promise<AiMessage> {
-  if (input.streams === undefined) {
-    return input.message;
-  }
-
-  const extras = await uiExtras(
-    input.streams.workflowRunId,
-    input.streams.streamIds,
-    input.partial?.streamId,
+function mergeExtras(message: AiMessage, extras: TurnStreamExtras): AiMessage {
+  const unfinished: (AiTextPart | AiReasoningPart)[] = extras.unfinished.map(
+    (part) => ({ type: part.type, text: part.text, state: "done" as const }),
   );
 
-  const metadata = { ...input.message.metadata, ...extras.metadata };
+  const data: AiDataPart[] = extras.data.map((part) => ({
+    type: "data",
+    name: part.name,
+    ...(part.id === undefined ? {} : { id: part.id }),
+    data: part.data,
+  }));
+
+  const metadata = { ...message.metadata, ...extras.metadata };
 
   return {
-    ...input.message,
-    parts: [...input.message.parts, ...extras.unfinished, ...extras.data],
+    ...message,
+    parts: [...message.parts, ...unfinished, ...data],
     ...(Object.keys(metadata).length === 0 ? {} : { metadata }),
   };
+}
+
+/**
+ * Resolves stream-only UI extras (`data-*`, `message-metadata`, and unfinished
+ * text/reasoning for a failed pass) without rereading World streams when
+ * `parts` or `extras` (without `streams`) are provided, and respecting
+ * `streams.cursors` when reading incrementally.
+ */
+async function withExtras(input: TurnSaveInput<AiMessage>): Promise<AiMessage> {
+  if (input.parts !== undefined) {
+    // SAFETY: callers pass ModelCallStreamPart[] collected from the pass stream.
+    const parts = input.parts as readonly ModelCallStreamPart[];
+
+    const extras = await collectExtrasFromParts(parts, {
+      ...(input.extras === undefined ? {} : { previous: input.extras }),
+      includeUnfinished: input.partial !== undefined,
+    });
+
+    return mergeExtras(input.message, extras);
+  }
+
+  if (input.streams === undefined) {
+    return input.extras === undefined
+      ? input.message
+      : mergeExtras(input.message, input.extras);
+  }
+
+  let accumulated: TurnStreamExtras = input.extras ?? EMPTY_STREAM_EXTRAS;
+  const cursors = input.streams.cursors;
+
+  for (const namespace of input.streams.streamIds) {
+    const cursor = cursors?.[namespace] ?? 0;
+
+    const snapshot = await collectStreamSnapshot(input.streams.workflowRunId, {
+      namespace,
+      cursor,
+      previous: accumulated,
+      includeUnfinished: namespace === input.partial?.streamId,
+    });
+
+    accumulated = snapshot.extras;
+  }
+
+  return mergeExtras(input.message, accumulated);
 }
 
 /** Failures a retry can't fix: the same call fails the same way. */
@@ -342,22 +250,45 @@ async function recordApprovals(
   chats: AiChat,
   input: TurnApprovalsInput,
 ): Promise<void> {
-  for (const request of input.requests) {
+  if (input.requests.length === 0) {
+    return;
+  }
+
+  const mappedRequests = input.requests.map((request) => ({
+    approvalId: request.approvalId,
+    tool: request.toolName,
+    toolCallId: request.toolCallId,
+    input: request.input,
+    ...(input.runId === undefined ? {} : { runId: input.runId }),
+    messageId: input.messageId,
+    ...(request.signature === undefined
+      ? {}
+      : { signature: request.signature }),
+  }));
+
+  if (
+    mappedRequests.length > 1 &&
+    typeof chats.approvals.requestAll === "function"
+  ) {
+    const batched = await chats.approvals.requestAll({
+      chatId: input.threadId,
+      requests: mappedRequests,
+    });
+
+    if (batched.ok) {
+      return;
+    }
+
+    // Fall back to single-item recording when an older v11 database does not
+    // yet define `record_ai_tool_approvals` (PostgREST PGRST202 -> not_found).
+    if (batched.error.kind !== "not_found") {
+      throw new DbException(batched.error);
+    }
+  }
+
+  for (const request of mappedRequests) {
     await chats.approvals
-      .request({
-        chatId: input.threadId,
-        request: {
-          approvalId: request.approvalId,
-          tool: request.toolName,
-          toolCallId: request.toolCallId,
-          input: request.input,
-          ...(input.runId === undefined ? {} : { runId: input.runId }),
-          messageId: input.messageId,
-          ...(request.signature === undefined
-            ? {}
-            : { signature: request.signature }),
-        },
-      })
+      .request({ chatId: input.threadId, request })
       .orThrow();
   }
 }
@@ -388,12 +319,13 @@ async function decisionsOf(
  * and returns every decision they have afterwards. One that was decided in the
  * meantime keeps its decision.
  */
-async function expire(
+async function expireApprovals(
   chats: AiChat,
   input: TurnExpireInput,
 ): Promise<TurnDecision[]> {
-  const query = { chatId: input.threadId, approvalIds: input.approvalIds };
-  const rows = await chats.approvals.list(query).orThrow();
+  const rows = await chats.approvals
+    .list({ chatId: input.threadId, approvalIds: input.approvalIds })
+    .orThrow();
 
   for (const row of rows) {
     if (row.decision !== "pending") {
@@ -411,10 +343,7 @@ async function expire(
     }
   }
 
-  return decisionsOf(chats, {
-    threadId: input.threadId,
-    approvalIds: input.approvalIds,
-  });
+  return decisionsOf(chats, input);
 }
 
 async function release(
@@ -422,20 +351,21 @@ async function release(
   input: TurnReleaseInput,
   options: AiChatTurnStoreOptions,
 ): Promise<void> {
+  const { usage } = input;
+
   await chats.runs
     .release({
       chatId: input.threadId,
       streamId: input.streamId,
-      ...runRelease(input.status, input.usage, input.error),
+      ...runRelease(input.status, usage, input.error),
     })
     .orThrow();
-  const { usage } = input;
 
   if (
     usage !== undefined &&
     usage.costMicroUsd === undefined &&
     usage.generationIds.length > 0 &&
-    options.enqueueCostBackfill
+    options.enqueueCostBackfill !== undefined
   ) {
     await options.enqueueCostBackfill({
       generationIds: usage.generationIds,
@@ -448,10 +378,9 @@ async function release(
 }
 
 /**
- * The AI chat block as a `TurnStore`, on the block's service transport. A
- * permanent database error throws a `FatalError`, a rate limit a
- * `RetryableError`, and any other error is thrown as it is, so the workflow
- * step that called the store retries it.
+ * The AI chat block as a `TurnStore`, with database errors mapped to the
+ * Workflow SDK's `FatalError` and `RetryableError`. Pass the block on the
+ * service role.
  */
 export function aiChatTurnStore(
   chats: AiChat,
@@ -463,15 +392,16 @@ export function aiChatTurnStore(
     save: (input) => mapped(() => save(chats, input)),
     requestApprovals: (input) => mapped(() => recordApprovals(chats, input)),
     decisions: (input) => mapped(() => decisionsOf(chats, input)),
-    expireApprovals: (input) => mapped(() => expire(chats, input)),
+    expireApprovals: (input) => mapped(() => expireApprovals(chats, input)),
     release: (input) => mapped(() => release(chats, input, options)),
   };
 }
 
 /**
- * Runs one of a durable turn's database steps on the AI chat block. Call it
- * from the app's one `"use step"` function, so the Workflow SDK records and
- * retries each call.
+ * Runs one durable turn step against the AI chat block (`aiChatTurnStore`).
+ * Call it from the one `"use step"` function of a workflow, so every store call
+ * of `durableTurn` or the turn blocks is recorded and retried with one step
+ * definition.
  */
 export function runDurableStep<K extends TurnStepName>(
   chats: AiChat,

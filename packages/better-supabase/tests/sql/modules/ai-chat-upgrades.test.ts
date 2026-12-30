@@ -11,10 +11,19 @@ const NAMES = ["memberships", "permissions", "streams", "ai-chat"];
 
 describe("ai-chat upgrade from 7", () => {
   it("is the module's upgrade step from version 7", () => {
-    expect(SQL_MODULES["ai-chat"]?.version).toBe(11);
+    expect(SQL_MODULES["ai-chat"]?.version).toBe(12);
     expect(
       SQL_MODULES["ai-chat"]?.upgrades?.some((step) => step.from === 7),
     ).toBe(true);
+  });
+
+  it("has a step from 11 for batch tool approval recording", () => {
+    const step = SQL_MODULES["ai-chat"]?.upgrades?.find(
+      (upgrade) => upgrade.from === 11,
+    );
+
+    expect(step?.description).toContain("record_ai_tool_approvals");
+    expect(step?.sql(moduleContext("ai-chat", {}, NAMES))).toBe("");
   });
 
   it("has a step from 9 for the claim and the approval continuation", () => {

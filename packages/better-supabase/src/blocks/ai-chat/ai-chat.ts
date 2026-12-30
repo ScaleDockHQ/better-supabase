@@ -554,6 +554,24 @@ export function createAiChat<
           },
           approvalOf,
         ),
+      requestAll: ({ chatId, requests }) =>
+        service(
+          "record_ai_tool_approvals",
+          {
+            chat: chatId,
+            approvals: requests.map((request) => ({
+              approval_id: request.approvalId,
+              tool: request.tool,
+              tool_call_id: request.toolCallId,
+              input: request.input ?? null,
+              run_id: request.runId ?? null,
+              message_id: request.messageId ?? null,
+              signature: request.signature ?? null,
+            })),
+          },
+          (value) =>
+            recordsOf(value, "record_ai_tool_approvals").map(approvalOf),
+        ),
       decide: ({ approvalId, approved, reason }) =>
         call(
           "decide_ai_tool_approval",

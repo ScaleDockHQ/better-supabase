@@ -42,6 +42,18 @@ export {
 } from "./steps.ts";
 
 export {
+  collectExtrasFromParts,
+  type CollectExtrasFromPartsOptions,
+  collectStreamSnapshot,
+  type CollectStreamSnapshotOptions,
+  EMPTY_STREAM_EXTRAS,
+  getStreamFromCursor,
+  type GetStreamFromCursorOptions,
+  type GetStreamFromCursorResult,
+  type StreamSnapshot,
+} from "./stream-snapshot.ts";
+
+export {
   rebuildTools,
   type RebuildToolsOptions,
   type RebuiltTools,
@@ -58,6 +70,7 @@ export {
   type AwaitApprovalsOptions,
   type AwaitedApprovals,
   claimTurn,
+  type ClaimTurnInput,
   messageStatusOf,
   persistStep,
   type PersistStepInput,
@@ -88,7 +101,10 @@ export {
   durableStopToken,
   durableTurn,
   type DurableTurnAgentOptions,
+  type DurableTurnBaseDeps,
   type DurableTurnDeps,
+  type DurableTurnExtrasInput,
+  type DurableTurnExtrasResult,
   type DurableTurnInput,
   type DurableTurnResult,
   type DurableTurnStep,
@@ -115,4 +131,8 @@ export {
   type TurnStepName,
   type TurnStepOutput,
   type TurnStore,
+  type TurnStreamDataPart,
+  type TurnStreamExtras,
+  type TurnStreams,
+  type TurnStreamTextPart,
 } from "../turn-store.ts";

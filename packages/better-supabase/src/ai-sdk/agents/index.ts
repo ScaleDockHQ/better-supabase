@@ -84,6 +84,13 @@ export {
 } from "./harness.ts";
 
 export {
+  type AgentReasoningEffort,
+  agentTurnOptions,
+  type AgentTurnOptions,
+  type AgentTurnOptionsInput,
+} from "../turn-settings.ts";
+
+export {
   type AgentCompactOptions,
   type AgentSummarizeOptions,
   compactMessages,

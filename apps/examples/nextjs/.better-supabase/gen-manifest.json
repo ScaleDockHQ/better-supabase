@@ -238,7 +238,7 @@
     },
     {
       "path": "../../../supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql",
-      "hash": "sha256:19c7aaacc8999ee94120ff44bf81b0411f3e36e30723cadcf5bc60277d4c7687",
+      "hash": "sha256:ae49369981ebaa63a5631a2a970d89cd90cd77863e084f99737ad9f928a216d6",
       "task": "sql"
     },
     {
@@ -1273,7 +1273,7 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_047_ai_chat.sql",
-      "hash": "sha256:efe07a1066591c872325a10099cbb6c124a8f881a64e4c6fb4788673d1e09986",
+      "hash": "sha256:cfe13d8dde1fc74a640746e658089f472cc802f3c06c872507ecbc904e2c8bc1",
       "task": "sql"
     },
     {

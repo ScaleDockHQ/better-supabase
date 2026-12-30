@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ResolvedProviderKey } from "../../src/blocks/ai-keys/index.ts";
 
 import { gatewayOptions } from "../../src/ai-sdk/gateway-options.ts";
+import { toGatewayInferenceRegion } from "../../src/ai-sdk/gateway-provider-options.ts";
 
 const key = (over: Partial<ResolvedProviderKey> = {}): ResolvedProviderKey => ({
   provider: "anthropic",
@@ -164,5 +165,61 @@ describe("gatewayOptions with a policy", () => {
     });
 
     expect(options.ok).toBe(false);
+  });
+});
+
+describe("gatewayOptions speed, region and standalone sessionId", () => {
+  it("maps shorthand and structured inference regions", () => {
+    expect(toGatewayInferenceRegion("eu")).toEqual({
+      scope: "zone",
+      geoRegion: "eu",
+    });
+    expect(toGatewayInferenceRegion("us")).toEqual({
+      scope: "zone",
+      geoRegion: "us",
+    });
+    expect(toGatewayInferenceRegion("global")).toEqual({ scope: "global" });
+    expect(
+      toGatewayInferenceRegion({ scope: "zone", geoRegion: "jp" }),
+    ).toEqual({ scope: "zone", geoRegion: "jp" });
+  });
+
+  it("sets speed: fast, omits normal, and forwards allowFallbackFromFast", () => {
+    expect(
+      gatewayOptions({
+        speed: "fast",
+        allowFallbackFromFast: true,
+        inferenceRegion: "eu",
+      }).gateway,
+    ).toEqual({
+      speed: "fast",
+      allowFallbackFromFast: true,
+      inferenceRegion: { scope: "zone", geoRegion: "eu" },
+    });
+
+    expect(
+      gatewayOptions({
+        speed: "normal",
+        options: { speed: "fast" },
+        inferenceRegion: "global",
+      }).gateway,
+    ).toEqual({ inferenceRegion: { scope: "global" } });
+  });
+
+  it("sets sessionId independently of promptCache and caching: auto", () => {
+    expect(
+      gatewayOptions({
+        context: { organizationId: "o1", feature: "chat" },
+        sessionId: "conv:123",
+      }).gateway,
+    ).toEqual({ sessionId: "conv:123", tags: ["org:o1", "feature:chat"] });
+
+    expect(
+      gatewayOptions({
+        context: { chatId: "c1" },
+        promptCache: { caching: false },
+        sessionId: "explicit:1",
+      }).gateway,
+    ).toEqual({ sessionId: "explicit:1", tags: ["chat:c1"] });
   });
 });
