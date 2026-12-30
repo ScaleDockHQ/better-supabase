@@ -1,6 +1,6 @@
 -- better-supabase module: bookings
 -- @bsb-block bookings@3 managed
--- @bsb-hash sha256:937e91c683d7df8de60b23c40f03a8bda1ff3cde2a3856b69a77d8b73bdf98c5
+-- @bsb-hash sha256:27baf70842bc2c89aed8981c5e183b56742c22b4852dc3b2ff7671169da67df3
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4088,6 +4088,36 @@ create policy bsb_tenant_scope_update on "better_supabase"."bookings"
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create policy bsb_tenant_scope_delete on "better_supabase"."bookings"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."booking_series"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))) or
+      "customer_id" = (select auth.uid()))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."booking_series"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."booking_series"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."booking_series"
   as restrictive
   for delete
   to public

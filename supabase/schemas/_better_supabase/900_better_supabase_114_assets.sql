@@ -1,6 +1,6 @@
 -- better-supabase module: assets
 -- @bsb-block assets@4 managed
--- @bsb-hash sha256:9e77038bb64784c8201465cab467219ddcf00aff072dc4b0dcf564c9502a9759
+-- @bsb-hash sha256:b693b0adea457c5c552dc05722818db19e693d113937c7b58ed0f5722c97a100
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2121,6 +2121,11 @@ create or replace function "better_supabase"."guard_asset_meter_reading"()
 declare
   v_previous numeric;
 begin
+  -- An import gives a decrease its reason itself, and a restore writes the
+  -- readings of an export in any order.
+  if better_supabase.import_run() is not null then
+    return new;
+  end if;
   select r."value" into v_previous
   from "better_supabase".asset_meter_readings r
   where r."tenant_id" = new."tenant_id" and r."asset_id" = new."asset_id" and r."unit" = new."unit"
@@ -3274,6 +3279,34 @@ create policy bsb_tenant_scope_update on "better_supabase"."asset_assignments"
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create policy bsb_tenant_scope_delete on "better_supabase"."asset_assignments"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."asset_due_checks"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."asset_due_checks"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."asset_due_checks"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."asset_due_checks"
   as restrictive
   for delete
   to public

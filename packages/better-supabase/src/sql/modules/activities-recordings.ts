@@ -55,6 +55,9 @@ export const RECORDING_TABLES = {
   recordings: {
     name: "activity_recordings",
     app: {},
+    optionalTable: true,
+    omitUnless: { option: "recordings", value: true },
+    lifecycle: { tenant: "tenant", export: true },
     optional: [
       "language",
       "durationSeconds",
@@ -86,6 +89,10 @@ export const RECORDING_TABLES = {
   segments: {
     name: "activity_transcript_segments",
     app: {},
+    optionalTable: true,
+    omitUnless: { option: "recordings", value: true },
+    omitWithout: "recordings",
+    lifecycle: { tenant: "tenant", export: true },
     optional: ["speaker", "speakerUser", "confidence"],
     columns: {
       recording: "recording_id",
@@ -102,6 +109,10 @@ export const RECORDING_TABLES = {
   notes: {
     name: "activity_notes",
     app: {},
+    optionalTable: true,
+    omitUnless: { option: "recordings", value: true },
+    omitWithout: "recordings",
+    lifecycle: { tenant: "tenant", export: true },
     optional: ["model", "createdBy", "createdAt", "updatedAt"],
     typed: ["source"],
     columns: {
@@ -119,6 +130,10 @@ export const RECORDING_TABLES = {
   actions: {
     name: "activity_note_actions",
     app: {},
+    optionalTable: true,
+    omitUnless: { option: "recordings", value: true },
+    omitWithout: "recordings",
+    lifecycle: { tenant: "tenant", export: true },
     columns: {
       id: "id",
       tenant: "tenant_id",
@@ -130,9 +145,13 @@ export const RECORDING_TABLES = {
   },
 } as const;
 
-/** Whether `blocks.activities.options.recordings` is on. */
+/**
+ * Whether `blocks.activities.options.recordings` is on, with its tables not
+ * mapped off.
+ */
 export const recordingsOn = (ctx: BlockSqlContext): boolean =>
-  ctx.flag("recordings", false);
+  ctx.flag("recordings", false) &&
+  Object.keys(RECORDING_TABLES).every((table) => ctx.hasTable(table));
 
 /**
  * Recordings and transcripts of calls and meetings, stored as ai-files files,
@@ -801,7 +820,6 @@ export const recordingConsentUpgrade: BlockSqlUpgrade = {
   sql: (ctx) => {
     if (
       !recordingsOn(ctx) ||
-      !ctx.hasTable("recordings") ||
       ownedColumn(ctx, "recordings", "status") === undefined
     ) {
       return "";

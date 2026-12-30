@@ -1,6 +1,6 @@
 -- better-supabase module: activities
 -- @bsb-block activities@6 managed
--- @bsb-hash sha256:1b0c4ddeccc6b35e477487fd04a74d5966571e66fc762dfe1be65ce6ec45bd7a
+-- @bsb-hash sha256:e79b35c61cecc56501704ce1d87b63e25ca795c25dfcc5e2514235590b49dbfc
 -- Calls, emails, meetings, notes and tasks logged on one or more registered records, with an owner, a due time and an outcome, a record's timeline, its next step and a member's open tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1815,9 +1815,133 @@ create policy bsb_tenant_scope_delete on "better_supabase"."activity_subjects"
   to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create policy bsb_tenant_scope_select on "better_supabase"."activity_recordings"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (exists (select 1 from "better_supabase"."activities" ex where ex."id" = "activity_id"))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."activity_recordings"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."activity_recordings"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."activity_recordings"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."activity_transcript_segments"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (exists (select 1 from "better_supabase"."activity_recordings" rx
+      where rx."id" = "recording_id"))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."activity_transcript_segments"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."activity_transcript_segments"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."activity_transcript_segments"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."activity_notes"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (exists (select 1 from "better_supabase"."activities" ex where ex."id" = "activity_id"))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."activity_notes"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."activity_notes"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."activity_notes"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."activity_note_actions"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (exists (select 1 from "better_supabase"."activities" ex where ex."id" = "activity_id"))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."activity_note_actions"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."activity_note_actions"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."activity_note_actions"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "activity_subjects_tenant_idx" on "better_supabase"."activity_subjects" ("tenant_id");
+
+create index "activity_recordings_tenant_idx"
+  on "better_supabase"."activity_recordings" ("tenant_id");
+
+create index "activity_transcript_segments_tenant_idx"
+  on "better_supabase"."activity_transcript_segments" ("tenant_id");
+
+create index "activity_notes_tenant_idx" on "better_supabase"."activity_notes" ("tenant_id");
+
+create index "activity_note_actions_tenant_idx"
+  on "better_supabase"."activity_note_actions" ("tenant_id");
 
 create trigger bsb_updated_at
   before update on "better_supabase"."activities"
