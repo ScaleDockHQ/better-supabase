@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "storage": "sha256:74ff8daa47d444d5c1896b937a6d83776f102070f85a81cf2040bf5689faf2c6",
+  "storage": "sha256:32aeb5fe012554a045f87bfb28d3d386510e8453f4b5148c3fd213ba6cc04bde",
   "objects": {
     "block access-requests": "4032307af3ab1800",
     "block accounting": "b0fcfba5d398f308",
@@ -48,7 +48,7 @@
     "block consents": "d34672c2159971b6",
     "block contacts": "03621db78b54f09a",
     "block content": "2aec61f21b5ce253",
-    "block contracts": "c5b33348b625dfd0",
+    "block contracts": "779b355ea4fc028b",
     "block courses": "d39244a49e0067b0",
     "block credentials": "94f037cee5a63c5e",
     "block credits": "8f99920babca21d6",
