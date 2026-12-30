@@ -45,10 +45,36 @@ export const assistant = createAssistant({
 
 The marker is `providerOptions.anthropic.cacheControl = { type: "ephemeral",
 ttl }` with a `ttl` of `"1h"` or `"5m"`; the default is one hour. The agent
-runtimes place the markers themselves. For your own `streamText` call, use
+runtimes and `createAssistant` place the tool markers themselves (passing marked
+`tools` and `promptCache` to `run`). For your own `streamText` or agent call
+without an `agents` block row, use `agentTurnOptions`, or call
 `markTools(tools, cache)` and `systemMessages(instructions, cache)` with
 `resolvePromptCache(promptCache, { chatId })`, or `cacheMarker(ttl)` for a
 marker of your own.
+
+```ts
+import { agentTurnOptions } from "better-supabase/ai-sdk";
+
+const settings = agentTurnOptions({
+  tools,
+  coreToolNames: ["searchKnowledge", "memory"],
+  instructions: [
+    { role: "system", content: STATIC_INSTRUCTIONS },
+    { role: "system", content: tenantContext },
+  ],
+  gateway: {
+    context: { userId, organizationId, feature: "chat" },
+    inferenceRegion: "eu",
+    speed: "fast",
+    sessionId: `chat:${chatId}`,
+  },
+  reasoningEffort: "medium",
+});
+```
+
+`agentTurnOptions` returns `{ allowSystemInMessages: false, instructions,
+providerOptions, reasoning, toolOrder, tools }` with the cache marker placed on
+the last present tool in `coreToolNames` and on the first system message.
 
 Every field is checked against the installed `@ai-sdk/gateway` 4.0.181 and
 `ai` 7.1.21 types. `cacheAnchorMessageIndex` is in neither, so the option
@@ -132,7 +158,12 @@ const { messages, digest } = await appendContextMessage({
 The [AI chat block](/docs/blocks/ai-chat) stores a message's `native` form
 as `json`, not `jsonb`, from SQL module version 11. `jsonb` reorders the
 keys of an object, so a tool call read back from it had other bytes than the
-one the model wrote.
+one the model wrote. For histories that still come from `jsonb` or include
+interrupted tool calls, `settleInterruptedToolCalls` closes dangling tool calls
+before the latest user message into deterministic error or denied outputs, and
+`withStableToolInputs` sorts nested object keys in tool-call inputs and
+tool-result outputs. `createAssistant` applies both automatically during
+conversion.
 
 ## Regions
 

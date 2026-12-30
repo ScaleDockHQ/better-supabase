@@ -29,7 +29,7 @@ import type {
   GatewayModelDowngrade,
 } from "../gateway-budget.ts";
 import type { GatewayOptions } from "../gateway-options.ts";
-import type { PromptCache } from "../prompt-cache.ts";
+import type { PromptCache, ResolvedPromptCache } from "../prompt-cache.ts";
 import type { AiUsage, UsageStep } from "../usage.ts";
 import type { AssistantContinuation } from "./continuation.ts";
 import type { AssistantSummaryOptions } from "./history.ts";
@@ -116,6 +116,16 @@ export interface AssistantRunOptions<UI_MESSAGE extends UIMessage = UIMessage> {
    * `streamText` or the agent as `toolOrder`.
    */
   readonly toolOrder?: readonly string[];
+  /**
+   * The resolved `tools` option, with the cache marker applied when
+   * `promptCache.markers` and `toolOrder` are active.
+   */
+  readonly tools?: ToolSet;
+  /**
+   * The resolved prompt cache configuration for this turn, ready to pass to
+   * `systemMessages` or `markTools`.
+   */
+  readonly promptCache?: ResolvedPromptCache;
   /**
    * The app's `toolApprovalSecret`, for `experimental_toolApprovalSecret` of
    * `streamText` or the agent, so a replayed approval is verified.
@@ -297,10 +307,10 @@ export interface AssistantOptions<UI_MESSAGE extends UIMessage = UIMessage> {
   readonly feature?: string;
   /**
    * Prompt caching for the answers: the gateway's `caching` and a `sessionId`
-   * made from the chat id go into `providerOptions`, and `toolOrder` reaches
-   * `run` as `args.toolOrder`. The markers on the tools and the system messages
-   * are set where those are built: `createAgentRuntime({ promptCache })`, or
-   * `markTools` and `systemMessages`.
+   * made from the chat id go into `providerOptions`, `toolOrder` reaches `run`
+   * as `args.toolOrder`, and `markers` applies cache markers to `args.tools`
+   * (when `tools` is configured) and exposes `args.promptCache` for
+   * `systemMessages` and `markTools`.
    */
   readonly promptCache?: PromptCache;
   /**
@@ -410,6 +420,13 @@ export interface AssistantTurn<UI_MESSAGE extends UIMessage = UIMessage> {
   readonly providerOptions: { readonly gateway: GatewayOptions };
   /** The pinned tool order of the assistant's `promptCache`. */
   readonly toolOrder?: readonly string[];
+  /**
+   * The resolved `tools`, marked with `markTools` when `promptCache.markers` is
+   * active.
+   */
+  readonly tools?: ToolSet;
+  /** The resolved `promptCache` for this turn. */
+  readonly promptCache?: ResolvedPromptCache;
 }
 
 /** What one `start` call adds to the request body. */

@@ -4,11 +4,17 @@ import type { ResolvedProviderKey } from "../blocks/ai-keys/ai-keys.ts";
 import type { Result } from "../core/result.ts";
 import type { GatewayModelDowngrade } from "./gateway-budget.ts";
 import type { GatewayPolicy } from "./gateway-policy.ts";
-import type { GatewayProviderOptions } from "./gateway-provider-options.ts";
+import type {
+  GatewayInferenceRegion,
+  GatewayProviderOptions,
+  GatewayRegion,
+  GatewaySpeed,
+} from "./gateway-provider-options.ts";
 import type { PromptCache } from "./prompt-cache.ts";
 
 import { ok } from "../core/result.ts";
 import { applyGatewayPolicy } from "./gateway-policy.ts";
+import { toGatewayInferenceRegion } from "./gateway-provider-options.ts";
 import {
   promptCacheGatewayOptions,
   resolvePromptCache,
@@ -64,6 +70,20 @@ export interface GatewayOptionsInput {
    * `chat:<context.chatId>`.
    */
   readonly promptCache?: PromptCache;
+  /**
+   * Gateway session id for provider affinity, independent of `promptCache` and
+   * `caching: "auto"`. Overrides any `sessionId` derived from `promptCache`.
+   */
+  readonly sessionId?: string;
+  /**
+   * Pins inference to a region. Accepts `"eu"`, `"us"`, `"au"`, `"jp"`,
+   * `"global"` or a structured `GatewayInferenceRegion`.
+   */
+  readonly inferenceRegion?: GatewayRegion | GatewayInferenceRegion;
+  /** Inference speed tier. `"fast"` sends `speed: "fast"`; `"normal"` omits it. */
+  readonly speed?: GatewaySpeed;
+  /** Whether the gateway may fall back from `speed: "fast"` to standard speed. */
+  readonly allowFallbackFromFast?: boolean;
   /**
    * The `downgrade` of `budget.check`. The call is tagged
    * `downgraded-from:<model>` and loses its fallbacks to other models, because
@@ -163,11 +183,28 @@ function build(input: GatewayOptionsInput): GatewayOptions {
     dropped.add("models");
   }
 
+  if (input.speed === "normal") {
+    dropped.add("speed");
+  }
+
+  const sessionId =
+    input.sessionId !== undefined && input.sessionId.length > 0
+      ? input.sessionId
+      : undefined;
+
   return {
     ...(cache === undefined ? {} : promptCacheGatewayOptions(cache)),
     ...Object.fromEntries(
       Object.entries(extra).filter(([key]) => !dropped.has(key)),
     ),
+    ...(input.inferenceRegion === undefined
+      ? {}
+      : { inferenceRegion: toGatewayInferenceRegion(input.inferenceRegion) }),
+    ...(sessionId === undefined ? {} : { sessionId }),
+    ...(input.speed === "fast" ? { speed: "fast" } : {}),
+    ...(input.allowFallbackFromFast === undefined
+      ? {}
+      : { allowFallbackFromFast: input.allowFallbackFromFast }),
     ...(input.keys === undefined ? {} : byokOf(input.keys)),
     ...(downgrade === undefined || downgrade.fallbacks.length === 0
       ? {}

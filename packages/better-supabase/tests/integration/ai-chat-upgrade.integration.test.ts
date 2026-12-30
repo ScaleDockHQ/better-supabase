@@ -177,14 +177,14 @@ describe.skipIf(!live)("ai-chat 10 to 11 on a database with rows", () => {
     expect(before.messages[1]).toMatchObject({ id: "a1", native: STORED });
   });
 
-  it("plans one step from 10 to 11", () => {
+  it("plans steps from 10 to 12", () => {
     expect(
       upgradePlan([{ module: "ai-chat", version: 10 }]).map((plan) => ({
         from: plan.from,
         to: plan.to,
         steps: plan.steps.map((entry) => entry.from),
       })),
-    ).toEqual([{ from: 10, to: 11, steps: [10] }]);
+    ).toEqual([{ from: 10, to: 12, steps: [10, 11] }]);
   });
 
   it("changes the columns and keeps every row", async () => {

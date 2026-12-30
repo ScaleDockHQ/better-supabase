@@ -232,6 +232,37 @@ end;
 $$;
 ${serviceGrant(`${fn("record_ai_tool_approval")}(uuid, jsonb)`)}
 
+-- Records several waiting tool calls of a chat in one transaction (the service
+-- role only). Each entry has the shape of record_ai_tool_approval; a retry
+-- returns the stored rows in the same order.
+create or replace function ${fn("record_ai_tool_approvals")}(chat uuid, approvals jsonb)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_item jsonb;
+  v_out jsonb := '[]'::jsonb;
+begin
+  if not ${SERVICE_CALLER} then
+    ${serviceOnly}
+  end if;
+  if jsonb_typeof(record_ai_tool_approvals.approvals) is distinct from 'array' then
+    ${raise("Expected an array of approvals", "22023", "AI_APPROVAL_INVALID")}
+  end if;
+  if jsonb_array_length(record_ai_tool_approvals.approvals) = 0 then
+    return '[]'::jsonb;
+  end if;
+  for v_item in select * from jsonb_array_elements(record_ai_tool_approvals.approvals) loop
+    v_out := v_out || jsonb_build_array(${fn("record_ai_tool_approval")}(record_ai_tool_approvals.chat, v_item));
+  end loop;
+  return v_out;
+end;
+$$;
+${serviceGrant(`${fn("record_ai_tool_approvals")}(uuid, jsonb)`)}
+
 -- Records the decision on a waiting tool call, once; ${linked === undefined ? "decide_ai_tool_approval calls it after its own checks" : "decide_ai_tool_approval and the approvals module call it after their own checks"}.
 -- Repeating the same decision returns the row.
 create or replace function ${fn("apply_ai_tool_approval")}(approval_id text, approved boolean, reason text default null)

@@ -738,6 +738,63 @@ describe("createAiChat", () => {
     expect((await half.chat.chats.get("c1").orThrow()).summary).toBeUndefined();
   });
 
+  it("records multiple approvals in one service RPC with requestAll", async () => {
+    const { user, server, chat } = fake({
+      record_ai_tool_approvals: [
+        { ...approvalRow, approval_id: "ap1", decision: "pending" },
+        { ...approvalRow, approval_id: "ap2", decision: "pending" },
+      ],
+    });
+
+    const recorded = await chat.approvals
+      .requestAll({
+        chatId: "c1",
+        requests: [
+          {
+            approvalId: "ap1",
+            tool: "send_email",
+            toolCallId: "tc1",
+            input: { to: "a@b.test" },
+            runId: "r1",
+            messageId: "m1",
+          },
+          {
+            approvalId: "ap2",
+            tool: "delete_file",
+            toolCallId: "tc2",
+            signature: "sig2",
+          },
+        ],
+      })
+      .orThrow();
+
+    expect(recorded.map((row) => row.approvalId)).toEqual(["ap1", "ap2"]);
+    expect(lastArgs(server)).toEqual({
+      chat: "c1",
+      approvals: [
+        {
+          approval_id: "ap1",
+          tool: "send_email",
+          tool_call_id: "tc1",
+          input: { to: "a@b.test" },
+          run_id: "r1",
+          message_id: "m1",
+          signature: null,
+        },
+        {
+          approval_id: "ap2",
+          tool: "delete_file",
+          tool_call_id: "tc2",
+          input: null,
+          run_id: null,
+          message_id: null,
+          signature: "sig2",
+        },
+      ],
+    });
+    expect(user).not.toHaveBeenCalled();
+  });
+
   it("decides approvals together and claims the turn they settle", async () => {
     const { user, server, chat } = fake({
       decide_ai_tool_approvals: {

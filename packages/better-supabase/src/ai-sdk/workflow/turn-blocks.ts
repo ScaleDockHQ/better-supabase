@@ -19,6 +19,7 @@ import type {
   TurnMessageStatus,
   TurnRunStatus,
   TurnStep,
+  TurnStreamExtras,
   TurnStreams,
 } from "../turn-store.ts";
 import type { AiUsage, UsageStep } from "../usage.ts";
@@ -162,20 +163,42 @@ export async function startTurn(
     : { started: false, runId: conflict.runId };
 }
 
+/** Input for `claimTurn`. */
+export interface ClaimTurnInput extends Omit<TurnClaimInput, "externalRunId"> {
+  /** Existing run id when `alreadyClaimed` is `true`. */
+  readonly runId?: string;
+  /**
+   * When `true`, skips the `claim` step because the route already claimed the
+   * stream and owns the run id.
+   */
+  readonly alreadyClaimed?: boolean;
+}
+
 /**
  * Claims the thread for this run from inside the workflow. The claim is keyed
  * by the stream, so the route's own claim of the same stream and a replay of
  * this step both answer the same run, and the store records the workflow run on
- * it. `claimed: false` means another turn holds the thread: return without
- * writing.
+ * it. When `alreadyClaimed` is `true`, returns the existing claim without a
+ * second store round trip. `claimed: false` means another turn holds the
+ * thread: return without writing.
  */
 export function claimTurn(
   runtime: Pick<TurnRuntime, "runId" | "step">,
-  input: Omit<TurnClaimInput, "externalRunId">,
+  input: ClaimTurnInput,
 ): Promise<TurnClaim> {
+  if (input.alreadyClaimed === true) {
+    return Promise.resolve({
+      claimed: true,
+      streamId: input.streamId,
+      ...(input.runId === undefined ? {} : { runId: input.runId }),
+    });
+  }
+
+  const { alreadyClaimed: _alreadyClaimed, runId: _runId, ...claim } = input;
+
   return runtime.step("claim", {
     engine: "workflow",
-    ...input,
+    ...claim,
     externalRunId: runtime.runId,
   });
 }
@@ -360,6 +383,10 @@ export interface SettleTurnInput<MESSAGE> {
   /** The id the approvals name as their message. */
   readonly messageId?: string;
   readonly streams?: TurnStreams;
+  /** Pre-collected stream extras so `save` can skip rereading earlier streams. */
+  readonly extras?: TurnStreamExtras;
+  /** Pre-collected stream parts so `save` can compute extras in memory. */
+  readonly parts?: readonly unknown[];
   /** The stream of a pass that threw, for the text of its open step. */
   readonly partial?: { readonly streamId: string };
 }
@@ -385,6 +412,8 @@ export async function settleTurn<MESSAGE>(
     ...(input.model === undefined ? {} : { model: input.model }),
     ...(runId === undefined ? {} : { runId }),
     ...(input.streams === undefined ? {} : { streams: input.streams }),
+    ...(input.extras === undefined ? {} : { extras: input.extras }),
+    ...(input.parts === undefined ? {} : { parts: input.parts }),
     ...(input.partial === undefined ? {} : { partial: input.partial }),
   });
 

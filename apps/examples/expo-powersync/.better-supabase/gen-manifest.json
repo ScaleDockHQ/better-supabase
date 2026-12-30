@@ -38,12 +38,12 @@
     },
     {
       "path": "src/lib/supabase/contract.json",
-      "hash": "sha256:0119b6143834804f3cc292589140c87652f7ced6d7fc0c088b09580bcefc67d2",
+      "hash": "sha256:8169a5108288b7a10fa20d2fdc6c35a3bcc23ff7cf83cf34ace60c4475ff3dd5",
       "task": "types"
     },
     {
       "path": "src/lib/supabase/contract.objects.json",
-      "hash": "sha256:69289b7c59a24f198aad67688b3076cef9780eaf1faddc0eceb95e14e5c5d5a9",
+      "hash": "sha256:87f794c165666b3b3d0584b688495e609cee9d8715a961b6a67abba3ddb9c6e6",
       "task": "types"
     },
     {

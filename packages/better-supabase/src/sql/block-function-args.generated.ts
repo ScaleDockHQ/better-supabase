@@ -1933,6 +1933,7 @@ export interface BlockFunctionArguments {
   readonly record_ai_run_step: { readonly run: string | null; readonly step: BlockJson };
   readonly record_ai_task_run: { readonly tenant: string | null; readonly source: string | null; readonly external_id: string | null; readonly scheduled_for: string | null; readonly status: string | null; readonly error?: string | null; readonly chat_id?: string | null };
   readonly record_ai_tool_approval: { readonly chat: string | null; readonly approval: BlockJson };
+  readonly record_ai_tool_approvals: { readonly chat: string | null; readonly approvals: BlockJson };
   readonly record_approval_created: { readonly request_id: string | null; readonly item_key: string | null; readonly created_type: string | null; readonly created_id: string | null };
   readonly record_as_needed_administration: { readonly order_id: string | null; readonly dose?: string | number | null; readonly reason?: string | null; readonly checked_by?: string | null; readonly note?: string | null };
   readonly record_booking_journal: { readonly booking_id: string | null; readonly kind: string | null; readonly started_at: string | null; readonly ended_at: string | null; readonly billable?: boolean | null };
