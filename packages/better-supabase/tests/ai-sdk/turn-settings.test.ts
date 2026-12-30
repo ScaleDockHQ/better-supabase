@@ -3,14 +3,14 @@ import type { ToolSet } from "ai";
 import { jsonSchema } from "ai";
 import { describe, expect, it } from "vitest";
 
-import { agentTurnSettings } from "../../src/ai-sdk/index.ts";
+import { agentTurnOptions } from "../../src/ai-sdk/index.ts";
 
 const makeTool = (description: string): ToolSet[string] => ({
   description,
   inputSchema: jsonSchema({ type: "object" }),
 });
 
-describe("agentTurnSettings", () => {
+describe("agentTurnOptions", () => {
   it("builds deterministic turn settings without an agents block row", () => {
     const tools: ToolSet = {
       z_optional: makeTool("optional z"),
@@ -19,7 +19,7 @@ describe("agentTurnSettings", () => {
       core_a: makeTool("core a"),
     };
 
-    const settings = agentTurnSettings({
+    const settings = agentTurnOptions({
       tools,
       coreToolNames: ["core_a", "core_b"],
       instructions: [
@@ -80,7 +80,7 @@ describe("agentTurnSettings", () => {
       extra_one: makeTool("one"),
     };
 
-    const settings = agentTurnSettings({
+    const settings = agentTurnOptions({
       tools,
       coreToolNames: ["search"],
       toolNames: ["extra_two", "extra_one"],

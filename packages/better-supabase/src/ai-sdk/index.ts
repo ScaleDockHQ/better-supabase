@@ -141,9 +141,9 @@ export {
 
 export {
   type AgentReasoningEffort,
-  agentTurnSettings,
-  type AgentTurnSettings,
-  type AgentTurnSettingsInput,
+  agentTurnOptions,
+  type AgentTurnOptions,
+  type AgentTurnOptionsInput,
 } from "./turn-settings.ts";
 
 export {

@@ -117,7 +117,7 @@ The save step also reads each segment's UI stream, so the answer keeps its
 persistent `data-*` parts and its message metadata. The data parts follow the
 text and tool parts in the saved message. To avoid rereading earlier segments
 from index 0 on multi-segment turns, pass `collectExtras` to `durableTurn`
-(backed by `collectStreamSnapshot` or `readStreamFromCursor`), or pass
+(backed by `collectStreamSnapshot` or `getStreamFromCursor`), or pass
 pre-collected `extras`, `parts` or `streams.cursors` directly to `settleTurn`
 and `aiChatTurnStore.save`.
 

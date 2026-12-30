@@ -47,9 +47,9 @@ export {
   collectStreamSnapshot,
   type CollectStreamSnapshotOptions,
   EMPTY_STREAM_EXTRAS,
-  readStreamFromCursor,
-  type ReadStreamFromCursorOptions,
-  type ReadStreamFromCursorResult,
+  getStreamFromCursor,
+  type GetStreamFromCursorOptions,
+  type GetStreamFromCursorResult,
   type StreamSnapshot,
 } from "./stream-snapshot.ts";
 

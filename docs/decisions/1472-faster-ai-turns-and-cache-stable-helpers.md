@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-30
-- Summary: Overlap assistant turn reads and tool loading, cache agent model checks per model, batch tool approval writes in ai-chat SQL module version 12, add cursor-based workflow stream snapshots and alreadyClaimed support, and export gateway speed/region, message stability and agentTurnSettings helpers
+- Summary: Overlap assistant turn reads and tool loading, cache agent model checks per model, batch tool approval writes in ai-chat SQL module version 12, add cursor-based workflow stream snapshots and alreadyClaimed support, and export gateway speed/region, message stability and agentTurnOptions helpers
 
 ## Context
 
@@ -48,7 +48,7 @@ five areas:
    uses it when recording multiple requests, falling back to single-item
    `approvals.request` calls when a v11 database responds with `not_found`.
 4. **Cursor stream snapshots, `alreadyClaimed` and custom `TurnStore`.**
-   `stream-snapshot.ts` exports `readStreamFromCursor`,
+   `stream-snapshot.ts` exports `getStreamFromCursor`,
    `collectExtrasFromParts` and `collectStreamSnapshot`. `TurnSaveInput` and
    `SettleTurnInput` accept pre-collected `extras`, `parts` and
    `streams.cursors` so `aiChatTurnStore.save` skips rereading earlier World
@@ -64,7 +64,7 @@ five areas:
    `allowFallbackFromFast`, `inferenceRegion` (shorthand or structured via
    `toGatewayInferenceRegion`) and standalone `sessionId` without forcing
    `caching: "auto"`. `better-supabase/ai-sdk` exports
-   `settleInterruptedToolCalls`, `withStableToolInputs` and `agentTurnSettings`
+   `settleInterruptedToolCalls`, `withStableToolInputs` and `agentTurnOptions`
    (also exported from `better-supabase/ai-sdk/agents`).
 
 ## Alternatives considered

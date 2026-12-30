@@ -47,15 +47,15 @@ The marker is `providerOptions.anthropic.cacheControl = { type: "ephemeral",
 ttl }` with a `ttl` of `"1h"` or `"5m"`; the default is one hour. The agent
 runtimes and `createAssistant` place the tool markers themselves (passing marked
 `tools` and `promptCache` to `run`). For your own `streamText` or agent call
-without an `agents` block row, use `agentTurnSettings`, or call
+without an `agents` block row, use `agentTurnOptions`, or call
 `markTools(tools, cache)` and `systemMessages(instructions, cache)` with
 `resolvePromptCache(promptCache, { chatId })`, or `cacheMarker(ttl)` for a
 marker of your own.
 
 ```ts
-import { agentTurnSettings } from "better-supabase/ai-sdk";
+import { agentTurnOptions } from "better-supabase/ai-sdk";
 
-const settings = agentTurnSettings({
+const settings = agentTurnOptions({
   tools,
   coreToolNames: ["searchKnowledge", "memory"],
   instructions: [
@@ -72,7 +72,7 @@ const settings = agentTurnSettings({
 });
 ```
 
-`agentTurnSettings` returns `{ allowSystemInMessages: false, instructions,
+`agentTurnOptions` returns `{ allowSystemInMessages: false, instructions,
 providerOptions, reasoning, toolOrder, tools }` with the cache marker placed on
 the last present tool in `coreToolNames` and on the first system message.
 

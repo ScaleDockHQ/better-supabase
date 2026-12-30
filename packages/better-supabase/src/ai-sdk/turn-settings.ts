@@ -24,10 +24,10 @@ export type AgentReasoningEffort =
   | "xhigh";
 
 /**
- * Input for `agentTurnSettings`, which builds model-call settings without an
+ * Input for `agentTurnOptions`, which builds model-call options without an
  * `agents` row.
  */
-export interface AgentTurnSettingsInput<TOOLS extends ToolSet = ToolSet> {
+export interface AgentTurnOptionsInput<TOOLS extends ToolSet = ToolSet> {
   readonly tools?: TOOLS;
   /**
    * Stable core tools placed at the front of `toolOrder`. When cache markers
@@ -60,8 +60,8 @@ export interface AgentTurnSettingsInput<TOOLS extends ToolSet = ToolSet> {
   readonly providerOptions?: Readonly<Record<string, Record<string, unknown>>>;
 }
 
-/** Model-call settings returned by `agentTurnSettings`. */
-export interface AgentTurnSettings<TOOLS extends ToolSet = ToolSet> {
+/** Model-call options returned by `agentTurnOptions`. */
+export interface AgentTurnOptions<TOOLS extends ToolSet = ToolSet> {
   /**
    * Always `false` so mid-conversation system messages cannot break the cached
    * prefix.
@@ -140,9 +140,9 @@ function markerCacheOf(
  * Builds deterministic, cache-friendly settings for one agent or `streamText`
  * turn without requiring an `agents` block database row.
  */
-export function agentTurnSettings<TOOLS extends ToolSet = ToolSet>(
-  input: AgentTurnSettingsInput<TOOLS> = {},
-): AgentTurnSettings<TOOLS> {
+export function agentTurnOptions<TOOLS extends ToolSet = ToolSet>(
+  input: AgentTurnOptionsInput<TOOLS> = {},
+): AgentTurnOptions<TOOLS> {
   const toolOrder = orderedToolNames(
     input.coreToolNames,
     input.toolNames,

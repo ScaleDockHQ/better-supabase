@@ -21,7 +21,7 @@ export const EMPTY_STREAM_EXTRAS: TurnStreamExtras = {
 };
 
 /** Options for reading raw workflow stream parts from a starting index. */
-export interface ReadStreamFromCursorOptions {
+export interface GetStreamFromCursorOptions {
   /** World stream namespace (segment stream id). */
   readonly namespace?: string;
   /** First part index to read. Defaults to `0`. */
@@ -38,7 +38,7 @@ export interface ReadStreamFromCursorOptions {
  * Parts read from a World stream starting at `startIndex`, plus the next
  * cursor.
  */
-export interface ReadStreamFromCursorResult {
+export interface GetStreamFromCursorResult {
   readonly parts: readonly ModelCallStreamPart[];
   /** Next index to pass on a follow-up read so already-read parts are skipped. */
   readonly nextIndex: number;
@@ -56,13 +56,13 @@ export interface CollectExtrasFromPartsOptions {
 
 /** Options for reading a World stream from a cursor and folding its UI extras. */
 export interface CollectStreamSnapshotOptions
-  extends ReadStreamFromCursorOptions, CollectExtrasFromPartsOptions {
+  extends GetStreamFromCursorOptions, CollectExtrasFromPartsOptions {
   /** Cursor index to resume from; alias for `startIndex`. */
   readonly cursor?: number;
 }
 
 /** Parts, next cursor and accumulated UI extras collected in one snapshot read. */
-export interface StreamSnapshot extends ReadStreamFromCursorResult {
+export interface StreamSnapshot extends GetStreamFromCursorResult {
   readonly extras: TurnStreamExtras;
 }
 
@@ -168,10 +168,10 @@ interface ReadableWithTail<T> extends ReadableStream<T> {
  * and returns the parts alongside `nextIndex` so callers can advance a cursor
  * without rereading earlier parts on subsequent steps or settle calls.
  */
-export async function readStreamFromCursor(
+export async function getStreamFromCursor(
   workflowRunId: string,
-  options: ReadStreamFromCursorOptions = {},
-): Promise<ReadStreamFromCursorResult> {
+  options: GetStreamFromCursorOptions = {},
+): Promise<GetStreamFromCursorResult> {
   const startIndex = Math.max(0, Math.trunc(options.startIndex ?? 0));
 
   const raw: ReadableWithTail<ModelCallStreamPart> = getRun(
@@ -293,7 +293,7 @@ export async function collectStreamSnapshot(
 ): Promise<StreamSnapshot> {
   const startIndex = options.cursor ?? options.startIndex ?? 0;
 
-  const read = await readStreamFromCursor(workflowRunId, {
+  const read = await getStreamFromCursor(workflowRunId, {
     ...(options.namespace === undefined
       ? {}
       : { namespace: options.namespace }),

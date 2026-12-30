@@ -6,7 +6,7 @@ import {
   collectExtrasFromParts,
   collectStreamSnapshot,
   EMPTY_STREAM_EXTRAS,
-  readStreamFromCursor,
+  getStreamFromCursor,
 } from "../../../src/ai-sdk/workflow/stream-snapshot.ts";
 
 const { getRun } = vi.hoisted(() => ({ getRun: vi.fn() }));
@@ -73,7 +73,7 @@ describe("stream-snapshot helpers", () => {
       },
     });
 
-    const first = await readStreamFromCursor("wrun1", {
+    const first = await getStreamFromCursor("wrun1", {
       namespace: "seg1",
       startIndex: 0,
     });
@@ -82,7 +82,7 @@ describe("stream-snapshot helpers", () => {
     expect(first.nextIndex).toBe(3);
     expect(first.tailIndex).toBe(2);
 
-    const second = await readStreamFromCursor("wrun1", {
+    const second = await getStreamFromCursor("wrun1", {
       namespace: "seg1",
       startIndex: first.nextIndex,
     });
@@ -107,7 +107,7 @@ describe("stream-snapshot helpers", () => {
         streamOf(parts.slice(opts.startIndex ?? 0), { tailIndex: 1 }),
     });
 
-    const read = await readStreamFromCursor("wrun1", {
+    const read = await getStreamFromCursor("wrun1", {
       namespace: "seg1",
       startIndex: 0,
       uptoTail: true,
