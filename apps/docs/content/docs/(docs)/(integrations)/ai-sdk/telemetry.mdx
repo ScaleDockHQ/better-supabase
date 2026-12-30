@@ -33,7 +33,7 @@ export function register() {
 | `rerank`                 | `ai.rerank_calls`       | 1                                  |
 
 A language model call writes the same meters as
-[`gatewayCostEntries`](/docs/ai-sdk/gateway#cost-rows), with the keys of
+[`usageEntries`](/docs/ai-sdk/gateway#cost-rows), with the keys of
 `TokenUsage`. A meter with a zero quantity is left out, and the money meters
 appear only when the gateway put a cost in the response. A call a tenant's own
 key served counts no money unless you pass `countByok: true`.
@@ -129,7 +129,9 @@ that your users create. Tool calls already get a span here, so don't also set
 import { searchTool } from "better-supabase/ai-sdk/embeddings";
 import { traceRetrieval } from "better-supabase/otel";
 
-const search = searchTool(traceRetrieval(knowledge), organizationId);
+const search = searchTool(traceRetrieval(knowledge), organizationId, {
+  audience: "internal",
+});
 ```
 
 Its span has the number of results, so a search that finds nothing is visible.

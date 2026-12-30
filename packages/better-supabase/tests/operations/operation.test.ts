@@ -309,6 +309,41 @@ describe("defineOperation and projections (O1, O7)", () => {
     expect(installed.map((o) => o.name)).not.toContain("leases.activate");
   });
 
+  it("runs a block operation once per key and keeps the key out of a function that takes none", async () => {
+    const [activate] = subscriptionsOperations();
+    const [adjust] = inventoryOperations();
+    const rpc = vi.fn().mockResolvedValue({ data: { id: "s-1" }, error: null });
+
+    const context = {
+      db: { rpc },
+      idempotencyKey: "k-1",
+      callerId: "u-1",
+      claims: makeMemoryClaims(),
+    };
+
+    const input = { subscription_id: "s-1" };
+    const first = await runOperation(activate!, input, context);
+    const second = await runOperation(activate!, input, context);
+
+    expect(first).toMatchObject({ ok: true, data: { data: { id: "s-1" } } });
+    expect(second).toMatchObject({
+      ok: true,
+      data: { data: { id: "s-1" }, replayed: true },
+    });
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("activate_subscription", input);
+
+    await runOperation(
+      adjust!,
+      { quantity: 1 },
+      { db: { rpc }, idempotencyKey: "k-1" },
+    );
+
+    expect(rpc).toHaveBeenLastCalledWith("adjust_stock", {
+      quantity: 1,
+      idempotency_key: "k-1",
+    });
+  });
+
   it("rejects invalid input through runOperation", async () => {
     const op = defineOperation({
       name: "inventory.test",

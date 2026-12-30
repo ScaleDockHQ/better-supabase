@@ -30,6 +30,14 @@ export type AccountingSqlOptions = {
    */
   readonly autoPost?: boolean;
   /**
+   * Where a document another block books goes when its date falls in a closed
+   * period or on or before the lock date: `next` (default) books it on the
+   * first day after the lock date in the next open period, `draft` keeps its
+   * date and leaves the entry a draft. Reversals always book in the next open
+   * period.
+   */
+  readonly closedPeriods?: "next" | "draft";
+  /**
    * Whether `schedule_revenue_recognition` spreads an amount over the months it
    * is earned in and the `revenue_recognition` period posts each month when it
    * closes (default `false`).
@@ -44,5 +52,6 @@ export const accountingSqlOptions: BlockOptionsSchema<AccountingSqlOptions> =
     fiscalYearStartMonth: option.number({ default: 1 }),
     subtypes: option.strings(),
     autoPost: option.boolean({ default: true }),
+    closedPeriods: option.string<"next" | "draft">({ default: "next" }),
     recognition: option.boolean({ default: false }),
   });

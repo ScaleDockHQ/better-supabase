@@ -2767,6 +2767,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
           "collections",
           "collectionProducts",
           "storefronts",
+          "listings",
           "channels",
           "channelProducts",
           "productTranslations",
@@ -4398,6 +4399,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
           "assets",
           "assignments",
           "ownerships",
+          "custody",
+          "holds",
           "meterReadings",
           "dueChecks",
           "vehicles",
@@ -7655,6 +7658,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "tables": [
           "wallets",
           "lots",
+          "products",
           "movements"
         ]
       }
@@ -8450,6 +8454,25 @@ export const BLOCK_CATALOG: BlockCatalog = {
           "lines",
           "costs"
         ]
+      }
+    },
+    {
+      "name": "database-signature",
+      "title": "Which contract the database matches",
+      "category": "Database primitives",
+      "description": "The database records which contract its schema matches. Migrations sign it as they run, and the CLI compares the signature, the live schema and the contract your app was built from.",
+      "requires": [],
+      "integrates": [],
+      "modes": [
+        "managed"
+      ],
+      "events": [],
+      "subpath": null,
+      "react": null,
+      "docs": "/docs/blocks/database-signature",
+      "mapping": {
+        "level": "none",
+        "tables": []
       }
     },
     {
@@ -10792,6 +10815,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "credits",
         "custom-objects",
         "owner-statements",
+        "database-signature",
         "database-policies"
       ]
     }

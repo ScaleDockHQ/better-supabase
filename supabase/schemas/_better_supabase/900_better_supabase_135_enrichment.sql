@@ -1,6 +1,6 @@
 -- better-supabase module: enrichment
 -- @bsb-block enrichment@1 managed
--- @bsb-hash sha256:c0f0bae527f7ec96d5611062a718a7ec75130e47e35ac0259c5119ea9149663a
+-- @bsb-hash sha256:bdf6285ac6fa2bd256a855ae12fb010f983089fa8f135a53117e15a8ad98dc44
 -- Company and person data from an enrichment provider, such as a company's industry and size or a person's title: one result per provider, the empty columns a match fills, and a list of the records due for a cron.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -344,6 +344,25 @@ create policy bsb_tenant_scope_delete on "better_supabase"."enrichments"
   for delete
   to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What enrichment declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_enrichment"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"enrichment","level":4,"operations":{"read":"enrichment.read","run":"enrichment.run"},"tables":[
+  {"name":"better_supabase.enrichments","table":"\"better_supabase\".\"enrichments\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_enrichment"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_enrichment"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

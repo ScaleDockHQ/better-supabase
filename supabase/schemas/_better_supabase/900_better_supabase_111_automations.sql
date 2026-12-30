@@ -1,6 +1,6 @@
 -- better-supabase module: automations
 -- @bsb-block automations@3 managed
--- @bsb-hash sha256:bdd018144040a7796b648cc8c9d73a96c0c42f971cb7d6201d335120ba90f5a5
+-- @bsb-hash sha256:97a12cada4269f09aeec53fe2051b47712c0815f77bba30c56765355c021db30
 -- Tenant-editable automations: a filter tree over a subject type's field catalog, tested when a trigger event happens, with action references the action registry runs. Blocks ship default automations (rule_defaults) that every organization gets a copy of, may turn off or edit, and can reset. rule_matches() evaluates a tree in SQL the same way evaluateFilterQuery does in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2074,6 +2074,28 @@ create trigger bsb_updated_at
   before update on "better_supabase"."automation_fields"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What automations declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_automations"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"automations","level":3,"operations":{"read":"automations.read","write":"automations.write","publish":"automations.publish","manage":"automations.manage"},"tables":[
+  {"name":"better_supabase.automations","table":"\"better_supabase\".\"automations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.automation_versions","table":"\"better_supabase\".\"automation_versions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.automation_evaluations","table":"\"better_supabase\".\"automation_evaluations\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.automation_occurrences","table":"\"better_supabase\".\"automation_occurrences\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_automations"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_automations"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

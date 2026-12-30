@@ -407,6 +407,7 @@ export interface BlockFunctionArguments {
   readonly consume_approval: { readonly request_id: string | null; readonly fingerprint?: string | null };
   readonly consume_quota: { readonly tenant: string | null; readonly meter: string | null; readonly quantity?: string | number | null; readonly idempotency_key?: string | null; readonly source?: string | null; readonly metadata?: BlockJson; readonly actor?: string | null };
   readonly consume_stored_value: { readonly tenant: string | null; readonly item: BlockJson };
+  readonly continue_ai_chat_turn: { readonly approval_id: string | null };
   readonly control_posture: { readonly tenant: string | null; readonly framework_id?: string | null };
   readonly converted_into: { readonly tenant: string | null; readonly origin_type: string | null; readonly origin_id: string | null; readonly into_type: string | null };
   readonly copy_comments: { readonly tenant: string | null; readonly from_type: string | null; readonly from_id: string | null; readonly to_type: string | null; readonly to_id: string | null };
@@ -476,7 +477,7 @@ export interface BlockFunctionArguments {
   readonly create_invite_code: { readonly code: string | null; readonly max_uses?: number | null; readonly expires_at?: string | null; readonly tenant?: string | null; readonly role?: string | null };
   readonly create_invoice: { readonly tenant: string | null; readonly attrs: BlockJson; readonly lines: BlockJson };
   readonly create_invoice_charge: { readonly invoice: string | null; readonly amount: string | number | null; readonly currency: string | null; readonly description: string | null; readonly actor?: BlockJson };
-  readonly create_knowledge_collection: { readonly tenant: string | null; readonly name: string | null; readonly description?: string | null; readonly visibility?: string | null; readonly priority?: number | null };
+  readonly create_knowledge_collection: { readonly tenant: string | null; readonly name: string | null; readonly description?: string | null; readonly visibility?: string | null; readonly priority?: number | null; readonly audience?: string | null };
   readonly create_knowledge_document: { readonly tenant: string | null; readonly title: string | null; readonly scope?: string | null; readonly scope_id?: string | null; readonly file_id?: string | null; readonly source?: string | null; readonly metadata?: BlockJson; readonly owner?: string | null; readonly collection_id?: string | null; readonly subject_type?: string | null; readonly subject_id?: string | null };
   readonly create_lease: { readonly tenant: string | null; readonly unit_id: string | null; readonly party_type: string | null; readonly party_id: string | null; readonly starts_on: string | null; readonly rent: string | number | null; readonly currency: string | null; readonly frequency?: string | null; readonly ends_on?: string | null; readonly deposit?: string | number | null; readonly title?: string | null; readonly metadata?: BlockJson };
   readonly create_legal_entity: { readonly tenant: string | null; readonly code: string | null; readonly name: string | null; readonly address?: BlockJson; readonly vat_number?: string | null; readonly coc_number?: string | null; readonly iban?: string | null; readonly bic?: string | null; readonly logo_attachment_id?: string | null; readonly default_currency?: string | null; readonly fiscal?: BlockJson; readonly is_default?: boolean | null; readonly registration_scheme?: string | null };
@@ -543,6 +544,7 @@ export interface BlockFunctionArguments {
   readonly deal_health: { readonly pipeline: string | null };
   readonly debit_hours_card: { readonly card_id: string | null; readonly entry_ids: BlockJson };
   readonly decide_ai_tool_approval: { readonly approval_id: string | null; readonly approved: boolean | null; readonly reason?: string | null };
+  readonly decide_ai_tool_approvals: { readonly chat: string | null; readonly decisions: BlockJson };
   readonly decide_appeal: { readonly appeal_id: string | null; readonly outcome: string | null; readonly reason?: string | null };
   readonly decide_approval: { readonly request_id: string | null; readonly decision: string | null; readonly comment?: string | null; readonly decided_by?: string | null };
   readonly decide_approval_items: { readonly request_id: string | null; readonly decisions: BlockJson; readonly decided_by?: string | null };
@@ -1096,7 +1098,7 @@ export interface BlockFunctionArguments {
   readonly join_waitlist: { readonly email: string | null; readonly referrer?: string | null; readonly metadata?: BlockJson };
   readonly knockout_questions: { readonly job: string | null };
   readonly knowledge_document_quality: { readonly document_id: string | null; readonly default_days?: number | null };
-  readonly knowledge_search: { readonly tenant: string | null; readonly query_embedding?: BlockJson; readonly query_text?: string | null; readonly scopes?: BlockJson; readonly k?: number | null; readonly filter?: BlockJson; readonly collections?: (string)[] | null; readonly priority_order?: boolean | null; readonly model?: string | null; readonly ef_search?: number | null };
+  readonly knowledge_search: { readonly tenant: string | null; readonly query_embedding?: BlockJson; readonly query_text?: string | null; readonly scopes?: BlockJson; readonly k?: number | null; readonly filter?: BlockJson; readonly collections?: (string)[] | null; readonly priority_order?: boolean | null; readonly model?: string | null; readonly ef_search?: number | null; readonly audiences?: (string)[] | null; readonly min_similarity?: number | null; readonly neighbours?: number | null; readonly text_weight?: number | null };
   readonly label_version: { readonly version_id: string | null; readonly label: string | null };
   readonly last_sign_ins: { readonly p_users: (string)[] | null };
   readonly latest_observations: { readonly subject_type: string | null; readonly subject_id: string | null };
@@ -2354,6 +2356,7 @@ export interface BlockFunctionArguments {
   readonly set_accounting_rgs_mappings: { readonly tenant: string | null; readonly mappings: BlockJson };
   readonly set_active_stream: { readonly conversation: string | null; readonly stream_id?: string | null };
   readonly set_agent_skills: { readonly agent_id: string | null; readonly skills: BlockJson };
+  readonly set_ai_chat_summary: { readonly chat: string | null; readonly summary: string | null; readonly through_message_id: string | null };
   readonly set_ai_file_provenance: { readonly file_id: string | null; readonly ai_generated: boolean | null; readonly digital_source_type?: string | null; readonly c2pa_status?: string | null };
   readonly set_ai_message_embedding: { readonly chat_id: string | null; readonly message_id: string | null; readonly user_id: string | null; readonly tenant: string | null; readonly embedding: BlockJson; readonly model?: string | null };
   readonly set_ai_provider_file: { readonly file_id: string | null; readonly provider: string | null; readonly reference: string | null; readonly expires_at?: string | null };

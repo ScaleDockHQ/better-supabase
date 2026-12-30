@@ -77,20 +77,14 @@ describe("withTableTags", () => {
     });
   });
 
-  it("turns audit-reads, history and lifecycle tags into config", async () => {
+  it("turns audit-reads and history tags into config", async () => {
     const { name, key } = await first();
 
-    const config = resolveConfig(
-      { blocks: { "field-history": {}, pipelines: {} } },
-      "/tmp",
-    );
+    const config = resolveConfig({ blocks: { "field-history": {} } }, "/tmp");
 
     const next = withTableTags(
       config,
-      await tagged(
-        name,
-        "@bsb subject; audit-reads; history title body; lifecycle stage=status pipeline=deals",
-      ),
+      await tagged(name, "@bsb subject; audit-reads; history title body"),
     );
 
     expect(next.subjects[name]).toMatchObject({ table: key, auditReads: true });
@@ -98,29 +92,28 @@ describe("withTableTags", () => {
     expect(next.blocks["field-history"]?.on).toEqual({
       [name]: { fields: ["title", "body"] },
     });
-
-    expect(next.blocks["pipelines"]?.on).toEqual({
-      [name]: { stage: "status", pipeline: "deals" },
-    });
   });
 
-  it("adds the type to the blocks a subject tag names", async () => {
-    const { name } = await first();
+  it.each([
+    ["a map", { tags: {}, comments: {} }],
+    ["a list of names", ["tags", "comments"]],
+  ])(
+    "adds the type to the blocks a subject tag names, for %s",
+    async (_form, blocks) => {
+      const { name } = await first();
 
-    const config = resolveConfig(
-      { blocks: { tags: {}, comments: {} } },
-      "/tmp",
-    );
+      const config = resolveConfig({ blocks }, "/tmp");
 
-    const next = withTableTags(
-      config,
-      await tagged(name, "@bsb subject blocks=tags,comments,ghost"),
-    );
+      const next = withTableTags(
+        config,
+        await tagged(name, "@bsb subject blocks=tags,comments,ghost"),
+      );
 
-    expect(next.blocks["tags"]?.on).toEqual({ [name]: {} });
-    expect(next.blocks["comments"]?.on).toEqual({ [name]: {} });
-    expect(next.blocks["ghost"]).toBeUndefined();
-  });
+      expect(next.blocks["tags"]?.on).toEqual({ [name]: {} });
+      expect(next.blocks["comments"]?.on).toEqual({ [name]: {} });
+      expect(next.blocks["ghost"]).toBeUndefined();
+    },
+  );
 
   it("reads filled-by-trigger as the table's insertOptional columns", async () => {
     const { name } = await first();

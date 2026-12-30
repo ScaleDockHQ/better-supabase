@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block mail-sync@3 managed
--- @bsb-hash sha256:a0cccc1c678e28f09d3dce0822c49b8d141d5e7d7b0e7d08b976b2f56ae86369
+-- @bsb-hash sha256:7e5a34d8b689cc34d1d0331ae613e3e9c42e0818cc3fd0b8f002e931df40fa68
 -- Gmail, Outlook and other mailboxes synced per member through their own OAuth grant: threads and messages linked to the people and companies they involve, logged as email activities, and a record of the mail members send, with opens and clicks per message and per template version.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1401,6 +1401,19 @@ create trigger bsb_updated_at before update on "better_supabase"."mail_threads"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What mail-sync declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_mail_sync"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"mail-sync","level":4,"operations":{"read":"mail_sync.read","connect":"mail_sync.connect","send":"mail_sync.send","manage":"mail_sync.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_mail_sync"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_mail_sync"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block-data mail-sync
@@ -1418,7 +1431,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block mail-sync@3 managed
--- @bsb-hash sha256:af50de57cc421385393d7b219941c4a114f25881f357b8a384993f426e093e09
+-- @bsb-hash sha256:c88b601333ab16a0263ed92e7d6116634e3d7a8111b4ac72b0c1960385a84d19
 -- Gmail, Outlook and other mailboxes synced per member through their own OAuth grant: threads and messages linked to the people and companies they involve, logged as email activities, and a record of the mail members send, with opens and clicks per message and per template version.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2924,6 +2937,26 @@ create trigger bsb_updated_at before update on "better_supabase"."mail_threads"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What mail-sync declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_mail_sync"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"mail-sync","level":4,"operations":{"read":"mail_sync.read","connect":"mail_sync.connect","send":"mail_sync.send","manage":"mail_sync.manage"},"tables":[
+  {"name":"better_supabase.mail_accounts","table":"\"better_supabase\".\"mail_accounts\"","user":"user_id","tenant":"tenant_id","omit":["credential_ref"],"credentials":[{"column":"credential_ref","user":"user_id"}]},
+  {"name":"better_supabase.mail_threads","table":"\"better_supabase\".\"mail_threads\"","tenant":"tenant_id"},
+  {"name":"better_supabase.mail_messages","table":"\"better_supabase\".\"mail_messages\"","tenant":"tenant_id"},
+  {"name":"better_supabase.mail_tracked_links","table":"\"better_supabase\".\"mail_tracked_links\"","tenant":"tenant_id"},
+  {"name":"better_supabase.mail_tracking_events","table":"\"better_supabase\".\"mail_tracking_events\"","tenant":"tenant_id"},
+  {"name":"better_supabase.mail_thread_subjects","table":"\"better_supabase\".\"mail_thread_subjects\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_mail_sync"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_mail_sync"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.mail_threads deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"mail_thread","event_prefix":"mail_thread"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.mail_accounts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"mail_account","event_prefix":"mail_account"}');
@@ -2946,7 +2979,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block mail-sync@3 managed
--- @bsb-hash sha256:5313a2ba596341c3b8c6ebb9180f076db45876b52ec63c923ab627aeb4ca420a
+-- @bsb-hash sha256:63c01929fea20d0792947ebf645bbb5e1102a5554335abda00ad8a997d0f5359
 -- Gmail, Outlook and other mailboxes synced per member through their own OAuth grant: threads and messages linked to the people and companies they involve, logged as email activities, and a record of the mail members send, with opens and clicks per message and per template version.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4351,6 +4384,19 @@ create trigger bsb_updated_at before update on "app_private"."mail_threads"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What mail-sync declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_mail_sync"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"mail-sync","level":4,"operations":{"read":"mail_sync.read","connect":"mail_sync.connect","send":"mail_sync.send","manage":"mail_sync.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_mail_sync"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_mail_sync"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block-data mail-sync
@@ -4368,7 +4414,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block mail-sync@3 managed
--- @bsb-hash sha256:7875eb72e2f8799e2e3b560df2dfb0dbf4f4bb19192771013388ace6b64bd63f
+-- @bsb-hash sha256:7208315dd48a31bbf3de312515e4d702e9295861a760fd925928822952f33278
 -- Gmail, Outlook and other mailboxes synced per member through their own OAuth grant: threads and messages linked to the people and companies they involve, logged as email activities, and a record of the mail members send, with opens and clicks per message and per template version.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5768,6 +5814,19 @@ create trigger bsb_updated_at before update on "better_supabase"."mail_threads"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What mail-sync declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_mail_sync"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"mail-sync","level":4,"operations":{"read":"mail_sync.read","connect":"mail_sync.connect","send":"mail_sync.send","manage":"mail_sync.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_mail_sync"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_mail_sync"() to service_role;
+
 -- blocks.mail-sync.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5970,7 +6029,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block mail-sync@3 managed
--- @bsb-hash sha256:c9f40d257476ef164723fe162323c2aeb186db9545f1a7e87f119fc81ae234f0
+-- @bsb-hash sha256:4a1bc62c1e2d152781f96ce8d7a1d985fc3241f611f9c593e64cdb4b8972cde9
 -- Gmail, Outlook and other mailboxes synced per member through their own OAuth grant: threads and messages linked to the people and companies they involve, logged as email activities, and a record of the mail members send, with opens and clicks per message and per template version.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7355,6 +7414,19 @@ create trigger bsb_updated_at before update on "better_supabase"."mail_threads"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What mail-sync declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_mail_sync"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"mail-sync","level":4,"operations":{"read":"mail_sync.read","connect":"mail_sync.connect","send":"mail_sync.send","manage":"mail_sync.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_mail_sync"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_mail_sync"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block-data mail-sync
@@ -7372,7 +7444,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block mail-sync@3 managed
--- @bsb-hash sha256:7943599638dc8c3c89edcbc20d0c12f1122c93bec858e886a910a834933cc9ea
+-- @bsb-hash sha256:9263a1990ca1f386ef225711f986f0e547451e06f2490d98f3141628acec67cf
 -- Gmail, Outlook and other mailboxes synced per member through their own OAuth grant: threads and messages linked to the people and companies they involve, logged as email activities, and a record of the mail members send, with opens and clicks per message and per template version.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8771,6 +8843,19 @@ create trigger bsb_updated_at before update on "better_supabase"."mail_accounts"
 create trigger bsb_updated_at before update on "better_supabase"."mail_threads"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What mail-sync declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_mail_sync"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"mail-sync","level":4,"operations":{"read":"mail_sync.read","connect":"mail_sync.connect","send":"mail_sync.send","manage":"mail_sync.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_mail_sync"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_mail_sync"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync

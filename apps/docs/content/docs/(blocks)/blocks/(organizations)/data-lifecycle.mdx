@@ -34,7 +34,9 @@ hold a tenant's rows, and which the purge keeps. That covers memberships and
 permission overrides, profiles, settings, comments and activity,
 attachments, API keys, usage counters, events, quotas and history,
 notifications with their deliveries, subscriptions and preferences,
-onboarding progress, flag overrides, invitations, billing customers, SSO
+onboarding progress, flag overrides, invitations, the organization's
+profile and payment accounts, import references and issues, record views,
+kitchen stations, billing customers, SSO
 domains, providers and SCIM users and members, support sessions, invite
 codes, platform role assignments, outbox events, webhook endpoints,
 deliveries and secrets, incoming webhook endpoints, inbox tables,
@@ -42,7 +44,10 @@ announcement dismissals, waitlist entries and redemptions, AI provider
 keys, connectors and their grants, workflow credentials, chat installations
 and the audit trail. A module added in a later release joins exports and purges
 when you run `upgrade`, and a table you map to another name in
-`blocks.<name>.tables` is read under that name. The module's own export
+`blocks.<name>.tables` is read under that name. A block you install more than
+once is covered in every instance: with `tasks` installed again as
+`facilities`, the `maintenance_requests` table is exported and purged like
+`tasks`. The module's own export
 and deletion records stay out, API keys and webhook secrets are never
 exported, and incoming webhook endpoints and invitations are exported without
 their token hashes and secrets. Audit events are exported without the row
@@ -324,7 +329,9 @@ organization's export permission on top.
 The record's own row leaves out the columns the table's exports omit (its
 `omit` list and `omitPattern`) and every column whose name looks like a
 credential (`token`, `secret`, `_hash`, `password`, `api_key`,
-`license_key`), such as a share link token.
+`license_key`), such as a share link token. The views of a record that the
+share-links block keeps are exported without `viewer`, so an export doesn't
+say who looked at the record.
 
 Encrypted columns are decrypted through the table's `<table>_reveal`
 function as the caller, so the reads land in the audit trail when the table

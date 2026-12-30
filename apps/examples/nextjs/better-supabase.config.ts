@@ -634,6 +634,8 @@ export default defineConfig({
   },
   blocks: [
     { block: "updated-at", api: false },
+    // The contract hash each stamped migration records (ADR 1462).
+    { block: "database-signature", api: false },
     "read-sets",
     // What the database allows to be done to it. Nothing is recorded, so the
     // event triggers refuse nothing until `db policy set` writes a row.
@@ -779,7 +781,9 @@ export default defineConfig({
     // call and `ai-schedules` their schedules.
     "ai-chat",
     "ai-files",
-    "knowledge",
+    // A chunk is indexed in its own language: English and Dutch here, and the
+    // `simple` configuration for a chunk that names none.
+    { block: "knowledge", options: { languages: ["english", "dutch"] } },
     "memory",
     "agents",
     "connectors",

@@ -58,6 +58,21 @@ describe("table", () => {
     );
   });
 
+  it("names the replacement of the retired lifecycle feature", async () => {
+    const result = await run([
+      "table",
+      "invoices",
+      "enable",
+      "lifecycle",
+      "--cwd",
+      dir,
+    ]);
+
+    expect(result.code).not.toBe(0);
+    expect(JSON.stringify(result)).toContain("on=pipelines");
+    expect(await readFile(file(), "utf-8")).not.toContain("@bsb");
+  });
+
   it("writes nothing on a dry run and rejects unknown input", async () => {
     const dry = await run([
       "table",

@@ -4,7 +4,11 @@ import type { AiFile, AiFiles } from "../../../src/blocks/ai-files/index.ts";
 import type { Embedder } from "../../../src/blocks/knowledge/index.ts";
 import type { BlockTransport } from "../../../src/core/block-transport.ts";
 
-import { chunk, createKnowledge } from "../../../src/blocks/knowledge/index.ts";
+import {
+  chunk,
+  createKnowledge,
+  headingContext,
+} from "../../../src/blocks/knowledge/index.ts";
 import { AsyncResult } from "../../../src/core/result.ts";
 
 const AT = "2026-01-01T00:00:00Z";
@@ -71,69 +75,6 @@ const embedder = (
     },
   };
 };
-
-describe("chunk position", () => {
-  it("records offsets, the page and the heading above a chunk", () => {
-    const text = "# Intro\nalpha beta\n\n## Rates\ngamma delta\fpage two text";
-    const chunks = chunk(text, { size: 22, overlap: 0 });
-
-    expect(chunks[0]?.position?.heading).toBe("Intro");
-    expect(chunks.at(-1)?.position?.heading).toBe("Rates");
-    expect(chunks[0]?.position?.page).toBe(1);
-
-    const [second] = chunk("one\fpage two", { size: 8, overlap: 0 }).slice(-1);
-
-    expect(second?.position?.page).toBe(2);
-    expect(chunk("no pages")[0]?.position?.page).toBeUndefined();
-
-    for (const c of chunks) {
-      expect(text.slice(c.position?.start, c.position?.end)).toBe(c.content);
-    }
-  });
-});
-
-describe("chunk", () => {
-  it("breaks at paragraphs, lines, sentences and words", () => {
-    expect(chunk("")).toEqual([]);
-    expect(chunk("short text")).toEqual([
-      { content: "short text", tokens: 3, position: { start: 0, end: 10 } },
-    ]);
-
-    const paragraphs = chunk("aaaa aaaa\n\nbbbb bbbb", {
-      size: 12,
-      overlap: 0,
-    });
-
-    expect(paragraphs.map((c) => c.content)).toEqual([
-      "aaaa aaaa",
-      "bbbb bbbb",
-    ]);
-
-    const words = chunk("one two three four five six", {
-      size: 10,
-      overlap: 4,
-    });
-
-    expect(words.map((c) => c.content)).toEqual([
-      "one two",
-      "two three",
-      "four five",
-      "six",
-    ]);
-    expect(
-      chunk("abcdefghij", { size: 4, overlap: 0 }).map((c) => c.content),
-    ).toEqual(["abcd", "efgh", "ij"]);
-    expect(chunk("a\r\nb", { size: 10 }).map((c) => c.content)).toEqual([
-      "a\nb",
-    ]);
-  });
-
-  it("rejects a bad size or overlap", () => {
-    expect(() => chunk("x", { size: 0 })).toThrow(/size/);
-    expect(() => chunk("x", { size: 4, overlap: 4 })).toThrow(/overlap/);
-    expect(() => chunk("x", { overlap: -1 })).toThrow(/overlap/);
-  });
-});
 
 describe("createKnowledge", () => {
   it("creates, lists, gets, writes and removes documents", async () => {
@@ -284,6 +225,7 @@ describe("createKnowledge", () => {
     await knowledge
       .search({
         organizationId: "o1",
+        audience: "internal",
         query: "signed",
         scopes: [{ scope: "subject", type: "drive_node", id: "n1" }],
       })
@@ -699,6 +641,7 @@ describe("createKnowledge", () => {
     const hits = await knowledge
       .search({
         organizationId: "o1",
+        audience: "internal",
         query: "hello",
         scopes: [{ scope: "organization" }],
         k: 3,
@@ -711,9 +654,14 @@ describe("createKnowledge", () => {
         documentId: "d1",
         index: 0,
         content: "hello",
+        context: undefined,
+        language: undefined,
         metadata: {},
         title: "Notes",
+        source: undefined,
+        collectionId: undefined,
         score: 0.03,
+        similarity: undefined,
         chunkId: "d1#0",
         organizationId: undefined,
       },
@@ -728,10 +676,15 @@ describe("createKnowledge", () => {
       collections: undefined,
       priority_order: true,
       model: "m1",
+      audiences: ["internal"],
     });
 
     await knowledge
-      .search({ organizationId: "o1", query: { embedding: [1, 2] } })
+      .search({
+        organizationId: "o1",
+        audience: "internal",
+        query: { embedding: [1, 2] },
+      })
       .orThrow();
 
     expect(calls[1]?.args).toMatchObject({
@@ -740,7 +693,9 @@ describe("createKnowledge", () => {
       model: "m1",
     });
 
-    await knowledge.search({ organizationId: "o1", query: "" }).orThrow();
+    await knowledge
+      .search({ organizationId: "o1", audience: "internal", query: "" })
+      .orThrow();
 
     expect(calls[2]?.args).toMatchObject({
       query_embedding: undefined,
@@ -748,7 +703,7 @@ describe("createKnowledge", () => {
     });
 
     await createKnowledge({ transport })
-      .search({ organizationId: "o1", query: "hi" })
+      .search({ organizationId: "o1", audience: "internal", query: "hi" })
       .orThrow();
 
     expect(calls[3]?.args).toMatchObject({
@@ -760,6 +715,7 @@ describe("createKnowledge", () => {
     // A given embedding names its model, or the embedder's is used.
     const unpinned = await createKnowledge({ transport }).search({
       organizationId: "o1",
+      audience: "internal",
       query: { embedding: [1, 2] },
     });
 
@@ -770,6 +726,7 @@ describe("createKnowledge", () => {
     await createKnowledge({ transport })
       .search({
         organizationId: "o1",
+        audience: "internal",
         query: { embedding: [1, 2], model: "m9" },
       })
       .orThrow();
@@ -819,13 +776,13 @@ describe("embedder versions", () => {
     };
 
     await createKnowledge({ transport, embedder: v2 })
-      .search({ organizationId: "o1", query: "x" })
+      .search({ organizationId: "o1", audience: "internal", query: "x" })
       .orThrow();
 
     expect(calls[0]?.args).toMatchObject({ query_embedding: "[1,2]" });
 
     await createKnowledge({ transport, embedder: embedder() })
-      .search({ organizationId: "o1", query: "x" })
+      .search({ organizationId: "o1", audience: "internal", query: "x" })
       .orThrow();
 
     expect(calls[1]?.args).toMatchObject({ query_embedding: "[0,0.5]" });
@@ -838,7 +795,7 @@ describe("embedder versions", () => {
       transport,
       dimensions: 3,
       embedder: embedder(),
-    }).search({ organizationId: "o1", query: "x" });
+    }).search({ organizationId: "o1", audience: "internal", query: "x" });
 
     expect(result.ok).toBe(false);
     expect(JSON.stringify(result)).toContain("KNOWLEDGE_DIMENSION_MISMATCH");
@@ -851,7 +808,11 @@ describe("embedder versions", () => {
       knowledge_search: () => rows,
     });
 
-    const base = { organizationId: "o1", query: { text: "x" } } as const;
+    const base = {
+      organizationId: "o1",
+      audience: "internal",
+      query: { text: "x" },
+    } as const;
 
     const knowledge = createKnowledge({ transport, priorityOrder: false });
     const hits = await knowledge.search(base).orThrow();
@@ -862,6 +823,232 @@ describe("embedder versions", () => {
     await knowledge.search({ ...base, priorityOrder: true }).orThrow();
 
     expect(calls.at(-1)?.args).toMatchObject({ priority_order: true });
+  });
+});
+
+describe("search audience, similarity and neighbours", () => {
+  it("fails closed without an audience, before it calls the database", async () => {
+    const { transport, calls } = fakeTransport({ knowledge_search: () => [] });
+    const knowledge = createKnowledge({ transport });
+
+    const empty = await knowledge.search({
+      organizationId: "o1",
+      query: "x",
+      audience: [],
+    });
+
+    // SAFETY: a JavaScript caller can leave the audience out.
+    const missing = await knowledge.search({
+      organizationId: "o1",
+      query: "x",
+    } as unknown as Parameters<typeof knowledge.search>[0]);
+
+    expect(empty.ok ? undefined : empty.error.hint).toBe(
+      "KNOWLEDGE_AUDIENCE_REQUIRED",
+    );
+    expect(missing.ok ? undefined : missing.error.hint).toBe(
+      "KNOWLEDGE_AUDIENCE_REQUIRED",
+    );
+    expect(calls).toEqual([]);
+  });
+
+  it("passes the audiences, the floor, the neighbours and the text weight", async () => {
+    const { transport, calls } = fakeTransport({ knowledge_search: () => [] });
+    const knowledge = createKnowledge({ transport });
+
+    await knowledge
+      .search({
+        organizationId: "o1",
+        query: "x",
+        audience: ["internal", "customer"],
+        minSimilarity: 0.52,
+        neighbours: 1,
+        textWeight: 0.1,
+      })
+      .orThrow();
+
+    expect(calls[0]?.args).toMatchObject({
+      audiences: ["internal", "customer"],
+      min_similarity: 0.52,
+      neighbours: 1,
+      text_weight: 0.1,
+    });
+
+    await knowledge
+      .search({ organizationId: "o1", query: "x", audience: "customer" })
+      .orThrow();
+
+    expect(calls[1]?.args).toMatchObject({ audiences: ["customer"] });
+    expect(calls[1]?.args["min_similarity"]).toBeUndefined();
+  });
+
+  it("reads the similarity, the context, the source and the neighbours of a hit", async () => {
+    const { transport } = fakeTransport({
+      knowledge_search: () => [
+        {
+          document_id: "d1",
+          idx: 2,
+          chunk_id: "d1#2",
+          content: "Twenty five days a year.",
+          context: "Handbook > Leave",
+          language: "english",
+          metadata: {},
+          title: "Handbook",
+          source: "handbook.md",
+          collection_id: "c1",
+          score: 0.71,
+          similarity: 0.66,
+          neighbours: [
+            { idx: 1, chunk_id: "d1#1", content: "before" },
+            { idx: 3, chunk_id: "d1#3", content: "after" },
+          ],
+        },
+        {
+          document_id: "d2",
+          idx: 0,
+          content: "text only",
+          context: null,
+          metadata: null,
+          title: "Other",
+          score: 0.01,
+          similarity: null,
+        },
+      ],
+    });
+
+    const hits = await createKnowledge({ transport })
+      .search({ organizationId: "o1", query: "leave", audience: "internal" })
+      .orThrow();
+
+    expect(hits[0]).toMatchObject({
+      context: "Handbook > Leave",
+      language: "english",
+      source: "handbook.md",
+      collectionId: "c1",
+      similarity: 0.66,
+      neighbours: [
+        { index: 1, chunkId: "d1#1", content: "before" },
+        { index: 3, chunkId: "d1#3", content: "after" },
+      ],
+    });
+    expect(hits[1]).toMatchObject({
+      context: undefined,
+      similarity: undefined,
+      collectionId: undefined,
+    });
+    expect(hits[1]).not.toHaveProperty("neighbours");
+  });
+});
+
+describe("prepareChunks", () => {
+  it("gives each chunk the title and its heading as context", () => {
+    const text = "# Leave\nTwenty five days.\n\n# Handbook\nRead it all.";
+    const chunks = chunk(text, { size: 26, overlap: 0 });
+
+    const ready = headingContext({
+      // SAFETY: headingContext reads only the title.
+      document: { title: "Handbook" } as never,
+      text,
+      chunks: [...chunks, { content: "kept", context: "mine" }],
+    });
+
+    expect(ready.map((item) => item.context)).toEqual([
+      "Handbook > Leave",
+      "Handbook",
+      "mine",
+    ]);
+  });
+
+  it("runs before the chunks are written, for text and for a queued file", async () => {
+    const { transport, calls } = fakeTransport({
+      create_knowledge_document: () => documentRow({ title: "Handbook" }),
+      get_knowledge_document: () =>
+        documentRow({ file_id: "f1", title: "Handbook" }),
+      write_knowledge_chunks: () => documentRow(),
+    });
+
+    const read = vi.fn(() =>
+      AsyncResult.ok({
+        // SAFETY: the block reads only the file's id, name and media type.
+        file: {
+          id: "f1",
+          filename: "notes.md",
+          mediaType: "text/markdown",
+        } as AiFile,
+        data: new TextEncoder().encode("# Leave\nTwenty five days."),
+      }),
+    );
+
+    const seen: string[] = [];
+
+    const knowledge = createKnowledge({
+      transport,
+      // SAFETY: the block calls only files.read.
+      files: { files: { read } } as unknown as AiFiles,
+      prepareChunks: (input) => {
+        seen.push(input.document.title, input.text);
+
+        return headingContext(input).map((item) => ({
+          ...item,
+          language: "english",
+        }));
+      },
+    });
+
+    await knowledge.ingest
+      .text({
+        organizationId: "o1",
+        document: { title: "Handbook", text: "# Leave\nTwenty five days." },
+      })
+      .orThrow();
+
+    expect(seen).toEqual(["Handbook", "# Leave\nTwenty five days."]);
+    expect(calls.at(-1)).toMatchObject({
+      fn: "write_knowledge_chunks",
+      args: {
+        chunks: {
+          items: [
+            {
+              content: "# Leave\nTwenty five days.",
+              context: "Handbook > Leave",
+              language: "english",
+            },
+          ],
+        },
+      },
+    });
+
+    // SAFETY: the handler reads only attempts and maxAttempts.
+    const job = { attempts: 1, maxAttempts: 2 } as never;
+
+    await knowledge.ingestJob()(
+      { document_id: "d1" },
+      job,
+      new AbortController().signal,
+    );
+
+    expect(calls.at(-1)).toMatchObject({
+      fn: "write_knowledge_chunks",
+      args: { chunks: { items: [{ context: "Handbook > Leave" }] } },
+    });
+  });
+
+  it("returns the error a failing prepareChunks throws", async () => {
+    const { transport, calls } = fakeTransport({
+      create_knowledge_document: () => documentRow(),
+    });
+
+    const result = await createKnowledge({
+      transport,
+      prepareChunks: () => Promise.reject(new Error("no context model")),
+    }).ingest.text({
+      organizationId: "o1",
+      document: { title: "Notes", text: "alpha" },
+    });
+
+    expect(result.ok).toBe(false);
+    expect(JSON.stringify(result)).toContain("no context model");
+    expect(calls.map((call) => call.fn)).toEqual(["create_knowledge_document"]);
   });
 });
 
@@ -883,9 +1070,17 @@ describe("knowledge collections", () => {
     const created = await collections
       .create({
         organizationId: "o1",
-        collection: { name: "Handbook", visibility: "restricted", priority: 2 },
+        collection: {
+          name: "Handbook",
+          visibility: "restricted",
+          priority: 2,
+          audience: "customer",
+        },
       })
       .orThrow();
+
+    expect(created.audience).toBe("internal");
+    expect(calls[0]?.args).toMatchObject({ audience: "customer" });
 
     expect(created).toMatchObject({
       id: "c1",
@@ -985,6 +1180,7 @@ describe("knowledge collections", () => {
     await knowledge
       .search({
         organizationId: "o1",
+        audience: "internal",
         query: { text: "leave" },
         collections: ["c1"],
       })
@@ -1011,7 +1207,11 @@ describe("search hits under sql.tenantColumn", () => {
     });
 
     const hits = await createKnowledge({ transport })
-      .search({ organizationId: "o1", query: { text: "x" } })
+      .search({
+        organizationId: "o1",
+        audience: "internal",
+        query: { text: "x" },
+      })
       .orThrow();
 
     expect(hits[0]?.organizationId).toBe("o1");

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:85ec57840a01035146afe49a225c94cafb886fd5e86a5038d8c3ae8fc64e4a0e
+-- @bsb-hash sha256:d99f21ffd141f6e26401ef594d6bdb3ed322c820cf1fd86bb3dddf6795a2188a
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4368,6 +4368,19 @@ create trigger bsb_updated_at before update on "better_supabase"."discount_rules
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What catalog declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_catalog"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"catalog","level":3,"operations":{"manage":"catalog.manage","read":"catalog.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_catalog"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_catalog"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block-data catalog
@@ -4385,7 +4398,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:1d4e1bf2eab7ecccee77f9ab46ee7d343a37f1b0745a64bd9c4f87da2657ba84
+-- @bsb-hash sha256:41a770ef51f2a890c593e57a5c82f52370e89fd8db5fee7efe00e79ab85ea3d7
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9003,6 +9016,45 @@ create trigger bsb_updated_at before update on "better_supabase"."discount_rules
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What catalog declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_catalog"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"catalog","level":3,"operations":{"manage":"catalog.manage","read":"catalog.read"},"tables":[
+  {"name":"better_supabase.products","table":"\"better_supabase\".\"products\"","tenant":"tenant_id"},
+  {"name":"better_supabase.product_options","table":"\"better_supabase\".\"product_options\"","tenant":"tenant_id"},
+  {"name":"better_supabase.product_option_values","table":"\"better_supabase\".\"product_option_values\"","tenant":"tenant_id"},
+  {"name":"better_supabase.product_variants","table":"\"better_supabase\".\"product_variants\"","tenant":"tenant_id"},
+  {"name":"better_supabase.product_variant_values","table":"\"better_supabase\".\"product_variant_values\"","tenant":"tenant_id"},
+  {"name":"better_supabase.catalog_price_lists","table":"\"better_supabase\".\"catalog_price_lists\"","tenant":"tenant_id"},
+  {"name":"better_supabase.product_prices","table":"\"better_supabase\".\"product_prices\"","tenant":"tenant_id"},
+  {"name":"better_supabase.catalog_categories","table":"\"better_supabase\".\"catalog_categories\"","tenant":"tenant_id"},
+  {"name":"better_supabase.product_categories","table":"\"better_supabase\".\"product_categories\"","tenant":"tenant_id"},
+  {"name":"better_supabase.product_collections","table":"\"better_supabase\".\"product_collections\"","tenant":"tenant_id"},
+  {"name":"better_supabase.collection_products","table":"\"better_supabase\".\"collection_products\"","tenant":"tenant_id"},
+  {"name":"better_supabase.catalog_storefronts","table":"\"better_supabase\".\"catalog_storefronts\"","tenant":"tenant_id"},
+  {"name":"better_supabase.catalog_channels","table":"\"better_supabase\".\"catalog_channels\"","tenant":"tenant_id"},
+  {"name":"better_supabase.catalog_channel_products","table":"\"better_supabase\".\"catalog_channel_products\"","tenant":"tenant_id"},
+  {"name":"better_supabase.product_translations","table":"\"better_supabase\".\"product_translations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.product_variant_translations","table":"\"better_supabase\".\"product_variant_translations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.product_media","table":"\"better_supabase\".\"product_media\"","tenant":"tenant_id"},
+  {"name":"better_supabase.product_identifiers","table":"\"better_supabase\".\"product_identifiers\"","tenant":"tenant_id"},
+  {"name":"better_supabase.product_relations","table":"\"better_supabase\".\"product_relations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.supplier_items","table":"\"better_supabase\".\"supplier_items\"","tenant":"tenant_id"},
+  {"name":"better_supabase.supplier_item_mappings","table":"\"better_supabase\".\"supplier_item_mappings\"","tenant":"tenant_id"},
+  {"name":"better_supabase.product_bundle_items","table":"\"better_supabase\".\"product_bundle_items\"","tenant":"tenant_id"},
+  {"name":"better_supabase.discount_groups","table":"\"better_supabase\".\"discount_groups\"","tenant":"tenant_id"},
+  {"name":"better_supabase.discount_group_parties","table":"\"better_supabase\".\"discount_group_parties\"","tenant":"tenant_id"},
+  {"name":"better_supabase.discount_rules","table":"\"better_supabase\".\"discount_rules\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_catalog"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_catalog"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.products deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"product","event_prefix":"product"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.product_variants deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"product_variant","event_prefix":"product_variant"}');
@@ -9024,7 +9076,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:fe74c403ce3b76a81e169931d7844a5f755148c845c810476a5d51ad3f336ace
+-- @bsb-hash sha256:98b4ae3689b49bd6ee032c17acf513980f848e3c34604c70cf8885ee23e432d1
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13396,6 +13448,19 @@ create trigger bsb_updated_at before update on "app_private"."discount_rules"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What catalog declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_catalog"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"catalog","level":3,"operations":{"manage":"catalog.manage","read":"catalog.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_catalog"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_catalog"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block-data catalog
@@ -13413,7 +13478,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:5fb0d661f80522cc44f869a92fbb4edd864a9e3383987bb107c63d6bb48f57e8
+-- @bsb-hash sha256:07a7018a7e291b4080c2d4f194a6651add26766dc568603b75ca238412337e32
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17780,6 +17845,19 @@ create trigger bsb_updated_at before update on "better_supabase"."discount_rules
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What catalog declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_catalog"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"catalog","level":3,"operations":{"manage":"catalog.manage","read":"catalog.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_catalog"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_catalog"() to service_role;
+
 -- blocks.catalog.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -18524,7 +18602,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:b5a6ae042a55c648862cac686567ea680e23d8a8e1d13aaf282393ff45e01f18
+-- @bsb-hash sha256:1a49c36e04598a1d251dd39023e03ef3e3b34f0b2304414f6c7f7b7bc03c36df
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22869,6 +22947,19 @@ create trigger bsb_updated_at before update on "better_supabase"."discount_rules
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What catalog declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_catalog"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"catalog","level":3,"operations":{"manage":"catalog.manage","read":"catalog.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_catalog"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_catalog"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block-data catalog
@@ -22886,7 +22977,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:03600f9d3a4b96d254f57071bd867be2733394fb7881e4c243f82b8ffec36c50
+-- @bsb-hash sha256:8f198102362a824a683d1cad481c40844c3ba31edee704950b9530b8dc26ef63
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -27252,6 +27343,19 @@ create trigger bsb_updated_at before update on "better_supabase"."discount_group
 create trigger bsb_updated_at before update on "better_supabase"."discount_rules"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What catalog declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_catalog"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"catalog","level":3,"operations":{"manage":"catalog.manage","read":"catalog.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_catalog"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_catalog"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog

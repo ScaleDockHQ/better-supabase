@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:f91384bea515d7eef658c0611e664c36d559668d97f47bddd1dc80a4e652a187
+-- @bsb-hash sha256:1bfd600456cb8deddc6b2f80315213fec96565da81b89193a077f52c9b7d4eed
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -788,6 +788,19 @@ create trigger bsb_updated_at before update on "better_supabase"."review_stats"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What reviews declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_reviews"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"reviews","level":4,"operations":{"manage":"reviews.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_reviews"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_reviews"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block-data reviews
@@ -813,7 +826,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:6e1db245b602029a0cc4aa0b56db66448b4ef73f81b56d8304be20a315129e25
+-- @bsb-hash sha256:56c15b73321ba9e47a82b8d60780b44879f5de52c1f6a23556ab541a75e8fa75
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1698,6 +1711,22 @@ create trigger bsb_updated_at before update on "better_supabase"."review_stats"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What reviews declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_reviews"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"reviews","level":4,"operations":{"manage":"reviews.manage"},"tables":[
+  {"name":"better_supabase.reviews","table":"\"better_supabase\".\"reviews\"","user":"author_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.review_stats","table":"\"better_supabase\".\"review_stats\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_reviews"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_reviews"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.reviews deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"review","event_prefix":"review"}');
 
@@ -1726,7 +1755,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:18a86fc77b5938c9f5f68f9f54d375bb0837d454d20bb2d34f6285ec88eac793
+-- @bsb-hash sha256:b9dc050ce48ed9dc5aa9c4bdb1f793d6172f09e8e9b45c229ee4fb937cc5a4cb
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2518,6 +2547,19 @@ create trigger bsb_updated_at before update on "app_private"."review_stats"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What reviews declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_reviews"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"reviews","level":4,"operations":{"manage":"reviews.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_reviews"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_reviews"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block-data reviews
@@ -2543,7 +2585,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:81666d72058e7a8e432530f349e8d95d419a1eb1657f22a8d88d14796e9395ac
+-- @bsb-hash sha256:dccc411864b18ae084c6431ff544031c74f234d28a01f805e79954bc923fdac1
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3330,6 +3372,19 @@ create trigger bsb_updated_at before update on "better_supabase"."review_stats"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What reviews declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_reviews"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"reviews","level":4,"operations":{"manage":"reviews.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_reviews"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_reviews"() to service_role;
+
 -- blocks.reviews.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -3464,7 +3519,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:af02145b8fa6bea89388beb81aed13e2ca154873a5f46744d329cb8766d9be4b
+-- @bsb-hash sha256:11c65871109c2da24c8835def94891777d6ad456ccf8410fbf672c813ee15a96
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4248,6 +4303,19 @@ create trigger bsb_updated_at before update on "better_supabase"."review_stats"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What reviews declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_reviews"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"reviews","level":4,"operations":{"manage":"reviews.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_reviews"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_reviews"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block-data reviews
@@ -4273,7 +4341,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:3772f85e3ee9f369237e22d6093b4c927d0a218c445e49be2cbdda2a4b23575e
+-- @bsb-hash sha256:7512a71b31df0309168423f5f0db07f496a29054e97e707555ee064a6c003fdf
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5059,6 +5127,19 @@ create trigger bsb_updated_at before update on "better_supabase"."reviews"
 create trigger bsb_updated_at before update on "better_supabase"."review_stats"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What reviews declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_reviews"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"reviews","level":4,"operations":{"manage":"reviews.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_reviews"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_reviews"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews

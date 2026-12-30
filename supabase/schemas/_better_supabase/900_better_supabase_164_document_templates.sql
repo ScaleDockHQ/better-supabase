@@ -1,6 +1,6 @@
 -- better-supabase module: document-templates
 -- @bsb-block document-templates@2 managed
--- @bsb-hash sha256:55024bbca7564b6ebe2f9483bc1045f9fb836c3156a3abf482fbf53010539479
+-- @bsb-hash sha256:c6d4189bf005be26814b1379330ec95e49310ba8e2d930ce179f7b1c519fa63c
 -- Templates for invoices, credit notes, quotes, orders, dunning letters, delivery notes and statements per legal entity and language, reusable text blocks, one versioned variable contract per document type, and render_document, which returns the variables, the chosen template and its texts. An issued invoice or credit note is frozen with the template version it used, so rendering it again never changes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2377,6 +2377,27 @@ create trigger bsb_updated_at
   before update on "better_supabase"."document_text_blocks"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What document-templates declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_document_templates"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"document-templates","level":5,"operations":{"read":"document_templates.read","manage":"document_templates.manage"},"tables":[
+  {"name":"better_supabase.document_templates","table":"\"better_supabase\".\"document_templates\"","tenant":"tenant_id"},
+  {"name":"better_supabase.document_text_blocks","table":"\"better_supabase\".\"document_text_blocks\"","tenant":"tenant_id"},
+  {"name":"better_supabase.rendered_documents","table":"\"better_supabase\".\"rendered_documents\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_document_templates"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_document_templates"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

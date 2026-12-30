@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:406afb873a664518cd109b0f2faf81a8964070be1cd4af5062f67410379bc7e1
+-- @bsb-hash sha256:f8b2eddcdac2767c693360d030ae11a7f2c4bb2b1eeb9a563567e41859581e52
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1727,6 +1727,19 @@ create trigger bsb_updated_at before update on "better_supabase"."deals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What deals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_deals"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"deals","level":5,"operations":{"read":"deals.read","write":"deals.write","manage":"deals.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_deals"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_deals"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block-data deals
@@ -1744,7 +1757,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:06ba7ff6ee16e422648d976d7378f33f576fe9f016deb62103ba78e843638d73
+-- @bsb-hash sha256:250be7aeb9d6352f0d4b4f964e778e23236240ad8d331276fd56b4fe08c9796e
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3651,6 +3664,24 @@ create trigger bsb_updated_at before update on "better_supabase"."deals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What deals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_deals"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"deals","level":5,"operations":{"read":"deals.read","write":"deals.write","manage":"deals.manage"},"tables":[
+  {"name":"better_supabase.deals","table":"\"better_supabase\".\"deals\"","user":"owner_id","tenant":"tenant_id"},
+  {"name":"better_supabase.deal_contacts","table":"\"better_supabase\".\"deal_contacts\"","tenant":"tenant_id"},
+  {"name":"better_supabase.deal_members","table":"\"better_supabase\".\"deal_members\"","user":"user_id","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.deal_lines","table":"\"better_supabase\".\"deal_lines\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_deals"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_deals"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.deals deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"deal","event_prefix":"deal","archive_column":"archived_at"}');
 
@@ -3671,7 +3702,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:0edc483a6aea50f907a93cdf1552e54d78b9a4a1f6e962d3f1079824d69fff1c
+-- @bsb-hash sha256:c9c68c46fd284464faea2bf2f31f997c05f87708fd436b688d76a17be94110ac
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5402,6 +5433,19 @@ create trigger bsb_updated_at before update on "app_private"."deals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What deals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_deals"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"deals","level":5,"operations":{"read":"deals.read","write":"deals.write","manage":"deals.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_deals"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_deals"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block-data deals
@@ -5419,7 +5463,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:48efd50114addee665ba545d93c2eaa2ff9edf8986b9764fcc7f90e8a99ea30e
+-- @bsb-hash sha256:f9a1cfb46391e1a706d1a3573de2014b3cb31c6e79b35a1cf133c159114eaf06
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7145,6 +7189,19 @@ create trigger bsb_updated_at before update on "better_supabase"."deals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What deals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_deals"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"deals","level":5,"operations":{"read":"deals.read","write":"deals.write","manage":"deals.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_deals"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_deals"() to service_role;
+
 -- blocks.deals.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -7326,7 +7383,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:d421843024506f79d1bb1818f07a2f5ef6025a0d26176c5850077c1e4dd7c06f
+-- @bsb-hash sha256:d87a4eec5c696fe695eacb22bf4e1235685c49e7d877642bb6ff5ff31240c9e9
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9045,6 +9102,19 @@ create trigger bsb_updated_at before update on "better_supabase"."deals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What deals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_deals"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"deals","level":5,"operations":{"read":"deals.read","write":"deals.write","manage":"deals.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_deals"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_deals"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block-data deals
@@ -9062,7 +9132,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:a09caab8d7df43a0eec13da44204f28864f68fdde495a48f42ebbb3511ce910a
+-- @bsb-hash sha256:2527492290e5a637d46cf01ec2b6caf6df06b48bca578363b6f14250257bc8b9
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10787,6 +10857,19 @@ create index "deal_lines_tenant_idx" on "better_supabase"."deal_lines" ("org_id"
 create trigger bsb_updated_at before update on "better_supabase"."deals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What deals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_deals"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"deals","level":5,"operations":{"read":"deals.read","write":"deals.write","manage":"deals.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_deals"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_deals"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_091_deals.sql
 -- better-supabase module: deals

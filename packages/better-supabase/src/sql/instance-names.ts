@@ -9,7 +9,7 @@ import { isRenamedInstance } from "../config/instances.ts";
  */
 export function rendersOwnInstance(
   block: string,
-  layout: BlockSqlLayout,
+  layout: Pick<BlockSqlLayout, "instances">,
 ): boolean {
   const instances = Object.values(layout.instances ?? {});
 
@@ -24,7 +24,7 @@ export function rendersOwnInstance(
 /** The instances that install `block` under another name. */
 export function renamedInstances(
   block: string,
-  layout: BlockSqlLayout,
+  layout: Pick<BlockSqlLayout, "instances">,
 ): readonly ResolvedInstance[] {
   return Object.values(layout.instances ?? {}).filter(
     (instance) => instance.block === block && isRenamedInstance(instance),

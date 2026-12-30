@@ -1377,6 +1377,8 @@ export const PRESET_CATALOG: PresetCatalog = {
               "activeStream": "active_stream_id",
               "activeRun": "active_run_id",
               "lastMessageAt": "last_message_at",
+              "summary": "summary",
+              "summaryThrough": "summary_through_id",
               "createdAt": "created_at",
               "updatedAt": "updated_at",
               "search": "search_tsv"
@@ -15449,6 +15451,14 @@ export const PRESET_CATALOG: PresetCatalog = {
       }
     },
     {
+      "name": "database-signature",
+      "title": "Which contract the database matches",
+      "category": "database",
+      "requires": [],
+      "integrates": [],
+      "manifest": "database-signature"
+    },
+    {
       "name": "database-policies",
       "title": "Rules about how the database may change",
       "category": "database",
@@ -16755,6 +16765,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "AiChatSubject"
+        },
+        {
+          "name": "AiChatSummary"
         },
         {
           "name": "AiChatTreeActions"
@@ -19767,6 +19780,16 @@ export const PRESET_CATALOG: PresetCatalog = {
           ]
         }
       }
+    },
+    {
+      "name": "database-signature",
+      "sql": [
+        "database-signature"
+      ],
+      "category": "database",
+      "client": null,
+      "consumes": {},
+      "provides": []
     },
     {
       "name": "data-lifecycle",
@@ -40539,10 +40562,12 @@ export const PRESET_CATALOG: PresetCatalog = {
             "createdAt"
           ],
           "facets": [
-            "visibility"
+            "visibility",
+            "audience"
           ],
           "filters": [
-            "visibility"
+            "visibility",
+            "audience"
           ],
           "search": [
             "name",

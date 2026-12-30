@@ -1,6 +1,6 @@
 -- better-supabase module: document-links
 -- @bsb-block document-links@2 managed
--- @bsb-hash sha256:fcfb4acd6c0c23dc20d82314f26d49f7eb11137b52a4e5441d7426bd33345e0e
+-- @bsb-hash sha256:583ebc2b9d2438a4c2333ea20a7037ae0a0e398fa9280aa6aedb9ff3165bd1b2
 -- Links between documents with the open quantity of every source line: copy a quote to an order, an order to a delivery or an invoice in parts, refuse a copy that takes more than a line has left, hand the quantity back when the copy is cancelled, refuse to cancel a document while a live copy of it exists, and close a document without a ledger or stock effect instead of cancelling it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2215,6 +2215,26 @@ create policy bsb_tenant_scope_delete on "better_supabase"."document_closures"
   for delete
   to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What document-links declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_document_links"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"document-links","level":3,"operations":{"read":"document_links.read","link":"document_links.link","close":"document_links.close"},"tables":[
+  {"name":"better_supabase.document_links","table":"\"better_supabase\".\"document_links\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.document_closures","table":"\"better_supabase\".\"document_closures\"","user":"closed_by","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_document_links"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_document_links"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

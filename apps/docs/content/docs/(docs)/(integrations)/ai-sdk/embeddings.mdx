@@ -43,6 +43,7 @@ const result = streamText({
   messages,
   tools: {
     searchKnowledge: searchTool(knowledge, organizationId, {
+      audience: "internal",
       scopes: [{ scope: "organization" }, { scope: "chat", id: chatId }],
       onHits: (hits) => sources.push(...toSourceParts(hits)),
     }),
@@ -57,7 +58,11 @@ result's `id` and its trimmed content, while `onHits` still gets the full hits.
 `searchTool` gives the model a `query` input and returns up to `k` (8)
 chunks as `{ results: [{ id, title, content }] }`, with ids in the form
 `documentId#index` the model can cite. The search runs as the caller, so
-row level security decides what the model sees. `toSourceParts(hits)`
+row level security decides what the model sees, and `audience` decides which
+collections an answer may quote: `"internal"` for an assistant that answers
+staff, `"customer"` for one that answers customers (see
+[audiences](/docs/blocks/knowledge#audiences)). The option is required.
+`minSimilarity`, `textWeight` and `neighbours` pass through to the search. `toSourceParts(hits)`
 returns one `source-document` part per document, for the assistant
 message.
 
@@ -67,6 +72,7 @@ message.
 import { rerankWith } from "better-supabase/ai-sdk/embeddings";
 
 searchTool(knowledge, organizationId, {
+  audience: "internal",
   k: 20,
   rerank: rerankWith("cohere/rerank-v3.5", { topN: 5 }),
 });

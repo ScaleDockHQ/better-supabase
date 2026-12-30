@@ -6,17 +6,15 @@ import type {
   WorkflowNodeKindInfo,
 } from "./graph.ts";
 
+import { branchesOn, validateGraph, waitsOn } from "./graph-validate.ts";
 import {
   approved,
-  branchesOn,
   conditionOf,
   durationMs,
   evaluateCondition,
   isBuiltinNodeKind,
   isGraphRecord,
   topologicalOrder,
-  validateGraph,
-  waitsOn,
 } from "./graph.ts";
 
 /** The record a run belongs to. */

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:befbc2cdb11e16fea8b7766b24112a79c5e820f9586e4062d78f239230aba2a6
+-- @bsb-hash sha256:098a3c606cbbe9125ccb1d89ae071b84a2b333460fedb82b0aa1ecf5a07b6002
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2120,6 +2120,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."deadlines" as restri
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What deadlines declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_deadlines"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"deadlines","level":3,"operations":{"read":"deadlines.read","write":"deadlines.write","manage":"deadlines.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_deadlines"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_deadlines"() to service_role;
+
 -- Deprecated since 0.56.0: use better_supabase.evaluate_deadlines(content, facts, as_of, group_key); removed in 0.58.
 create or replace function "better_supabase"."evaluate_deadline_rule"(rule jsonb, facts jsonb)
 returns jsonb
@@ -2176,7 +2189,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:862cb56eae974bc3d8279299d2bef816aa4711d351a6c9d5989a3cf721ff50ad
+-- @bsb-hash sha256:a5833ca477305696f592539fd502328eab803b1862d1f4e6f2757304027149b1
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4324,6 +4337,21 @@ create policy bsb_tenant_scope_delete on "better_supabase"."deadlines" as restri
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What deadlines declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_deadlines"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"deadlines","level":3,"operations":{"read":"deadlines.read","write":"deadlines.write","manage":"deadlines.manage"},"tables":[
+  {"name":"better_supabase.deadlines","table":"\"better_supabase\".\"deadlines\"","user":"satisfied_by","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_deadlines"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_deadlines"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.deadlines deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"deadline","event_prefix":"deadline"}');
 
@@ -4383,7 +4411,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:348ab4d962c0932f277c43c2ae79796c915437156f82a05e8033a68562c85244
+-- @bsb-hash sha256:109db901b37feb6aa197318b1409af04ec5e132a9c52fb9c6dfd6dbf75bc048a
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6507,6 +6535,19 @@ create policy bsb_tenant_scope_delete on "app_private"."deadlines" as restrictiv
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What deadlines declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_deadlines"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"deadlines","level":3,"operations":{"read":"deadlines.read","write":"deadlines.write","manage":"deadlines.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_deadlines"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_deadlines"() to service_role;
+
 -- Deprecated since 0.56.0: use better_supabase.evaluate_deadlines(content, facts, as_of, group_key); removed in 0.58.
 create or replace function "app_private"."evaluate_deadline_rule"(rule jsonb, facts jsonb)
 returns jsonb
@@ -6563,7 +6604,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:e63fad743edfe09ac4163e0bcbb82531ba30f9943b19fc8b22ba93a77177b35f
+-- @bsb-hash sha256:313646f54718b1dec215aa27df475dd03e47278e975d90d79da0effbb259675b
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8682,6 +8723,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."deadlines" as restri
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What deadlines declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_deadlines"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"deadlines","level":3,"operations":{"read":"deadlines.read","write":"deadlines.write","manage":"deadlines.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_deadlines"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_deadlines"() to service_role;
+
 -- Deprecated since 0.56.0: use better_supabase.evaluate_deadlines(content, facts, as_of, group_key); removed in 0.58.
 create or replace function "better_supabase"."evaluate_deadline_rule"(rule jsonb, facts jsonb)
 returns jsonb
@@ -8868,7 +8922,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:5c441307ad68f7b90bf9ddcf1f9c85e37c990819a15b056fa79b5f278236cc10
+-- @bsb-hash sha256:884de8aeb3419b9358a1c4919032ef4bc16ea401209c7d370e98202baba02c24
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10979,6 +11033,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."deadlines" as restri
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What deadlines declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_deadlines"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"deadlines","level":3,"operations":{"read":"deadlines.read","write":"deadlines.write","manage":"deadlines.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_deadlines"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_deadlines"() to service_role;
+
 -- Deprecated since 0.56.0: use better_supabase.evaluate_deadlines(content, facts, as_of, group_key); removed in 0.58.
 create or replace function "better_supabase"."evaluate_deadline_rule"(rule jsonb, facts jsonb)
 returns jsonb
@@ -11035,7 +11102,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:cd49ab26f96e64c80616dc731ae04bb3413ecef89cb73559dd942fc65a6c125f
+-- @bsb-hash sha256:32c65a6b664b01b5afd0614b4c29b2e0eca3b177573a2b52923f2c769cd9cbc9
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13153,6 +13220,19 @@ create policy bsb_tenant_scope_update on "better_supabase"."deadlines" as restri
 create policy bsb_tenant_scope_delete on "better_supabase"."deadlines" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What deadlines declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_deadlines"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"deadlines","level":3,"operations":{"read":"deadlines.read","write":"deadlines.write","manage":"deadlines.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_deadlines"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_deadlines"() to service_role;
 
 -- Deprecated since 0.56.0: use better_supabase.evaluate_deadlines(content, facts, as_of, group_key); removed in 0.58.
 create or replace function "better_supabase"."evaluate_deadline_rule"(rule jsonb, facts jsonb)

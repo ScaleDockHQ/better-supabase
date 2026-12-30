@@ -87,7 +87,9 @@ async function runAgent(
     temperature: 0,
     tools: { lookup: lookup(execute) },
     stopWhen: isStepCount(3),
-    providerOptions: gatewayOptions({ organizationId: "o1", chatId: "chat1" }),
+    providerOptions: gatewayOptions({
+      context: { organizationId: "o1", chatId: "chat1" },
+    }),
     telemetry: {
       functionId: "agent:a1",
       integrations: [
@@ -175,8 +177,10 @@ describe("genAiTelemetry", () => {
       model: agentModel(),
       prompt: SECRET,
       providerOptions: gatewayOptions({
-        organizationId: "o1",
-        tags: ["downgraded-from:openai/gpt-5"],
+        context: {
+          organizationId: "o1",
+          tags: ["downgraded-from:openai/gpt-5"],
+        },
       }),
       telemetry: {
         integrations: [

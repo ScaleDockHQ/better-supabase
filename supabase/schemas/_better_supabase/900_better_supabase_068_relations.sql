@@ -1,6 +1,6 @@
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
--- @bsb-hash sha256:0dc476897a6f0b082ae6fce00b7a1915a267f0e9f92e7628feda4ec267aad16e
+-- @bsb-hash sha256:e467e23ef1f3023f09fb96cbf249f0bc40096ca53b6c75378a972af9c6e6152a
 -- Typed links between subjects (blocks, parent, relates, or your own kinds), with inverse names, cycle checks, one-target kinds, walks and rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1090,6 +1090,25 @@ create policy bsb_tenant_scope_delete on "better_supabase"."relations"
   for delete
   to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What relations declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_relations"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"relations","level":3,"operations":{"read":"relations.read","manage":"relations.manage"},"tables":[
+  {"name":"better_supabase.relations","table":"\"better_supabase\".\"relations\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_relations"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_relations"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

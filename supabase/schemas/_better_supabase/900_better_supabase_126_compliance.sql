@@ -1,6 +1,6 @@
 -- better-supabase module: compliance
 -- @bsb-block compliance@4 managed
--- @bsb-hash sha256:02e0511ca7766f7c0cf6195d23be0ec46221786a473c6120e1d1f11923801e27
+-- @bsb-hash sha256:a54a9ac023f41f28de0d8cf975b50f714d371f9b58262de37cee73550b9d695f
 -- Compliance frameworks and their controls, evidence linked to controls (attachments or notes, with a validity date), recurring evidence tasks with assignees and an overdue state, a status rollup per framework, and policies published as frozen versions that members acknowledge through the acknowledgements block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2277,6 +2277,29 @@ create trigger bsb_updated_at
   before update on "better_supabase"."compliance_policies"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What compliance declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_compliance"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"compliance","level":5,"operations":{"read":"compliance.read","manage":"compliance.manage","collect":"compliance.collect"},"tables":[
+  {"name":"better_supabase.control_frameworks","table":"\"better_supabase\".\"control_frameworks\"","tenant":"tenant_id"},
+  {"name":"better_supabase.controls","table":"\"better_supabase\".\"controls\"","tenant":"tenant_id"},
+  {"name":"better_supabase.control_evidence","table":"\"better_supabase\".\"control_evidence\"","user":"collected_by","tenant":"tenant_id"},
+  {"name":"better_supabase.evidence_tasks","table":"\"better_supabase\".\"evidence_tasks\"","tenant":"tenant_id"},
+  {"name":"better_supabase.compliance_policies","table":"\"better_supabase\".\"compliance_policies\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_compliance"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_compliance"() to service_role;
 
 create trigger "bsb_search_control_index"
   after insert or delete on "better_supabase"."controls"

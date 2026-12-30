@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:8688da73ddea198db49e4367c79109fdc70f746907b52fef763ced181be1e69f
+-- @bsb-hash sha256:5772976aa15a30b0cd7a0f9f1c85887e51d298ac9c686b30d3fbe4c684d2ecfa
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4187,6 +4187,19 @@ create trigger bsb_updated_at before update on "better_supabase"."milestones"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What tasks declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_tasks"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"tasks","level":5,"operations":{"read":"tasks.read","write":"tasks.write","manage":"tasks.manage","share":"tasks.share"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_tasks"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_tasks"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block-data tasks
@@ -4204,7 +4217,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:264be77b5a1862ae3126e68fe99bb78d33fa53533c7dd295312ad45ac1d75a0f
+-- @bsb-hash sha256:378163f7eda33d30bbccfe7d476fb384ecc8d760044c5700f4323b01058d57bf
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9036,6 +9049,33 @@ create trigger bsb_updated_at before update on "better_supabase"."milestones"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What tasks declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_tasks"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"tasks","level":5,"operations":{"read":"tasks.read","write":"tasks.write","manage":"tasks.manage","share":"tasks.share"},"tables":[
+  {"name":"better_supabase.tasks","table":"\"better_supabase\".\"tasks\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.task_claims","table":"\"better_supabase\".\"task_claims\"","user":"holder_id","tenant":"tenant_id","export":false},
+  {"name":"better_supabase.task_specification_lines","table":"\"better_supabase\".\"task_specification_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.task_blockers","table":"\"better_supabase\".\"task_blockers\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.task_holds","table":"\"better_supabase\".\"task_holds\"","tenant":"tenant_id"},
+  {"name":"better_supabase.task_material_lines","table":"\"better_supabase\".\"task_material_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.task_checklist_items","table":"\"better_supabase\".\"task_checklist_items\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.task_assignees","table":"\"better_supabase\".\"task_assignees\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.projects","table":"\"better_supabase\".\"projects\"","tenant":"tenant_id"},
+  {"name":"better_supabase.iterations","table":"\"better_supabase\".\"iterations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.milestones","table":"\"better_supabase\".\"milestones\"","tenant":"tenant_id"},
+  {"name":"better_supabase.iteration_cadences","table":"\"better_supabase\".\"iteration_cadences\"","tenant":"tenant_id"},
+  {"name":"better_supabase.iteration_snapshots","table":"\"better_supabase\".\"iteration_snapshots\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_tasks"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_tasks"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.tasks deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"task","event_prefix":"task","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.projects deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"project","event_prefix":"project","archive_column":"archived_at"}');
@@ -9073,7 +9113,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:776df030a3ce450bd90776a00eb06c4d73c76142c03ac25341075b46d2857060
+-- @bsb-hash sha256:4608e015df51f8bda2fd713223157d522b47c1691e6275fef16d38c4cc900338
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13264,6 +13304,19 @@ create trigger bsb_updated_at before update on "app_private"."milestones"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What tasks declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_tasks"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"tasks","level":5,"operations":{"read":"tasks.read","write":"tasks.write","manage":"tasks.manage","share":"tasks.share"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_tasks"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_tasks"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block-data tasks
@@ -13281,7 +13334,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:0946dc5e5baefb7fcef7e24513a25e06595c6435607965d428e241a36bf23355
+-- @bsb-hash sha256:173e83c8f2a54c3b16ae28a600bfed1242470ab236fa2cd8da5206d817355547
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17467,6 +17520,19 @@ create trigger bsb_updated_at before update on "better_supabase"."milestones"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What tasks declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_tasks"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"tasks","level":5,"operations":{"read":"tasks.read","write":"tasks.write","manage":"tasks.manage","share":"tasks.share"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_tasks"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_tasks"() to service_role;
+
 -- blocks.tasks.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -18027,7 +18093,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:6912a6ee6d15cd021e2b2ac51dcdd52ce26e42b451fe27d4a3c251daf81e1c1e
+-- @bsb-hash sha256:2cd8da6e63386bc21185d4184c27067807bd2c10fadb0fffb35e8c3c2eadcca0
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22198,6 +22264,19 @@ create trigger bsb_updated_at before update on "better_supabase"."milestones"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What tasks declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_tasks"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"tasks","level":5,"operations":{"read":"tasks.read","write":"tasks.write","manage":"tasks.manage","share":"tasks.share"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_tasks"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_tasks"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block-data tasks
@@ -22215,7 +22294,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:337b4b80ac6f5e0d2cea2404aacb5829d2207f16737873e0a47f546b5135bd41
+-- @bsb-hash sha256:ad86957ebb07896da9fc5936d78672e1f895e2ce271ee2d2085ff5ea7263575f
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -26400,6 +26479,19 @@ create trigger bsb_updated_at before update on "better_supabase"."projects"
 create trigger bsb_updated_at before update on "better_supabase"."milestones"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What tasks declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_tasks"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"tasks","level":5,"operations":{"read":"tasks.read","write":"tasks.write","manage":"tasks.manage","share":"tasks.share"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_tasks"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_tasks"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks

@@ -1,5 +1,127 @@
 # Changelog
 
+## 0.130.0 (2026-12-29)
+
+- The accounting block keeps booking after year-end and after a period closes.
+
+  - The first document or reversal dated after the last accounting period opens the next fiscal year. Before, documents stayed drafts from the first day of the new year without a message, and voiding an invoice or reversing a payment failed with `ACCOUNTING_PERIOD_NOT_FOUND`.
+  - A document dated in a closed or locked period, or on or before the lock date, books on the first day after the lock date in the next open period. Before, its entry stayed a draft. The tax code and exchange rate still come from the document's date, and the tax report counts it in the period it books in. Set the `accounting` option `closedPeriods: "draft"` to keep the old behavior.
+  - A reversal that falls in a closed period books in the next open period instead of failing with `ACCOUNTING_PERIOD_CLOSED`.
+
+  Entries that are drafts already stay drafts. Open the fiscal year and post them, or call `postEntry`.
+
+  Run `better-supabase upgrade`, then generate and apply a migration.
+- Breaking: a knowledge search names the audience it answers for, and the knowledge, memory and audit blocks close six retrieval gaps.
+
+  Knowledge (`better-supabase/blocks/knowledge`, SQL module version 11):
+
+  - Breaking: `knowledge.search` needs `audience`, one audience or several. A collection has an `audience` (`internal` by default, a lowercase slug such as `customer`), a document outside every collection counts as `internal`, and `knowledge_search` reads only the collections of the audiences the search names. The filter is in SQL and applies to every caller, the service role included, next to row level security. A search without an audience fails with `KNOWLEDGE_AUDIENCE_REQUIRED`, and naming `collections` does not read past the audience.
+  - Breaking: `searchTool(knowledge, organizationId, options)` of `better-supabase/ai-sdk/embeddings` needs `options.audience`, `createAgentRuntime({ knowledge })` needs `knowledge.options.audience`, and `supabaseMemory({ knowledge })` of `better-supabase/eve` needs `knowledgeAudience`.
+  - Breaking: the text half of a search matches a chunk that holds any term of the question and ranks by how many it holds, instead of every term. Next to a query embedding a text match needs at least half of the terms. Operators and quotes in a question are read as words.
+  - Breaking: `knowledge_search` has four more arguments (`audiences`, `min_similarity`, `neighbours`, `text_weight`) and `create_knowledge_collection` has `audience`; the shorter signatures are dropped.
+  - A chunk has a `language`, the text search configuration its `tsv` is built with. The new `languages` option lists the configurations next to `textSearch`, and a question is parsed once per language and matched with the parse of each chunk's own. A language outside the list fails with `KNOWLEDGE_LANGUAGE`.
+  - A hit carries `similarity`, the cosine similarity of its vector to the question, next to the fused `score`, and `context`, `language`, `source` and `collectionId`. `minSimilarity` drops the hits under a floor before `k` applies, so a question without an answer returns no hit.
+  - `textWeight` fuses by score (`similarity + textWeight * share of terms held`) instead of by rank, which keeps a closer vector ahead of the best text match. On our evaluation set of 48 questions rank fusion has an MRR of 0.960 and a text weight from 0.02 to 0.2 has 0.984, both with a recall of 1.000 in the first five hits.
+  - `neighbours` adds up to five chunks before and after each hit, from the same document.
+  - A chunk has a `context`, a short prefix that is embedded and indexed with the content and returned next to it. `prepareChunks` on `createKnowledge` sets it (and the language) before the chunks are written, in `ingest.text`, `ingest.file` and `ingestJob()`, and `headingContext` fills it with the document title and the nearest heading.
+
+  Memory (`better-supabase/blocks/memory`, SQL module version 8):
+
+  - `memory.archival.search` takes a list of up to 20 namespaces in `ns` and searches them as one set, such as the user's own and the organization's. Every namespace is checked as before, all of them belong to the one tenant of the call, and the service role may name one user per search. An empty list fails with `MEMORY_NAMESPACE`.
+
+  Audit (SQL module version 18):
+
+  - Audit entries leave out every `vector`, `halfvec`, `sparsevec` and `tsvector` column of a table, without an `ignore` list, for row and statement triggers and for columns added after the table was registered. An update that changes only such columns leaves no entry. `better_supabase.audit_vector_columns(regclass)` lists the columns.
+
+  To migrate, run `better-supabase upgrade`, then generate and apply a migration, and pass `audience` to every knowledge search. The upgrade guide has the steps.
+
+## 0.129.0 (2026-12-29)
+
+- `better-supabase/database` adds `createDatabase()`, a client that can't run a query until you bind a role: `database.as(claims)`, `asAnon()` or `asService()`. Over direct Postgres the bound `db` has the repositories, a typed SQL builder (`db.$sql`) with joins, aggregates, subqueries, `with` queries, set operations and writes, streams through a server-side cursor, and `db.$transaction()` with savepoints. Over PostgREST it has the repositories, and the rest is a type error. Plugins such as `memberships` and `trash` scope every table in a `$sql` statement.
+- Breaking: the Workflow SDK and Chat SDK integrations close eight gaps and drop the chat scheduler, and the AI SDK entry gets one prompt cache option, one gateway builder, one usage set and composable turn blocks.
+
+  Workflow SDK (`better-supabase/workflow-sdk` and the Supabase World):
+
+  - A run key belongs to a tenant. `startOnce` in one tenant no longer returns the run another tenant started with the same key. `WorkflowRunKeys.claim`, `set` and `release` and `runForKey` take the tenant, and the `workflow-sdk` SQL module is at version 12.
+  - `wakeOnApproval` throws `ApprovalWakeMissedError` when a request decided in the last 30 seconds (`retryMissedForMs`) has no hook yet, so the outbox delivers the event again instead of acknowledging a wake nobody received. `ApprovalOutcomeEvent.createdAt` is required, and `waitForApproval` takes `decided` to read a decision made before its hook existed.
+  - `cancelRuns` and `cancelTenantRuns` share one result, `{ cancelled, settled, failed }`, return a `Result`, use the World's `cancelMany` when it has one, and take `mirror` to record the runs as `cancelled` in the `workflows` module. `CancelTenantRunsResult` is gone.
+  - `startFor` with a `hook` repeats a start the World could not confirm (`WorkflowStartError`) with the same token, three times at most. `startOnce` rejects for a bad option instead of throwing when called.
+  - The Supabase World runs its start-up checks once, on the first queued message, so they also run when nothing calls `world.start()`. With a `pool` it reads the pooler mode from the pool's options, and throws when they name no connection string and no port unless you set `connection`.
+  - `startForThread` starts at most one run per thread and returns the running one otherwise, `threadRun` finds it, and `resumeThreadHook` resumes a hook of it, such as the stop hook of a durable turn. `threadRunToken` is the hook token they share.
+  - `better-supabase/workflow-sdk/world` no longer exports the World's internals: `deriveRunKey`, `parseKeyRing`, `parseMasterKey`, `RingKey`, `ringKeyFor`, `runCreatedAt`, `signDelivery`, `verifyDelivery`, `isServerless` and `resolveFlowUrl`. `usesTransactionPooler` stays in `better-supabase/postgres`.
+  - The tested `eve` range starts at 1.29.0 (`>=1.29.0 <2`).
+
+  Chat SDK (`better-supabase/chat-sdk`):
+
+  - `chatWebhookPipeline` stores a delivery without an `externalId` under a hash of the adapter and the body, so a platform retry is handled once.
+  - `deliver` never posts a reply twice when the bookkeeping fails after the platform accepted the post. It skips a reply that is already `sent`, `delivered` or `read`, and calls `onUnrecorded` when the post could not be recorded.
+  - The inbox adapter's `stream` posts the text it has when the source throws, with `metadata.stream_interrupted`, then rethrows the source's error. With a stream store it used to post the partial text as a complete reply and resolve.
+  - `stateScheduler`, `scheduledAdapter`, their types, `maintain`'s `scheduled` option and `posted` count are gone. Post later with a delayed queue job or a workflow `sleep`.
+  - `withThreadLease` and `acquireThreadLease` hold a thread for one answer at a time: they wait up to `waitMs`, renew and release, and fail with `ThreadLeaseBusyError` or `ThreadLeaseLostError`.
+  - `stopOnAction` wires a stop button (`INBOX_STOP_ACTION`) to your stop function, and the inbox adapter takes `onStop`.
+  - `inboxTurnStore` implements the `TurnStore` contract of `better-supabase/ai-sdk` over an inbox conversation, so a durable turn claims the conversation's stream, posts its answer once per message id and releases the stream.
+  - `whatsappReplyState` reads whether the 24-hour window is `open`, needs a `template` or is `closed`, and `WHATSAPP_WINDOW_MS` is the window. Both come with `whatsappWindowOpen` from the WhatsApp helpers.
+  - `inboxTurnStop` stops the turn of an inbox thread from a stop button: it resumes the run's stop hook, and a stop that arrives before the turn claimed the conversation comes back from `inboxTurnStore({ stops })` as `stopRequested`. `resumeThreadHook` resolves to `{ runId, resumed }`, so a caller can tell a run without its hook from a thread without a run.
+  - `inboxTurnStore({ edit: false })` keeps the first post of an answer, for a channel that cannot edit a sent message.
+  - Posts that `stateScheduler` still holds are not moved and never go out after the upgrade. Let them go out on the old release, or re-create them as delayed queue jobs; the upgrade guide has the steps.
+
+  AI SDK (`better-supabase/ai-sdk` and its subpaths):
+
+  - Breaking: `gatewayOptions({ context, options, keys, promptCache, downgrade, policy })` is the one gateway builder. `governedGatewayOptions`, `downgradedGatewayOptions`, `byokOptions` and `tenantGatewayOptions` are gone, and `gatewayOptions` no longer takes the context as its first argument. With a `policy` it returns a `Result`.
+  - Breaking: `usageOf`, `usageEntries`, `runRelease` and `costBackfill` are the one usage and cost set. `gatewayCostOf`, `gatewayCostEntries`, `gatewayRunRelease`, `gatewayCostBackfill`, `costUsage` and the `GatewayCost*` types are gone. `usageEntries` writes `ai.cost` and `ai.market_cost` (`COST_METERS`) without a `meters.cost` name.
+  - Breaking: the cost of a run is the sum of all its steps. `usageOf` reads `usage` and `steps` instead of `finalStep`, `totalUsage` and `providerMetadata`, and the results of `createAssistant` runs and generation routes carry `steps`. `usageEntries` also writes the cache read, cache write and reasoning token meters.
+  - Breaking: the payload of `costBackfill` is `{ generationIds, runId, organizationId }`, and `onGiveUp` gets a list of ids.
+  - Breaking: `createWorkflowAgentRuntime` needs `check`, a `"use step"` function that calls `workflowAgentCheck`, so a replay reads the recorded answer instead of asking the authorizer again. `durableTurn` needs `sleep` for the deadline of an approval wait, seven days by default, after which pending approvals are denied.
+  - Breaking: `Assistant.prepare` claims the chat before it stores the user message and returns `streamId`, `runId`, `messageId` and `displaced`. `generateId` on `durableChat` is gone.
+  - Breaking: `mergeGatewayPolicies` returns an error when the app and the organization pin different regions.
+  - A cached answer reports no usage, cost or generation id. A flagged message whose moderation record can't be written stops the turn.
+  - `promptCache` is one option on `gatewayOptions`, `createAssistant`, `durableChat`, `createAgentRuntime` and `createWorkflowAgentRuntime`: the gateway's `caching`, a `sessionId` from the chat id, a pinned `toolOrder`, and markers on the last pinned tool and the first system message. `markTools`, `systemMessages`, `cacheMarker` and `resolvePromptCache` do the same for your own `streamText` call.
+  - Breaking: `withMemory(memory, organizationId)` returns the memory as system messages instead of appending it to an instructions string, and `createAgentRuntime` sends the app's `instructions` and the agent's own as two system messages.
+  - Breaking: `compact` on `createAgentRuntime` needs `afterInputTokens` and prunes once at that threshold instead of on every step. `createCompactor` is the same as a `prepareStep` helper.
+  - `createAssistant({ summary })` summarizes a long chat at a threshold and keeps the summary on the chat (`chats.setSummary`), and `appendContextMessage` adds per-turn context only when its digest changed.
+  - The `ai-chat` SQL module is at version 11: `ai_messages.native` is `json` so a stored message keeps its key order, `ai_chats` has `summary` and `summary_through_id`, and a workflow's claim of a stream records its run id and answers `stop_requested`.
+  - The turn blocks `startTurn`, `claimTurn`, `stopSignal`, `streamTurn`, `persistStep`, `settleTurn`, `awaitApprovals` and `turnInbox` compose a durable turn of your own. They write through the `TurnStore` contract, which `aiChatTurnStore` implements on the AI chat block.
+  - Breaking: the step function of `durableTurn` follows `TurnStore`. The steps are `claim`, `save`, `requestApprovals`, `decisions`, `expireApprovals` and `release`, their inputs name the chat `threadId`, and `durableSteps`, `saveMessagesStep` and the `DurableStep*` types are gone (`aiChatTurnStore` and the `TurnStep*` types replace them). `DurableTurnResult` has `owned`.
+  - `durableTurn` claims the chat for its workflow run in its first step, releases each pass with its own cost, takes `persistSteps`, and hands the agent an `inbox`. `durableChat` has `steer(id, text, context)` and resumes through `resumeUIStreamResponse` with the stream store as the fallback.
+  - `createWorkflowAgentRuntime` takes `prepareCall`, `prepareStep`, `telemetry`, `promptCache` and `settings`.
+  - `toolManifest` and `rebuildTools` carry a tool set across the step boundary as plain JSON, and `meteredStep` records the cost of one model call under an idempotency key. `meterUsage` records the usage `streamTurn` returns for an agent without a chat, and `stopSignal` also takes an `AbortSignal`.
+  - `better-supabase/testing` has `expectCacheReuse`, `expectStablePromptPrefix` and `promptPrefixDifference`.
+  - The library is built and tested with `ai` 7.1.21, `@ai-sdk/gateway` 4.0.181 and `@ai-sdk/workflow` 2.0.143.
+  - `cacheMiddleware` keys a call by the gateway options that choose what may answer (`models`, `only`, `order`, `inferenceRegion` and the rest) and leaves out only `user`, `tags`, `quotaEntityId`, `sessionId`, `sessionAffinity` and `caching`. An organization pinned to a region no longer shares an entry with a call that has another pin or none. Entries written with routing options are read again after their next write.
+
+  Run `better-supabase upgrade`, then generate and apply a migration.
+- A token whose `kid` is missing from `SUPABASE_JWKS` is now checked against the JWKS URL (`SUPABASE_JWKS_URL`, else the project's well-known URL), with the same cache and 30 second refetch cooldown as a server without inline keys. Before, a signing key rotation failed every token signed with the new key until the variable was refilled.
+
+  Tokens whose `kid` the variable holds still verify without a fetch. When the URL can't be reached, the inline keys decide as before. Keys passed as `auth.jwks` are never looked up anywhere else, so pass them there for a server that must not fetch. `verifierFingerprint` now includes that URL.
+
+  `toServerEnv` still passes the inline keys to `@supabase/server` as they are, so `withSupabase({ env: toServerEnv(env) })` verifies with those alone.
+- An invoice's accounting entry now books the revenue and tax the invoice itself counted per tax rate. `accounting_invoice_lines` split the invoice's totals over the rates with weights of its own, which left out a line's `discountAmount` and `fixedTax` and weighed prices that include tax as if they didn't. The entry balanced and its totals were right, but an invoice with several rates and any of these put part of its revenue or tax under the wrong rate. The same goes for the expense and deductible tax of a purchase bill.
+
+  The entry now reads `invoice_totals_by_rate`, so it agrees with the invoice's tax lines. With `totals: "app"` the totals the app stores are still split over those rates in proportion. A purchase bill still books one expense line per set of line dimensions, and now one tax line per rate.
+
+  Tax on a tax code without an account now books to the account of the `tax_payable` role, or `tax_receivable` on a purchase bill. It went to `suspense` even when those roles had an account, and `accounting_tax_report` then counted the tax as part of the base and reported a tax of 0. For such a code the report now counts a line on either role's account as tax.
+
+  Run `better-supabase upgrade`, then generate and apply a migration. It changes new entries only: entries booked before it keep their amounts. If you file tax from the ledger, compare the revenue and tax lines of your posted `invoice` entries with `accounting_invoice_lines`, look for tax on the suspense account, and correct the periods that differ.
+- `better-supabase config operations` and `blockOperations(config)` return the operations of blocks the config lists by name, such as `blocks: ["subscriptions"]`. They returned nothing for that form unless `sql` set a default such as `sql.schema`.
+
+  Four other readers skipped blocks listed by name and now treat both forms the same:
+
+  - `blockFunction` from `better-supabase/sql` returns the function's name instead of `undefined`, so doctor's check for drifted open invoice items runs.
+  - Doctor BS353 reports conversion and relation links that no installed block records.
+  - Doctor BS427 reports a `gen.functions.<name>.notNull` entry the block already declares.
+  - `gen` types the results a block declares as never null without `| null`, for example those of `dispatch_webhook`.
+- `createPostgres()` refuses a statement sent on a transaction's client after that transaction ended. Such a statement ran on the pooled connection without the role and claims. A connection the server closes between two statements of a transaction now fails that transaction with the server's reason; before, the unhandled `error` event could stop the process.
+- `search`, `search_page`, `search_recents` and `search_favorites` check what the caller may read in one `can_subjects` call per type. Postgres could repeat that call for every match when it joined the result with a nested loop, so a search over a type with a costly policy could take seconds. The results are the same.
+
+  Run `better-supabase upgrade`, then generate and apply a migration.
+- Purging an organization and exporting its data no longer stop with "permission denied". `data_export_rows` and `purge_organization` run as `service_role`, and that role had no grant on some of the tables they read and delete from: tables of leases, rentals, contracts, catalog bundles, inventory, tasks, collections, owner statements, status actions and support sessions. Each of those tables now grants `service_role` `select` and `delete`, and nothing to `anon` or `authenticated`.
+
+  The purge also no longer fails on document links, printed documents and the lines of an approved expense report. Their guards still refuse every other delete.
+
+  `blocks.<name>.api` no longer writes an entry point for an internal helper of a block whose entity you renamed; `upgrade` drops one an earlier version wrote.
+
+  Run `better-supabase upgrade`, then generate and apply a migration.
+
 ## 0.128.0 (2026-12-27)
 
 - **Breaking:** the CLI prints errors in the same format as the runtime, `SerializedError` from `better-supabase/errors`.

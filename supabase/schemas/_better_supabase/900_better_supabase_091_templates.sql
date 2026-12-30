@@ -1,6 +1,6 @@
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
--- @bsb-hash sha256:20a5d9021104c964daea34c5a9868d6e50ceee2b488b8feaacabde7b1c39a7c0
+-- @bsb-hash sha256:f55dd437900924b240eeb01d345dbf8d29a66cd08d69cfb6b7ff8907ed84b058
 -- Typed, versioned templates (system starters and tenant forks) that create records, with merge fields and workflows started on each record they create.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2376,6 +2376,28 @@ create trigger bsb_updated_at
   before update on "better_supabase"."template_schedules"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What templates declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_templates"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"templates","level":3,"operations":{"read":"templates.read","apply":"templates.apply","manage":"templates.manage"},"tables":[
+  {"name":"better_supabase.templates","table":"\"better_supabase\".\"templates\"","tenant":"tenant_id"},
+  {"name":"better_supabase.template_applications","table":"\"better_supabase\".\"template_applications\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.template_schedules","table":"\"better_supabase\".\"template_schedules\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.template_schedule_runs","table":"\"better_supabase\".\"template_schedule_runs\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_templates"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_templates"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

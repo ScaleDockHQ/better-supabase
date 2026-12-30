@@ -22,7 +22,10 @@ import {
 
 const result = streamText({
   model,
-  instructions: await withMemory(INSTRUCTIONS, memory, organizationId),
+  instructions: [
+    { role: "system", content: INSTRUCTIONS },
+    ...(await withMemory(memory, organizationId)),
+  ],
   messages,
   tools: {
     memory: memoryTool(memory, organizationId),
@@ -37,9 +40,11 @@ model. A failed command comes back to the model as text that starts with
 `Error:`, so it can try again instead of ending the run. `recallTool`
 searches archival memory and returns up to `k` (5) facts.
 
-`withMemory` appends the caller's core memory files to the instructions
-and labels them as notes, not instructions. Without memory, or when it
-can't be read, the instructions come back unchanged.
+`withMemory` returns the caller's core memory files as system messages,
+labelled as notes, not instructions. Put them after your own instructions:
+the static text stays the first bytes of every prompt, so new memory does
+not end the [prompt cache](/docs/ai-sdk/prompt-cache) for it. Without
+memory, or when it can't be read, the list is empty.
 
 Pass a namespace as the last argument to keep memory per agent or chat:
 `memoryTool(memory, organizationId, { scope: "agent", agentId })`.

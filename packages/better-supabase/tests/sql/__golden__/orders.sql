@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block orders@7 managed
--- @bsb-hash sha256:0c06dd297f4e1552c4b11d5734a76a778f1f86005f8fc7e42702a8cf776f8cd9
+-- @bsb-hash sha256:505a95bce6ad84389041fdcbc49ee52f45cdc348ca3ef9591d9ef72f3521ece5
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3257,6 +3257,19 @@ create trigger bsb_updated_at before update on "better_supabase"."order_payments
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What orders declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_orders"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"orders","level":4,"operations":{"manage":"orders.manage","read":"orders.read","prepare":"orders.prepare","overrideCredit":"orders.override_credit"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_orders"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_orders"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block-data orders
@@ -3274,7 +3287,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block orders@7 managed
--- @bsb-hash sha256:f9f70515ca1b9224a2a11799a696249c8847321fa9528d103ffc7628ae765fac
+-- @bsb-hash sha256:8378cfa7e61d9d387fc503eba087e1f1615019f24ec502b1cca2ae05921cb1bb
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7073,6 +7086,31 @@ create trigger bsb_updated_at before update on "better_supabase"."order_payments
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What orders declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_orders"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"orders","level":4,"operations":{"manage":"orders.manage","read":"orders.read","prepare":"orders.prepare","overrideCredit":"orders.override_credit"},"tables":[
+  {"name":"better_supabase.carts","table":"\"better_supabase\".\"carts\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.cart_lines","table":"\"better_supabase\".\"cart_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.order_shipping_rates","table":"\"better_supabase\".\"order_shipping_rates\"","tenant":"tenant_id"},
+  {"name":"better_supabase.orders","table":"\"better_supabase\".\"orders\"","tenant":"tenant_id"},
+  {"name":"better_supabase.order_lines","table":"\"better_supabase\".\"order_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.order_payments","table":"\"better_supabase\".\"order_payments\"","tenant":"tenant_id"},
+  {"name":"better_supabase.order_fulfillments","table":"\"better_supabase\".\"order_fulfillments\"","tenant":"tenant_id"},
+  {"name":"better_supabase.order_fulfillment_lines","table":"\"better_supabase\".\"order_fulfillment_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.order_returns","table":"\"better_supabase\".\"order_returns\"","tenant":"tenant_id"},
+  {"name":"better_supabase.order_return_lines","table":"\"better_supabase\".\"order_return_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.order_refunds","table":"\"better_supabase\".\"order_refunds\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_orders"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_orders"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.orders deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"order","event_prefix":"order"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.carts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"cart","event_prefix":"cart"}');
@@ -7094,7 +7132,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block orders@7 managed
--- @bsb-hash sha256:dd6dbb985da66d635fda20c58dac7c30553404c52b50a59018dff0d3b3567cb2
+-- @bsb-hash sha256:af53310118ef8594db88318f5021c4e38533e2bb511f80160e7c041a85146d70
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10355,6 +10393,19 @@ create trigger bsb_updated_at before update on "app_private"."order_payments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What orders declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_orders"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"orders","level":4,"operations":{"manage":"orders.manage","read":"orders.read","prepare":"orders.prepare","overrideCredit":"orders.override_credit"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_orders"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_orders"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block-data orders
@@ -10372,7 +10423,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block orders@7 managed
--- @bsb-hash sha256:b6aca0c6077fc36f5197d5fd84380123b5e81f63fb0bc43ebf9c8bd203ef9d8f
+-- @bsb-hash sha256:332038a264da42d97c9f109ada46a198b98e8f07dd67f0aef79ad7b2231d641a
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13628,6 +13679,19 @@ create trigger bsb_updated_at before update on "better_supabase"."order_payments
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What orders declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_orders"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"orders","level":4,"operations":{"manage":"orders.manage","read":"orders.read","prepare":"orders.prepare","overrideCredit":"orders.override_credit"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_orders"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_orders"() to service_role;
+
 -- blocks.orders.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -13987,7 +14051,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block orders@7 managed
--- @bsb-hash sha256:fffaf59ec18edb3db9ef4877f6df96f928361b8867261246f2d1c90f786c98d1
+-- @bsb-hash sha256:213738825b7fd8cf7c64e9bc00fa60a787399efedbdcb168df7c0153b7cbc6a6
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17069,6 +17133,19 @@ create trigger bsb_updated_at before update on "better_supabase"."order_payments
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What orders declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_orders"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"orders","level":4,"operations":{"manage":"orders.manage","read":"orders.read","prepare":"orders.prepare","overrideCredit":"orders.override_credit"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_orders"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_orders"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block-data orders
@@ -17086,7 +17163,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block orders@7 managed
--- @bsb-hash sha256:920c763825e941e5b2dbac9e5f7c241df65fb7e5ee4b980ad8e3df51f5f9485e
+-- @bsb-hash sha256:f4f03663bfb5bb0fbc3812b3ecdb1fc2359beb6991021308a5ebe9bff65483bc
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -20341,6 +20418,19 @@ create trigger bsb_updated_at before update on "better_supabase"."orders"
 create trigger bsb_updated_at before update on "better_supabase"."order_payments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What orders declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_orders"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"orders","level":4,"operations":{"manage":"orders.manage","read":"orders.read","prepare":"orders.prepare","overrideCredit":"orders.override_credit"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_orders"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_orders"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_084_orders.sql
 -- better-supabase module: orders

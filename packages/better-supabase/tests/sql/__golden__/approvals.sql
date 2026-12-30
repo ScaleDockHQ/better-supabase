@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:85ba3871b42bfe5aa48530bc9305f84cf1797fcda5325aceb47d1e0657a46f47
+-- @bsb-hash sha256:d3af457dda63d3d7be012777727ccbb129edb28b1ea600f754a65f8ac9e8f891
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2294,6 +2294,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."approval_items" as r
 -- don't start with it.
 create index "approval_decisions_tenant_idx" on "better_supabase"."approval_decisions" ("tenant_id");
 
+-- What approvals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_approvals"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"approvals","level":3,"operations":{"read":"approvals.read","request":"approvals.request","manage":"approvals.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_approvals"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_approvals"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block-data approvals
@@ -2354,7 +2367,7 @@ rollback;
 -- ==== with every module: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:9464ea7763f141d3aea6d371e0235101aa5c3270d528347442dcf4b28c079107
+-- @bsb-hash sha256:f76cc9e54d87f69ca133ffd6d3fe20af576adac50b8409c581b6ad79b35af6f5
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5078,6 +5091,25 @@ create policy bsb_tenant_scope_delete on "better_supabase"."approval_items" as r
 -- don't start with it.
 create index "approval_decisions_tenant_idx" on "better_supabase"."approval_decisions" ("tenant_id");
 
+-- What approvals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_approvals"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"approvals","level":3,"operations":{"read":"approvals.read","request":"approvals.request","manage":"approvals.manage"},"tables":[
+  {"name":"better_supabase.approval_requests","table":"\"better_supabase\".\"approval_requests\"","user":"requested_by","tenant":"tenant_id","restore":false,"record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.approval_decisions","table":"\"better_supabase\".\"approval_decisions\"","user":"approver","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.approval_items","table":"\"better_supabase\".\"approval_items\"","user":"decided_by","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.approval_links","table":"\"better_supabase\".\"approval_links\"","user":"approver","tenant":"tenant_id","export":false,"restore":false,"omit":["token_hash"]},
+  {"name":"better_supabase.approval_policies","table":"\"better_supabase\".\"approval_policies\"","user":"created_by","tenant":"tenant_id","restore":false}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_approvals"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_approvals"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.approval_requests deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"approval","event_prefix":"approval"}');
 
@@ -5141,7 +5173,7 @@ rollback;
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:44309ab512fae8710b029c90fa5efce5275e303b1d78600d4afaed62ec3bcf35
+-- @bsb-hash sha256:9228ecd4d0b371624495736f391a24f7a0435cd0b2b623f8f376dbeacf826e47
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7439,6 +7471,19 @@ create policy bsb_tenant_scope_delete on "app_private"."approval_items" as restr
 -- don't start with it.
 create index "approval_decisions_tenant_idx" on "app_private"."approval_decisions" ("tenant_id");
 
+-- What approvals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_approvals"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"approvals","level":3,"operations":{"read":"approvals.read","request":"approvals.request","manage":"approvals.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_approvals"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_approvals"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block-data approvals
@@ -7499,7 +7544,7 @@ rollback;
 -- ==== api schema: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:b4d30ede5e6a35d7013047a7596a0efc5bccf6a09a8cad4190a3c957330ac6a9
+-- @bsb-hash sha256:8fe8347e22c67923f9bc7f02a2345206ffee79a23e49173da6ac56ebd0129f05
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9792,6 +9837,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."approval_items" as r
 -- don't start with it.
 create index "approval_decisions_tenant_idx" on "better_supabase"."approval_decisions" ("tenant_id");
 
+-- What approvals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_approvals"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"approvals","level":3,"operations":{"read":"approvals.read","request":"approvals.request","manage":"approvals.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_approvals"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_approvals"() to service_role;
+
 -- blocks.approvals.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -10140,7 +10198,7 @@ rollback;
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:8ac234a8e7f72872535b91b783a6fa9ed03223fb8d1fb53a2b5014a385e366a2
+-- @bsb-hash sha256:d0fdd40e7dfc24b671fd17292d48e5a052f2c4a92747afc745dd96af264ca30a
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12429,6 +12487,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."approval_items" as r
 -- don't start with it.
 create index if not exists "approval_decisions_tenant_idx" on "better_supabase"."approval_decisions" ("tenant_id");
 
+-- What approvals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_approvals"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"approvals","level":3,"operations":{"read":"approvals.read","request":"approvals.request","manage":"approvals.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_approvals"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_approvals"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block-data approvals
@@ -12489,7 +12560,7 @@ rollback;
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:42bb00668ea59e71ae536529dfc23ba7454168b6d759d69e8ad632b34e9dc98d
+-- @bsb-hash sha256:c41d864c0e85e9eecc2793773ef8da2688c1d7e3f635bee6145781e12d18f9a5
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14781,6 +14852,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."approval_items" as r
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "approval_decisions_tenant_idx" on "better_supabase"."approval_decisions" ("org_id");
+
+-- What approvals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_approvals"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"approvals","level":3,"operations":{"read":"approvals.read","request":"approvals.request","manage":"approvals.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_approvals"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_approvals"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals

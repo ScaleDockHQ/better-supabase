@@ -629,6 +629,244 @@ describe("createAiChat", () => {
     });
   });
 
+  it("reports the run a claim took over from", async () => {
+    const { chat } = fake({
+      claim_ai_chat_stream: {
+        claimed: true,
+        stream_id: "s2",
+        run_id: "r2",
+        displaced: {
+          run_id: "r1",
+          stream_id: "s1",
+          engine: "workflow",
+          external_run_id: "wrun_1",
+        },
+      },
+    });
+
+    expect(
+      await chat.runs.claim({ chatId: "c1", streamId: "s2" }).orThrow(),
+    ).toEqual({
+      claimed: true,
+      streamId: "s2",
+      runId: "r2",
+      displaced: {
+        runId: "r1",
+        streamId: "s1",
+        engine: "workflow",
+        externalRunId: "wrun_1",
+      },
+    });
+
+    const plain = fake();
+
+    expect(
+      await plain.chat.runs.claim({ chatId: "c1", streamId: "s1" }).orThrow(),
+    ).toEqual({ claimed: true, streamId: "s1", runId: "r1" });
+  });
+
+  it("reports a stop the user asked for while the run started", async () => {
+    const { server, chat } = fake({
+      claim_ai_chat_stream: {
+        claimed: true,
+        stream_id: "s1",
+        run_id: "r1",
+        stop_requested: true,
+      },
+    });
+
+    expect(
+      await chat.runs
+        .claim({
+          chatId: "c1",
+          streamId: "s1",
+          engine: "workflow",
+          externalRunId: "wrun_1",
+        })
+        .orThrow(),
+    ).toEqual({
+      claimed: true,
+      streamId: "s1",
+      runId: "r1",
+      stopRequested: true,
+    });
+    expect(lastArgs(server)).toMatchObject({ external_run_id: "wrun_1" });
+  });
+
+  it("keeps a chat's summary through the service role", async () => {
+    const { user, server, chat } = fake({
+      set_ai_chat_summary: true,
+      get_ai_chat: {
+        ...chatRow,
+        summary: "They talked about invoices.",
+        summary_through_id: "m2",
+      },
+    });
+
+    expect(
+      await chat.chats
+        .setSummary({
+          chatId: "c1",
+          summary: "They talked about invoices.",
+          throughMessageId: "m2",
+        })
+        .orThrow(),
+    ).toBe(true);
+    expect(user).not.toHaveBeenCalled();
+    expect(lastArgs(server)).toEqual({
+      chat: "c1",
+      summary: "They talked about invoices.",
+      through_message_id: "m2",
+    });
+
+    await chat.chats.setSummary({ chatId: "c1", summary: null }).orThrow();
+
+    expect(lastArgs(server)).toEqual({
+      chat: "c1",
+      summary: null,
+      through_message_id: null,
+    });
+
+    expect((await chat.chats.get("c1").orThrow()).summary).toEqual({
+      text: "They talked about invoices.",
+      throughMessageId: "m2",
+    });
+
+    // A summary without the message it covers can't replace any message.
+    const half = fake({ get_ai_chat: { ...chatRow, summary: "Only text." } });
+
+    expect((await half.chat.chats.get("c1").orThrow()).summary).toBeUndefined();
+  });
+
+  it("decides approvals together and claims the turn they settle", async () => {
+    const { user, server, chat } = fake({
+      decide_ai_tool_approvals: {
+        continued: true,
+        chat_id: "c1",
+        stream_id: "s2",
+        run_id: "r2",
+        external_run_id: "wrun_1",
+        message_id: "m2",
+        approvals: [approvalRow],
+      },
+    });
+
+    const decided = await chat.approvals
+      .decideAll({
+        chatId: "c1",
+        decisions: [
+          { approvalId: "ap1", approved: true, reason: "ok" },
+          { approvalId: "ap2", approved: false },
+        ],
+      })
+      .orThrow();
+
+    expect(decided.turn).toEqual({
+      continued: true,
+      resumed: false,
+      chatId: "c1",
+      streamId: "s2",
+      runId: "r2",
+      externalRunId: "wrun_1",
+      messageId: "m2",
+      displaced: undefined,
+    });
+    expect(decided.approvals.map((approval) => approval.decision)).toEqual([
+      "approved",
+    ]);
+    expect(lastArgs(user)).toEqual({
+      chat: "c1",
+      decisions: [
+        { approval_id: "ap1", approved: true, reason: "ok" },
+        { approval_id: "ap2", approved: false, reason: null },
+      ],
+    });
+    expect(server).not.toHaveBeenCalled();
+  });
+
+  it("says why a decision did not continue the turn", async () => {
+    const waiting = fake({
+      decide_ai_tool_approvals: {
+        continued: false,
+        reason: "pending",
+        pending: 2,
+        approvals: [],
+      },
+    });
+
+    expect(
+      (
+        await waiting.chat.approvals
+          .decideAll({
+            chatId: "c1",
+            decisions: [{ approvalId: "ap1", approved: true }],
+          })
+          .orThrow()
+      ).turn,
+    ).toEqual({ continued: false, reason: "pending", pending: 2 });
+
+    // An answer the client does not know is read as "not durable", so the
+    // caller never resumes a turn the database did not claim.
+    const odd = fake({
+      decide_ai_tool_approvals: { continued: true, reason: "new" },
+    });
+
+    expect(
+      await odd.chat.approvals
+        .decideAll({
+          chatId: "c1",
+          decisions: [{ approvalId: "ap1", approved: true }],
+        })
+        .orThrow(),
+    ).toEqual({
+      turn: { continued: false, reason: "not_durable", pending: 0 },
+      approvals: [],
+    });
+  });
+
+  it("continues a turn from an approval decided elsewhere", async () => {
+    const { user, server, chat } = fake({
+      continue_ai_chat_turn: {
+        continued: true,
+        resumed: true,
+        chat_id: "c1",
+        stream_id: "s2",
+        run_id: "r2",
+        external_run_id: "wrun_1",
+        message_id: null,
+        displaced: { run_id: "r0", engine: "ai-sdk" },
+      },
+    });
+
+    expect(
+      await chat.runs.continueTurn({ approvalId: "ap1" }).orThrow(),
+    ).toEqual({
+      continued: true,
+      resumed: true,
+      chatId: "c1",
+      streamId: "s2",
+      runId: "r2",
+      externalRunId: "wrun_1",
+      messageId: undefined,
+      displaced: {
+        runId: "r0",
+        streamId: undefined,
+        engine: "ai-sdk",
+        externalRunId: undefined,
+      },
+    });
+    expect(lastArgs(server)).toEqual({ approval_id: "ap1" });
+    expect(user).not.toHaveBeenCalled();
+
+    const done = fake({
+      continue_ai_chat_turn: { continued: false, reason: "continued" },
+    });
+
+    expect(
+      await done.chat.runs.continueTurn({ approvalId: "ap1" }).orThrow(),
+    ).toEqual({ continued: false, reason: "continued", pending: 0 });
+  });
+
   it("opens and answers pending inputs", async () => {
     const { user, server, chat } = fake();
 

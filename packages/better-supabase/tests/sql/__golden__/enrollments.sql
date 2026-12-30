@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_036_enrollments.sql
 -- better-supabase module: enrollments
 -- @bsb-block enrollments@1 managed
--- @bsb-hash sha256:1a48b693a484080043871c1dacad6383cb640e76a30f3b1f0dd60742efee9bb6
+-- @bsb-hash sha256:985b6cbcc055092518a1b1b6983508220ca3fbdb3e06981b8c65a425a5c3ae2b
 -- Programs of steps per organization, and enrollments of a party, a member or any subject in them with step progress and completion. Onboarding checklists run on it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1449,6 +1449,19 @@ create trigger bsb_updated_at before update on "better_supabase"."enrollments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What enrollments declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_enrollments"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"enrollments","level":3,"operations":{"read":"enrollments.read","enroll":"enrollments.enroll","manage":"enrollments.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_enrollments"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_enrollments"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_036_enrollments.sql
 -- better-supabase module: enrollments
 -- @bsb-block-data enrollments
@@ -1466,7 +1479,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_036_enrollments.sql
 -- better-supabase module: enrollments
 -- @bsb-block enrollments@1 managed
--- @bsb-hash sha256:ce9590b500d43c36eb90356c517221d3bc1e06fe45dfd9f00ce2833ac43db1e3
+-- @bsb-hash sha256:ab633627c372932fa1d27092ee65d4e0c44721c3cbd948336f16fd06e5fce741
 -- Programs of steps per organization, and enrollments of a party, a member or any subject in them with step progress and completion. Onboarding checklists run on it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3039,6 +3052,23 @@ create trigger bsb_updated_at before update on "better_supabase"."enrollments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What enrollments declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_enrollments"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"enrollments","level":3,"operations":{"read":"enrollments.read","enroll":"enrollments.enroll","manage":"enrollments.manage"},"tables":[
+  {"name":"better_supabase.enrollment_programs","table":"\"better_supabase\".\"enrollment_programs\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.enrollments","table":"\"better_supabase\".\"enrollments\"","user":"user_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.enrollment_steps","table":"\"better_supabase\".\"enrollment_steps\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_enrollments"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_enrollments"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.enrollment_programs deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"enrollment_program","event_prefix":"enrollment_program","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.enrollments deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"enrollment","event_prefix":"enrollment"}');
@@ -3060,7 +3090,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_036_enrollments.sql
 -- better-supabase module: enrollments
 -- @bsb-block enrollments@1 managed
--- @bsb-hash sha256:13d2730c7803d0970950fc4d41e2b9c7c6bbd0dd976f1838889a1a079a0eb577
+-- @bsb-hash sha256:cd31015c5ec2e333dbcc53d1208c24b91033f1c22ee115b898d1272ba09c4484
 -- Programs of steps per organization, and enrollments of a party, a member or any subject in them with step progress and completion. Onboarding checklists run on it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4513,6 +4543,19 @@ create trigger bsb_updated_at before update on "app_private"."enrollments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What enrollments declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_enrollments"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"enrollments","level":3,"operations":{"read":"enrollments.read","enroll":"enrollments.enroll","manage":"enrollments.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_enrollments"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_enrollments"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_036_enrollments.sql
 -- better-supabase module: enrollments
 -- @bsb-block-data enrollments
@@ -4530,7 +4573,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_036_enrollments.sql
 -- better-supabase module: enrollments
 -- @bsb-block enrollments@1 managed
--- @bsb-hash sha256:33a0ff88b263ee711e12e5bfab0530efc615e1a827dd81d5925e0bd9deecb962
+-- @bsb-hash sha256:4a7cfce90ba0252b576fac491bdbbee982ba3fc6558624d93844a1a34eb762d3
 -- Programs of steps per organization, and enrollments of a party, a member or any subject in them with step progress and completion. Onboarding checklists run on it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5978,6 +6021,19 @@ create trigger bsb_updated_at before update on "better_supabase"."enrollments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What enrollments declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_enrollments"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"enrollments","level":3,"operations":{"read":"enrollments.read","enroll":"enrollments.enroll","manage":"enrollments.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_enrollments"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_enrollments"() to service_role;
+
 -- blocks.enrollments.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -6158,7 +6214,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_036_enrollments.sql
 -- better-supabase module: enrollments
 -- @bsb-block enrollments@1 managed
--- @bsb-hash sha256:9e33ae7b2c57d578d290552a3bfc07b137a87ef83cce7f6b35ebe9a1da764d0a
+-- @bsb-hash sha256:53a4c7cd961eda4b27046be29ca249763a348a8ba9e53a86fa7805f4924909ff
 -- Programs of steps per organization, and enrollments of a party, a member or any subject in them with step progress and completion. Onboarding checklists run on it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7597,6 +7653,19 @@ create trigger bsb_updated_at before update on "better_supabase"."enrollments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What enrollments declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_enrollments"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"enrollments","level":3,"operations":{"read":"enrollments.read","enroll":"enrollments.enroll","manage":"enrollments.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_enrollments"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_enrollments"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_036_enrollments.sql
 -- better-supabase module: enrollments
 -- @bsb-block-data enrollments
@@ -7614,7 +7683,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_036_enrollments.sql
 -- better-supabase module: enrollments
 -- @bsb-block enrollments@1 managed
--- @bsb-hash sha256:32ec3b7cfd0be92d17f50b6945ce6c4128880abb4cd163b299678792b224a877
+-- @bsb-hash sha256:c7ad216c029725ab01742566fbb952529bdbbaec59b4182089cff9b09e863d51
 -- Programs of steps per organization, and enrollments of a party, a member or any subject in them with step progress and completion. Onboarding checklists run on it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9061,6 +9130,19 @@ create trigger bsb_updated_at before update on "better_supabase"."enrollment_pro
 create trigger bsb_updated_at before update on "better_supabase"."enrollments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What enrollments declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_enrollments"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"enrollments","level":3,"operations":{"read":"enrollments.read","enroll":"enrollments.enroll","manage":"enrollments.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_enrollments"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_enrollments"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_036_enrollments.sql
 -- better-supabase module: enrollments

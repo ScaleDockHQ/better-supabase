@@ -2,6 +2,7 @@ import type { ResolvedConfig } from "../config/index.ts";
 
 import { withBlockSubjects } from "../config/index.ts";
 import { parseBsbComment } from "../sql/bsb-tags.ts";
+import { SQL_MODULES } from "../sql/index.ts";
 import { factsOf } from "./schema-reader/index.ts";
 import { columnTagComments } from "./tag-comments.ts";
 
@@ -113,7 +114,10 @@ const merged = (
 
 /**
  * `modules` and `instances` with the tagged mappings under each block's own
- * `tables` and `columns` entries.
+ * `tables` and `columns` entries. A config that lists its blocks by name
+ * resolves to empty `modules`, so each default instance gets the entry the
+ * keyed form has. A composite block gets none: it has no SQL module of its own,
+ * and the renderer refuses an entry without one.
  */
 export function withMappingTags<
   Modules extends Readonly<Record<string, object | undefined>>,
@@ -134,10 +138,23 @@ export function withMappingTags<
     return { modules, instances };
   }
 
+  const entries: Readonly<Record<string, object | undefined>> = {
+    ...Object.fromEntries(
+      Object.entries(instances)
+        .filter(
+          ([name, instance]) =>
+            name === instance.block && Object.hasOwn(SQL_MODULES, name),
+        )
+        .map(([name, instance]) => [name, instance.config]),
+    ),
+    ...modules,
+  };
+
   return {
-    // SAFETY: `merged` keeps every key of the entry and adds `tables` and `columns`.
+    // SAFETY: `merged` keeps every key of the entry and adds `tables` and
+    // `columns`; an added entry is the config of that block's own instance.
     modules: Object.fromEntries(
-      Object.entries(modules).map(([name, entry]) => [
+      Object.entries(entries).map(([name, entry]) => [
         name,
         tagged.has(name) ? merged(entry, name, tags) : entry,
       ]),

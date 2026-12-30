@@ -104,10 +104,19 @@ function relativeBin(cwd: string): string {
     : `${"../".repeat(depth)}${LIB}/src/cli/bin.ts`;
 }
 
+/**
+ * Every test that writes a file under `tests/sql/__golden__` (the test checks
+ * it).
+ */
 const GOLDEN_TESTS = [
   "tests/sql/render-golden.test.ts",
   "tests/sql/render-golden-1.test.ts",
   "tests/sql/render-golden-2.test.ts",
+  "tests/sql/app-tables.test.ts",
+  "tests/sql/modules/direct-approver.test.ts",
+  "tests/sql/modules/membership-roles.test.ts",
+  "tests/sql/modules/sessions.test.ts",
+  "tests/sql/modules/timeline-sources.test.ts",
 ];
 
 const PRACTICES_TESTS = [
@@ -338,12 +347,16 @@ export const ARTIFACTS: readonly Artifact[] = [
     name: "golden-sql",
     summary: "the rendered SQL of every module",
     kind: "generated",
-    inputs: [`${LIB}/src/sql/**`, `${LIB}/tests/sql/render-golden*.ts`],
+    inputs: [
+      `${LIB}/src/sql/**`,
+      `${LIB}/tests/sql/render-golden-suite.ts`,
+      ...GOLDEN_TESTS.map((file) => `${LIB}/${file}`),
+    ],
     outputs: [`${LIB}/tests/sql/__golden__/**`],
     write: libTests({}, ...GOLDEN_TESTS, "--update"),
     check: libTests({}, ...GOLDEN_TESTS),
     needs: [],
-    checkSeconds: 50,
+    checkSeconds: 95,
   },
   {
     name: "init-fixture",
@@ -426,6 +439,7 @@ export const ARTIFACTS: readonly Artifact[] = [
       `${LIB}/tests/fixtures/generated*.ts`,
       `${LIB}/tests/fixtures/generated*.js`,
       `${LIB}/tests/fixtures/generated*.json`,
+      `${LIB}/tests/fixtures/contract.*`,
     ],
     write: lib("gen:fixtures"),
     check: lib("gen:check"),
@@ -447,15 +461,20 @@ export const ARTIFACTS: readonly Artifact[] = [
     ],
     outputs: [
       "apps/examples/**/lib/supabase/*generated*",
+      "apps/examples/**/lib/supabase/contract.*",
       "apps/examples/**/lib/supabase/database.types.ts",
       "apps/examples/**/lib/supabase/proxy-permissions.generated.ts",
       "apps/examples/monorepo/runtime/src/*generated*",
+      "apps/examples/monorepo/runtime/src/contract.*",
       "apps/examples/monorepo/runtime/src/database.types.ts",
       "tests/validation-*/src/*generated*",
+      "tests/validation-*/src/contract.*",
       "tests/validation-*/src/database.types.ts",
       "tests/validation-*/src/runtime/*generated*",
+      "tests/validation-*/src/runtime/contract.*",
       "tests/validation-*/src/runtime/database.types.ts",
       "tests/types/**/*generated*",
+      "tests/types/**/contract.*",
       "tests/types/**/database.types.ts",
       "packages/registry/stubs/lib/supabase/blocks.generated.ts",
     ],
@@ -658,12 +677,14 @@ export const ARTIFACTS: readonly Artifact[] = [
 ];
 
 /**
- * Committed snapshots that are inputs, not outputs: the test fixtures a person
- * writes once with `gen --save-snapshot` against a scratch schema, and the JSON
- * Schema of a snapshot, which has the same file name.
- * `artifact-registry.test.ts` fails when one is gone, so the list stays true.
+ * Files a person keeps whose names look generated: the test fixtures written
+ * once with `gen --save-snapshot` against a scratch schema, and the JSON
+ * Schemas of a contract and a snapshot, which have the names of the files they
+ * describe. `artifact-registry.test.ts` fails when one is gone, so the list
+ * stays true.
  */
-export const HAND_KEPT_SNAPSHOTS: readonly string[] = [
+export const HAND_KEPT_FILES: readonly string[] = [
+  `${LIB}/schemas/contract.json`,
   `${LIB}/schemas/snapshot.json`,
   `${LIB}/tests/cli/fixtures/module-snapshot.json`,
   "tests/validation-crm/snapshot.json",

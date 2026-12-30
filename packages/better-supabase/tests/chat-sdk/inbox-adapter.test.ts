@@ -89,6 +89,7 @@ function setup(
     streams?: boolean;
     reasoning?: "drop" | "metadata";
     download?: (file: MessageFile) => Promise<ArrayBuffer>;
+    onStop?: (threadId: string) => unknown;
   } = {},
 ) {
   const { transport, call } = fakeTransport(answers);
@@ -97,6 +98,7 @@ function setup(
     inbox: createInbox({ transport }),
     userName: "helper",
     ...(options.download === undefined ? {} : { download: options.download }),
+    ...(options.onStop === undefined ? {} : { onStop: options.onStop }),
     ...(options.reasoning === undefined
       ? {}
       : { reasoning: options.reasoning }),
@@ -513,6 +515,89 @@ describe("inboxAdapter", () => {
     expect(aborted?.id).toMatch(/^empty:/);
   });
 
+  it("posts the text it has when the stream source throws", async () => {
+    const failure = new Error("the model went away");
+
+    async function* broken() {
+      yield "Half an ";
+      yield { type: "reasoning" as const, text: "thinking" };
+      yield "answer";
+      throw failure;
+    }
+
+    const sent = (call: ReturnType<typeof setup>["call"]) =>
+      call.mock.calls
+        .filter(([, fn]) => fn === "send_inbox_message")
+        .map(([, , args]) => args.input);
+
+    const typing = (call: ReturnType<typeof setup>["call"]) =>
+      call.mock.calls
+        .filter(([, fn]) => fn === "set_typing")
+        .map(([, , args]) => args.typing);
+
+    for (const streams of [false, true]) {
+      const { adapter, call } = setup({ streams, reasoning: "metadata" });
+
+      await expect(adapter.stream?.("inbox:i1:c1", broken())).rejects.toBe(
+        failure,
+      );
+
+      expect(sent(call)).toMatchObject([
+        {
+          body: "Half an answer",
+          format: "markdown",
+          metadata: {
+            ai_generated: true,
+            stream_interrupted: true,
+            reasoning: "thinking",
+          },
+        },
+      ]);
+      expect(typing(call)).toEqual([true, false]);
+
+      expect(typeof sent(call)[0].metadata.stream_id).toBe(
+        streams ? "string" : "undefined",
+      );
+    }
+
+    async function* silent() {
+      yield " ";
+      throw failure;
+    }
+
+    const empty = setup();
+
+    await expect(empty.adapter.stream?.("inbox:i1:c1", silent())).rejects.toBe(
+      failure,
+    );
+    expect(sent(empty.call)).toEqual([]);
+  });
+
+  it("keeps the source's error when the partial text cannot be posted", async () => {
+    const failure = new Error("the model went away");
+
+    async function* broken() {
+      yield "Half";
+      throw failure;
+    }
+
+    const { transport } = fakeTransport({
+      ...answers,
+      send_inbox_message: () => {
+        throw new Error("database is down");
+      },
+    });
+
+    const adapter = inboxAdapter({
+      inbox: createInbox({ transport }),
+      userName: "helper",
+    });
+
+    await expect(adapter.stream?.("inbox:i1:c1", broken())).rejects.toBe(
+      failure,
+    );
+  });
+
   it("keeps reasoning chunks out of the posted reply", async () => {
     async function* source() {
       yield { type: "reasoning" as const, text: "think " };
@@ -551,6 +636,42 @@ describe("inboxAdapter", () => {
       expect.objectContaining({ id: "f1", name: "a.pdf" }),
     );
     expect(adapter.supportsTurnCancellation).toBe(true);
+  });
+
+  it("stops the thread's turn outside Chat SDK when the stop action arrives", async () => {
+    const order: string[] = [];
+
+    const onStop = vi.fn(async (threadId: string) => {
+      order.push(`onStop ${threadId}`);
+    });
+
+    const { adapter, chat } = setup({ onStop });
+    await adapter.initialize(chat);
+
+    vi.spyOn(chat, "abortTurn").mockImplementation(async () => {
+      order.push("abortTurn");
+    });
+
+    const processAction = vi.spyOn(chat, "processAction");
+
+    await adapter.dispatchAction({
+      conversation_id: "c1",
+      message_id: "m1",
+      action_id: "chat:stop",
+      inbox_id: "i1",
+    });
+
+    expect(order).toEqual(["abortTurn", "onStop inbox:i1:c1"]);
+    expect(processAction).not.toHaveBeenCalled();
+
+    await adapter.dispatchAction({
+      conversation_id: "c1",
+      message_id: "m1",
+      action_id: "approve",
+      inbox_id: "i1",
+    });
+
+    expect(onStop).toHaveBeenCalledOnce();
   });
 
   it("hands actions and reactions to the Chat SDK, and stops a turn", async () => {

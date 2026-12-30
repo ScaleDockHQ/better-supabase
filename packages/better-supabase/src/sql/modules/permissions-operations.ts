@@ -1,19 +1,13 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { BlockSqlLayout } from "../module-types.ts";
-import type { OperationModule } from "./permissions-model.ts";
 
 import { operationPermission } from "../../core/operations.ts";
 import { sqlString } from "../../core/template.ts";
+import { operationLookup } from "../block-manifest-sql.ts";
+import { writesManifest } from "../block-manifest.ts";
 import { moduleContext } from "../module-context.ts";
-import {
-  INTERACTIVE_ONLY_OPERATIONS,
-  moduleOperations,
-  modulePermissionKey,
-} from "./permissions-model.ts";
-import { MODULE_PERMISSION_SCOPES } from "./permissions-scopes.ts";
-
-const isOperationModule = (name: string): name is OperationModule =>
-  Object.hasOwn(MODULE_PERMISSION_SCOPES, name);
+import { INTERACTIVE_ONLY_OPERATIONS } from "./permissions-model.ts";
+import { ownOperationKeys } from "./permissions-own-keys.ts";
 
 /**
  * The permission key of every operation the layout knows: each installed
@@ -27,21 +21,10 @@ function operationKeys(
   const keys = new Map<string, string>();
 
   for (const module of ctx.installedModules) {
-    if (!isOperationModule(module)) {
-      continue;
-    }
-
     const of = moduleContext(module, layout, ctx.installedModules);
 
-    if (of.mode === "custom") {
-      continue;
-    }
-
-    for (const [action, fallback] of Object.entries(moduleOperations(module))) {
-      keys.set(
-        `${module}.${action}`,
-        modulePermissionKey(of, action, fallback),
-      );
+    for (const [action, key] of Object.entries(ownOperationKeys(of))) {
+      keys.set(`${module}.${action}`, key);
     }
   }
 
@@ -80,6 +63,35 @@ export function interactiveOnlyKeys(
 }
 
 /**
+ * The keys `operation_permission` holds itself: the ones the provider's table
+ * sets, and those of a block that writes no file of its own.
+ */
+function sharedKeys(
+  ctx: BlockSqlContext,
+  layout: BlockSqlLayout,
+): readonly (readonly [string, string])[] {
+  const provided = layout.accessProvider?.operations ?? {};
+
+  const unwritten = new Set(
+    ctx.installedModules.filter(
+      (module) =>
+        !writesManifest(
+          moduleContext(module, layout, ctx.installedModules),
+          layout,
+        ),
+    ),
+  );
+
+  return [...operationKeys(ctx, layout)]
+    .filter(
+      ([name]) =>
+        Object.hasOwn(provided, name) ||
+        unwritten.has(name.split(".")[0] ?? ""),
+    )
+    .toSorted(([a], [b]) => a.localeCompare(b));
+}
+
+/**
  * `operation_permission(op)`: the key an operation checks, `null` for one
  * nobody declared.
  */
@@ -87,27 +99,36 @@ export function operationsSql(
   ctx: BlockSqlContext,
   layout: BlockSqlLayout,
 ): string {
-  const keys = [...operationKeys(ctx, layout)].toSorted(([a], [b]) =>
-    a.localeCompare(b),
-  );
+  const keys = sharedKeys(ctx, layout);
 
-  const body =
+  const shared =
     keys.length === 0
-      ? "null::text"
-      : `case op
+      ? ""
+      : `v_key := case op
     ${keys.map(([name, key]) => `when ${sqlString(name)} then ${sqlString(key)}`).join("\n    ")}
-  end`;
+  end;
+  if v_key is not null then
+    return v_key;
+  end if;
+  `;
 
   return `
 -- The permission key an operation (<module>.<action>, or a name in
 -- authorization.operations) checks, after renames and the provider's table.
--- Null for an operation nobody declared, which callers refuse.
+-- Each block's own manifest (block_manifest_<block>) holds its keys. Null for an
+-- operation nobody declared, which callers refuse.
 create or replace function better_supabase.operation_permission(op text)
 returns text
-language sql
-immutable
+language plpgsql
+stable
+security definer
 set search_path = ''
 as $$
-  select ${body}
+declare
+  v_name text;
+  v_key text;
+begin
+  ${shared}${operationLookup("better_supabase.operation_permission(text)")}
+end;
 $$;`;
 }

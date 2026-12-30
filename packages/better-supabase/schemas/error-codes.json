@@ -4392,6 +4392,9 @@
     "message": "Only the service role sets fiscal retention"
   },
   {
+    "code": "LIFECYCLE_MANIFEST_OWNER"
+  },
+  {
     "code": "LIMS_METHOD_NOT_FOUND",
     "message": "no such test method"
   },
@@ -7700,7 +7703,7 @@
   },
   {
     "code": "WORKFLOW_FORBIDDEN",
-    "message": "You may not cancel this run"
+    "message": "You may not schedule workflows here"
   },
   {
     "code": "WORKFLOW_FORK_UNSUPPORTED",

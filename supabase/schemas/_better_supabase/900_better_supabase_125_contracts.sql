@@ -1,6 +1,6 @@
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:cffba75be55df5d5191ab6161b753138a5c42dd01497fbc64b5dcfac6bd5958f
+-- @bsb-hash sha256:a4ca1cb474de87a7f5ceb8ebb3902e6946f87e8f9e4ef017f9295191c8bdd34f
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2481,6 +2481,12 @@ create or replace function "better_supabase"."decide_coverage" (
 declare
   _id uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', decide_coverage.tenant, 'contracts.manage'), false)) then
     raise exception 'not allowed to decide coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
   end if;
@@ -2495,6 +2501,14 @@ begin
   return _id;
 end;
 $$;
+
+revoke execute
+  on function "better_supabase"."decide_coverage"(uuid, text, uuid, uuid, text, text, numeric, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."decide_coverage"(uuid, text, uuid, uuid, text, text, numeric, text)
+  to authenticated, service_role;
 
 create or replace function "better_supabase"."redecide_coverage" (
   decision       uuid,
@@ -2511,6 +2525,9 @@ create or replace function "better_supabase"."redecide_coverage" (
 declare
   _row "better_supabase"."coverage_decisions"%rowtype;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into _row from "better_supabase"."coverage_decisions" where id = decision;
   if not found then
     raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'CONTRACT_NOT_FOUND';
@@ -2534,6 +2551,14 @@ begin
   return to_jsonb(_row);
 end;
 $$;
+
+revoke execute
+  on function "better_supabase"."redecide_coverage"(uuid, text, text, text, numeric)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."redecide_coverage"(uuid, text, text, text, numeric)
+  to authenticated, service_role;
 
 -- The contract status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
@@ -2797,6 +2822,29 @@ create trigger bsb_updated_at
   before update on "better_supabase"."contract_obligations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What contracts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_contracts"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"contracts","level":5,"operations":{"read":"contracts.read","write":"contracts.write","manage":"contracts.manage","revise":"contracts.revise","override":"contracts.override"},"tables":[
+  {"name":"better_supabase.contracts","table":"\"better_supabase\".\"contracts\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.contract_obligations","table":"\"better_supabase\".\"contract_obligations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.contract_coverages","table":"\"better_supabase\".\"contract_coverages\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.contract_assets","table":"\"better_supabase\".\"contract_assets\"","tenant":"tenant_id"},
+  {"name":"better_supabase.coverage_decisions","table":"\"better_supabase\".\"coverage_decisions\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_contracts"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_contracts"() to service_role;
 
 create trigger "bsb_search_contract_index"
   after insert or delete on "better_supabase"."contracts"
@@ -3258,3 +3306,48 @@ create or replace function "api"."contract_from_quote" (
 revoke execute on function "api"."contract_from_quote"(uuid, jsonb) from public, anon;
 
 grant execute on function "api"."contract_from_quote"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."decide_coverage" (
+  tenant         uuid,
+  work_line_type text,
+  work_line_id   uuid,
+  coverage_id    uuid,
+  payer_type     text,
+  payer_id       text,
+  amount         numeric,
+  currency       text    default 'EUR'
+)
+  returns uuid
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."decide_coverage"($1, $2, $3, $4, $5, $6, $7, $8) $$;
+
+revoke execute
+  on function "api"."decide_coverage"(uuid, text, uuid, uuid, text, text, numeric, text)
+  from public, anon;
+
+grant execute
+  on function "api"."decide_coverage"(uuid, text, uuid, uuid, text, text, numeric, text)
+  to authenticated, service_role;
+
+create or replace function "api"."redecide_coverage" (
+  decision       uuid,
+  reason         text,
+  new_payer_type text    default null,
+  new_payer_id   text    default null,
+  new_amount     numeric default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."redecide_coverage"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."redecide_coverage"(uuid, text, text, text, numeric)
+  from public, anon;
+
+grant execute
+  on function "api"."redecide_coverage"(uuid, text, text, text, numeric)
+  to authenticated, service_role;

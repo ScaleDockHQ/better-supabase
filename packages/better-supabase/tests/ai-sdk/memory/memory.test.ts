@@ -19,6 +19,7 @@ import {
   recallTool,
   withMemory,
 } from "../../../src/ai-sdk/memory/index.ts";
+import { systemMessages } from "../../../src/ai-sdk/prompt-cache.ts";
 import { dbError, DbException } from "../../../src/core/errors.ts";
 import { AsyncResult, err, ok } from "../../../src/core/result.ts";
 import { SPEC_PINS } from "../../../src/core/spec-pins.ts";
@@ -179,20 +180,35 @@ describe("recallTool", () => {
 });
 
 describe("withMemory", () => {
-  it("appends core memory to the instructions", async () => {
+  it("returns core memory as one system message", async () => {
     const { memory } = fakeMemory();
+    const messages = await withMemory(memory, "org");
 
-    expect(await withMemory("Be brief.", memory, "org")).toContain(
-      "Be brief.\n\nWhat you remember",
-    );
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toMatchObject({ role: "system" });
+    expect(messages[0]?.content).toMatch(/^What you remember/);
+  });
 
+  it("returns no message when nothing is remembered or memory can't be read", async () => {
     const empty = fakeMemory({ render: () => okResult("") }).memory;
 
-    expect(await withMemory("Be brief.", empty, "org")).toBe("Be brief.");
+    expect(await withMemory(empty, "org")).toEqual([]);
 
     const broken = fakeMemory({ render: () => failed("x") }).memory;
 
-    expect(await withMemory("Be brief.", broken, "org")).toBe("Be brief.");
+    expect(await withMemory(broken, "org")).toEqual([]);
+  });
+
+  it("leaves the static instructions as the first system message", async () => {
+    const { memory } = fakeMemory();
+
+    const instructions = [
+      ...systemMessages("Be brief."),
+      ...(await withMemory(memory, "org")),
+    ];
+
+    expect(instructions[0]).toEqual({ role: "system", content: "Be brief." });
+    expect(instructions).toHaveLength(2);
   });
 });
 

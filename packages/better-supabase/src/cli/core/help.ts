@@ -5,7 +5,7 @@ import type {
   CommandEffect,
   CommandExample,
   CommandGroup,
-} from "./manifest.ts";
+} from "./command-spec.ts";
 import type { CommandNode } from "./parse.ts";
 
 import { GLOBAL_ARGS, listArgs } from "./command.ts";

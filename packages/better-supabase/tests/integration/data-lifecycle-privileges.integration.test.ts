@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -27,6 +28,105 @@ const GUARDED_ROWS = `
   from report, category, member
 `;
 
+const FIXTURE_SCHEMAS = new URL(
+  "../../../../supabase/schemas/_better_supabase/",
+  import.meta.url,
+);
+
+/**
+ * The example app's block manifests, which `data_lifecycle_tables()` reads.
+ * Other files commit a render of the blocks without the example's options,
+ * which replaces them on the shared stack.
+ */
+function fixtureManifests(): string {
+  const manifests = readdirSync(FIXTURE_SCHEMAS)
+    .filter((file) => file.endsWith(".sql"))
+    .flatMap(
+      (file) =>
+        readFileSync(new URL(file, FIXTURE_SCHEMAS), "utf-8").match(
+          /create or replace function better_supabase\."block_manifest_\w+"\(\)[\s\S]*?\n\$\$;/g,
+        ) ?? [],
+    );
+
+  if (manifests.length === 0) {
+    throw new Error("The fixture has no block manifests");
+  }
+
+  return manifests.join("\n\n");
+}
+
+/** Tables an option adds, which the example app doesn't install. */
+const OPTION_TABLES = [
+  "better_supabase.asset_custody",
+  "better_supabase.asset_holds",
+  "better_supabase.catalog_listings",
+  "better_supabase.stored_value_products",
+] as const;
+
+/** Tables the purge clears that no foreign key ties to a purged parent. */
+const STANDALONE_TABLES = [
+  "better_supabase.import_refs",
+  "better_supabase.import_run_issues",
+  "better_supabase.order_kitchen_stations",
+  "better_supabase.organization_payment_accounts",
+  "better_supabase.organization_profiles",
+  "better_supabase.subject_views",
+] as const;
+
+const STANDALONE_ROWS = [
+  `insert into better_supabase.import_refs (tenant_id, kind, key)
+   values ($1, 'purge_test', 'purge-test')`,
+  `insert into better_supabase.import_run_issues
+     (tenant_id, run_id, source, entity, key, kind, code, message)
+   values ($1, gen_random_uuid(), 'purge-test', 'order', '1', 'error', 'PURGE_TEST', 'Purge test')`,
+  `insert into better_supabase.order_kitchen_stations (tenant_id, key, name)
+   values ($1, 'purge_test', 'Purge test')`,
+  `insert into better_supabase.organization_payment_accounts (tenant_id, iban)
+   values ($1, 'NL91ABNA0417164300') on conflict do nothing`,
+  `insert into better_supabase.organization_profiles (tenant_id, vat_id)
+   values ($1, 'NL000099998B57') on conflict do nothing`,
+  `insert into better_supabase.subject_views
+     (tenant_id, subject_type, subject_id, viewer_kind, viewer)
+   values ($1, 'purge_test', '1', 'user', 'purge-test')`,
+] as const;
+
+/** Tables that keep an organization's rows after its purge, on purpose. */
+const KEPT: Readonly<Record<string, string>> = {
+  audit_events: "the audit trail outlives the organization",
+  data_exports: "forget_data_exports drops expired exports",
+  fiscal_archive: "rows a retention period still holds",
+  organization_deletions: "records that the purge ran",
+};
+
+/** The block tables that still hold a row of the organization. */
+async function tablesLeft(
+  s: BlockSession,
+  tenant: string,
+): Promise<readonly string[]> {
+  const { rows: columns } = await s.client.query<{
+    table: string;
+    column: string;
+  }>(
+    `select c.relname as table, a.attname as column
+     from pg_catalog.pg_class c
+     join pg_catalog.pg_attribute a on a.attrelid = c.oid
+     where c.relnamespace = 'better_supabase'::regnamespace
+       and c.relkind in ('r', 'p') and not c.relispartition
+       and a.attname in ('tenant_id', 'organization_id') and not a.attisdropped`,
+  );
+
+  const { rows } = await s.client.query<{ table: string }>(
+    columns
+      .map(
+        ({ table, column }) =>
+          `(select '${table}' as table from better_supabase."${table}" where "${column}"::text = '${tenant}' limit 1)`,
+      )
+      .join(" union all "),
+  );
+
+  return rows.map(({ table }) => table).toSorted();
+}
+
 describe.skipIf(!live)("data lifecycle on every installed block", () => {
   const pool = new Pool({ connectionString: dbUrl, max: 1 });
 
@@ -37,6 +137,7 @@ describe.skipIf(!live)("data lifecycle on every installed block", () => {
 
     try {
       await s.service();
+      await s.client.query(fixtureManifests());
 
       const { rows: seeded } = await s.client.query<{
         report: string;
@@ -88,6 +189,37 @@ describe.skipIf(!live)("data lifecycle on every installed block", () => {
         [TENANT, seed.member],
       );
 
+      // The tasks block installed again, as facilities. It gets a pipeline of its
+      // own because other files commit a pipelines render without that instance.
+      await s.client.query(
+        `with pipeline as (
+           insert into better_supabase.pipelines (tenant_id, subject_type, key, name)
+           values ($1, 'maintenance_request', 'purge_test', 'Purge test') returning id
+         )
+         insert into better_supabase.pipeline_stages
+           (tenant_id, pipeline_id, key, name, category, outcome)
+         select $1, id, 'todo', 'Todo', 'unstarted', 'open' from pipeline`,
+        [TENANT],
+      );
+
+      const { rows: requests } = await s.client.query<{ id: string }>(
+        `insert into better_supabase.maintenance_requests
+           (tenant_id, number, identifier, title)
+         values ($1, 990001, 'MR-990001', 'Purge test') returning id`,
+        [TENANT],
+      );
+
+      await s.client.query(
+        `insert into better_supabase.maintenance_request_checklist_items
+           (tenant_id, maintenance_request_id, title, rank)
+         values ($1, $2, 'Purge test', 'V')`,
+        [TENANT, requests[0]?.id],
+      );
+
+      for (const insert of STANDALONE_ROWS) {
+        await s.client.query(insert, [TENANT]);
+      }
+
       await s.client.query(
         `insert into better_supabase.organization_deletions (tenant_id, purge_at)
          values ($1, now() - interval '1 minute')
@@ -128,6 +260,28 @@ describe.skipIf(!live)("data lifecycle on every installed block", () => {
 
       expect(tables.length).toBeGreaterThan(100);
       expect(failures).toEqual([]);
+      expect(tables.map(({ name }) => name)).toEqual(
+        expect.arrayContaining([...STANDALONE_TABLES]),
+      );
+
+      const exported = await s.value<{ rows: { identifier: string }[] }>(
+        "better_supabase.data_export_rows($1, 'better_supabase.maintenance_requests')",
+        [exports[0]?.id],
+      );
+
+      expect(exported.rows.map((row) => row.identifier)).toContain("MR-990001");
+
+      const views = await s.value<{ rows: Record<string, unknown>[] }>(
+        "better_supabase.data_export_rows($1, 'better_supabase.subject_views')",
+        [exports[0]?.id],
+      );
+
+      const view = views.rows.find(
+        (row) => row["subject_type"] === "purge_test",
+      );
+
+      expect(view).toMatchObject({ viewer_kind: "user", view_count: 1 });
+      expect(view).not.toHaveProperty("viewer");
 
       const purged = await s.value<{ deleted: Record<string, number> }>(
         "better_supabase.purge_organization($1)",
@@ -137,6 +291,9 @@ describe.skipIf(!live)("data lifecycle on every installed block", () => {
       expect(purged.deleted).toMatchObject({
         "better_supabase.document_links": expect.any(Number),
         "better_supabase.expense_lines": expect.any(Number),
+        "better_supabase.maintenance_request_checklist_items":
+          expect.any(Number),
+        "better_supabase.maintenance_requests": expect.any(Number),
         "better_supabase.printed_documents": expect.any(Number),
         "better_supabase.time_entries": expect.any(Number),
         "better_supabase.timesheets": expect.any(Number),
@@ -144,19 +301,97 @@ describe.skipIf(!live)("data lifecycle on every installed block", () => {
 
       await s.client.query("reset role");
 
-      const { rows: left } = await s.client.query<{ rows: number }>(
-        `select (select count(*) from better_supabase.document_links where tenant_id = $1)
-           + (select count(*) from better_supabase.expense_lines where tenant_id = $1)
-           + (select count(*) from better_supabase.printed_documents where tenant_id = $1)
-           + (select count(*) from better_supabase.time_entries where tenant_id = $1)
-           + (select count(*) from better_supabase.lease_parties where tenant_id = $1)::int as rows`,
-        [TENANT],
-      );
+      const left = await tablesLeft(s, TENANT);
 
-      expect(Number(left[0]?.rows)).toBe(0);
+      expect(left.filter((table) => !Object.hasOwn(KEPT, table))).toEqual([]);
     } finally {
       await s.close();
     }
     // Both functions walk every installed table, about 35 s together.
+  }, 120_000);
+
+  it("exports and purges the tables behind an option", async () => {
+    const s = await BlockSession.open(pool);
+
+    try {
+      await s.install(
+        [
+          "organizations",
+          "assets",
+          "catalog",
+          "stored-value",
+          "data-lifecycle",
+        ],
+        {
+          modules: {
+            assets: { options: { custody: true, holds: true } },
+            catalog: { options: { listings: true } },
+            "stored-value": { options: { products: true } },
+          },
+        },
+      );
+
+      const owner = await s.user("option-tables-owner");
+      const tenant = await s.organization(owner, {});
+      await s.as(owner);
+
+      const asset = await s.value<{ id: string }>(
+        "better_supabase.create_asset($1, 'room', 'Room 1')",
+        [tenant],
+      );
+
+      await s.value(
+        "better_supabase.set_asset_custody($1, 'customer', 'guest', 'checkout')",
+        [asset.id],
+      );
+      await s.value(
+        "better_supabase.hold_asset($1, tstzrange('2030-04-01', '2030-04-03'), 'rental', 'rental', 'stay-1')",
+        [asset.id],
+      );
+      await s.value(
+        "better_supabase.upsert_listing($1, null, jsonb_build_object('title', 'Room 1', 'assetId', $2::text))",
+        [tenant, asset.id],
+      );
+
+      await s.service();
+      await s.client.query(
+        `insert into better_supabase.stored_value_products (tenant_id, variant_id, quantity)
+         values ($1, gen_random_uuid(), 10)`,
+        [tenant],
+      );
+      await s.client.query(
+        `insert into better_supabase.organization_deletions (tenant_id, purge_at)
+         values ($1, now() - interval '1 minute')`,
+        [tenant],
+      );
+
+      const { rows: exports } = await s.client.query<{ id: string }>(
+        `insert into better_supabase.data_exports (subject, tenant_id, status)
+         values ('organization', $1, 'running') returning id`,
+        [tenant],
+      );
+
+      await s.client.query("set local role service_role");
+
+      for (const table of OPTION_TABLES) {
+        const page = await s.value<{ rows: unknown[] }>(
+          "better_supabase.data_export_rows($1, $2)",
+          [exports[0]?.id, table],
+        );
+
+        expect({ table, rows: page.rows.length }).toEqual({ table, rows: 1 });
+      }
+
+      const purged = await s.value<{ deleted: Record<string, number> }>(
+        "better_supabase.purge_organization($1)",
+        [tenant],
+      );
+
+      expect(purged.deleted).toMatchObject(
+        Object.fromEntries(OPTION_TABLES.map((table) => [table, 1])),
+      );
+    } finally {
+      await s.close();
+    }
   }, 120_000);
 });

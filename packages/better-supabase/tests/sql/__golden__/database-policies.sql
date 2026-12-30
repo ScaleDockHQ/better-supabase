@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_213_database_policies.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_214_database_policies.sql
 -- better-supabase module: database-policies
 -- @bsb-block database-policies@1 managed
 -- @bsb-hash sha256:73d47b4e5b91805ef43c6648a9916e599c4e857548f5b47bafb9b561ccd21df7
@@ -24,7 +24,7 @@ alter table better_supabase.database_policies enable row level security;
 revoke all on better_supabase.database_policies from public, anon, authenticated;
 revoke all on better_supabase.database_policies from service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_213_database_policies.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_214_database_policies.sql
 -- better-supabase module: database-policies
 -- @bsb-block-data database-policies
 -- @bsb-hash sha256:8eef095510d13fc6a03859e0686fbb7fce50aeb5f22e47a1aa6179a57623a49f
@@ -38,7 +38,7 @@ values ('database-policies', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_213_database_policies.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_214_database_policies.sql
 -- better-supabase module: database-policies
 -- @bsb-block database-policies@1 managed
 -- @bsb-hash sha256:73d47b4e5b91805ef43c6648a9916e599c4e857548f5b47bafb9b561ccd21df7
@@ -64,7 +64,7 @@ alter table better_supabase.database_policies enable row level security;
 revoke all on better_supabase.database_policies from public, anon, authenticated;
 revoke all on better_supabase.database_policies from service_role;
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_213_database_policies.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_214_database_policies.sql
 -- better-supabase module: database-policies
 -- @bsb-block-data database-policies
 -- @bsb-hash sha256:8eef095510d13fc6a03859e0686fbb7fce50aeb5f22e47a1aa6179a57623a49f
@@ -78,7 +78,7 @@ values ('database-policies', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_213_database_policies.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_214_database_policies.sql
 -- better-supabase module: database-policies
 -- @bsb-block database-policies@1 managed
 -- @bsb-hash sha256:3fb05908bc07805ba2cdcbe7cbd9e520d84ec768aa733cb5669586a3764ae195
@@ -109,7 +109,7 @@ alter table better_supabase.database_policies enable row level security;
 revoke all on better_supabase.database_policies from public, anon, authenticated;
 revoke all on better_supabase.database_policies from service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_213_database_policies.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_214_database_policies.sql
 -- better-supabase module: database-policies
 -- @bsb-block-data database-policies
 -- @bsb-hash sha256:8eef095510d13fc6a03859e0686fbb7fce50aeb5f22e47a1aa6179a57623a49f
@@ -123,7 +123,7 @@ values ('database-policies', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_213_database_policies.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_214_database_policies.sql
 -- better-supabase module: database-policies
 -- @bsb-block database-policies@1 managed
 -- @bsb-hash sha256:73d47b4e5b91805ef43c6648a9916e599c4e857548f5b47bafb9b561ccd21df7
@@ -149,7 +149,7 @@ alter table better_supabase.database_policies enable row level security;
 revoke all on better_supabase.database_policies from public, anon, authenticated;
 revoke all on better_supabase.database_policies from service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_213_database_policies.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_214_database_policies.sql
 -- better-supabase module: database-policies
 -- @bsb-block-data database-policies
 -- @bsb-hash sha256:8eef095510d13fc6a03859e0686fbb7fce50aeb5f22e47a1aa6179a57623a49f

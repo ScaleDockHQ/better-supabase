@@ -2,13 +2,13 @@
 /* oxlint-disable */
 /* eslint-disable */
 
-import { defineSchema } from "better-supabase";
+import { contractSchema } from "better-supabase";
 import { updatedAtExtension } from "better-supabase/blocks/updated-at";
 import { createdByExtension } from "better-supabase/blocks/created-by";
 import { trashExtension } from "better-supabase/blocks/trash";
 import { membershipsExtension } from "better-supabase/blocks/memberships";
 import type { schema as typedSchema } from "./schema.bsb";
-import meta from "./generated.meta.js";
+import contract from "./contract.js";
 
 export type * from "./schema.bsb";
 
@@ -37,4 +37,4 @@ export const topics = {
 } as const;
 export const subjectTypes = ["change_request", "project", "task"] as const;
 
-export const schema: typeof typedSchema = defineSchema(meta, [updatedAtExtension(), createdByExtension(), trashExtension(), membershipsExtension()]);
+export const schema: typeof typedSchema = contractSchema(contract, [updatedAtExtension(), createdByExtension(), trashExtension(), membershipsExtension()]);

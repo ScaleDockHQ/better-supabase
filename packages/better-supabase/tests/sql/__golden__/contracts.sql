@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:a7fa772b01ad03df78c1bfd1166623db527fb36e3e2b419dd8102882fd5095a6
+-- @bsb-hash sha256:d20a3723e3cb1e68a0a6f2be2aac76de1219f95c9c4e6878c212ba2bcae4065c
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1809,6 +1809,12 @@ as $$
 declare
   _id uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', decide_coverage.tenant, 'contracts.manage'), false)) then
     raise exception 'not allowed to decide coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
   end if;
@@ -1823,6 +1829,8 @@ begin
   return _id;
 end;
 $$;
+revoke execute on function "better_supabase"."decide_coverage"(uuid, text, uuid, uuid, text, text, numeric, text) from public, anon;
+grant execute on function "better_supabase"."decide_coverage"(uuid, text, uuid, uuid, text, text, numeric, text) to authenticated, service_role;
 
 create or replace function "better_supabase"."redecide_coverage"(
   decision uuid,
@@ -1839,6 +1847,9 @@ as $$
 declare
   _row "better_supabase"."coverage_decisions"%rowtype;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into _row from "better_supabase"."coverage_decisions" where id = decision;
   if not found then
     raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'CONTRACT_NOT_FOUND';
@@ -1862,6 +1873,8 @@ begin
   return to_jsonb(_row);
 end;
 $$;
+revoke execute on function "better_supabase"."redecide_coverage"(uuid, text, text, text, numeric) from public, anon;
+grant execute on function "better_supabase"."redecide_coverage"(uuid, text, text, text, numeric) to authenticated, service_role;
 
 -- The contract status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
@@ -2009,6 +2022,19 @@ create trigger bsb_updated_at before update on "better_supabase"."contract_oblig
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What contracts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_contracts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"contracts","level":5,"operations":{"read":"contracts.read","write":"contracts.write","manage":"contracts.manage","revise":"contracts.revise","override":"contracts.override"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_contracts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_contracts"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block-data contracts
@@ -2026,7 +2052,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:30cb766a5cd794e6c61c4444c35a474628df271ab17d1e39bdb9eb3dc86af7cc
+-- @bsb-hash sha256:1530b8744754de96720d0d46a08b3d386b47a4d908eade8610682534dc5bb4c5
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3963,6 +3989,12 @@ as $$
 declare
   _id uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', decide_coverage.tenant, 'contracts.manage'), false)) then
     raise exception 'not allowed to decide coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
   end if;
@@ -3977,6 +4009,8 @@ begin
   return _id;
 end;
 $$;
+revoke execute on function "better_supabase"."decide_coverage"(uuid, text, uuid, uuid, text, text, numeric, text) from public, anon;
+grant execute on function "better_supabase"."decide_coverage"(uuid, text, uuid, uuid, text, text, numeric, text) to authenticated, service_role;
 
 create or replace function "better_supabase"."redecide_coverage"(
   decision uuid,
@@ -3993,6 +4027,9 @@ as $$
 declare
   _row "better_supabase"."coverage_decisions"%rowtype;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into _row from "better_supabase"."coverage_decisions" where id = decision;
   if not found then
     raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'CONTRACT_NOT_FOUND';
@@ -4016,6 +4053,8 @@ begin
   return to_jsonb(_row);
 end;
 $$;
+revoke execute on function "better_supabase"."redecide_coverage"(uuid, text, text, text, numeric) from public, anon;
+grant execute on function "better_supabase"."redecide_coverage"(uuid, text, text, text, numeric) to authenticated, service_role;
 
 -- The contract status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
@@ -4209,6 +4248,25 @@ create trigger bsb_updated_at before update on "better_supabase"."contract_oblig
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What contracts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_contracts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"contracts","level":5,"operations":{"read":"contracts.read","write":"contracts.write","manage":"contracts.manage","revise":"contracts.revise","override":"contracts.override"},"tables":[
+  {"name":"better_supabase.contracts","table":"\"better_supabase\".\"contracts\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.contract_obligations","table":"\"better_supabase\".\"contract_obligations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.contract_coverages","table":"\"better_supabase\".\"contract_coverages\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.contract_assets","table":"\"better_supabase\".\"contract_assets\"","tenant":"tenant_id"},
+  {"name":"better_supabase.coverage_decisions","table":"\"better_supabase\".\"coverage_decisions\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_contracts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_contracts"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.contracts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"contract","event_prefix":"contract"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.contract_obligations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"contract_obligation","event_prefix":"contract_obligation"}');
@@ -4231,7 +4289,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:1fabf59c0eb3ff0c485b61c9f294bbffce809c4f43a95d05519d459f5960cc7c
+-- @bsb-hash sha256:011e6c97b9c7c6f80e57701961d9964ec67c92ce9b1e498e45748d1190c3257e
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6044,6 +6102,12 @@ as $$
 declare
   _id uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', decide_coverage.tenant, 'contracts.manage'), false)) then
     raise exception 'not allowed to decide coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
   end if;
@@ -6058,6 +6122,8 @@ begin
   return _id;
 end;
 $$;
+revoke execute on function "app_private"."decide_coverage"(uuid, text, uuid, uuid, text, text, numeric, text) from public, anon;
+grant execute on function "app_private"."decide_coverage"(uuid, text, uuid, uuid, text, text, numeric, text) to authenticated, service_role;
 
 create or replace function "app_private"."redecide_coverage"(
   decision uuid,
@@ -6074,6 +6140,9 @@ as $$
 declare
   _row "app_private"."coverage_decisions"%rowtype;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into _row from "app_private"."coverage_decisions" where id = decision;
   if not found then
     raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'CONTRACT_NOT_FOUND';
@@ -6097,6 +6166,8 @@ begin
   return to_jsonb(_row);
 end;
 $$;
+revoke execute on function "app_private"."redecide_coverage"(uuid, text, text, text, numeric) from public, anon;
+grant execute on function "app_private"."redecide_coverage"(uuid, text, text, text, numeric) to authenticated, service_role;
 
 -- The contract status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
@@ -6244,6 +6315,19 @@ create trigger bsb_updated_at before update on "app_private"."contract_obligatio
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What contracts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_contracts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"contracts","level":5,"operations":{"read":"contracts.read","write":"contracts.write","manage":"contracts.manage","revise":"contracts.revise","override":"contracts.override"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_contracts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_contracts"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block-data contracts
@@ -6261,7 +6345,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:9acf9229f53c6687c9b550207730113e615ce9d2d01ccf61c20e2c62cc95472c
+-- @bsb-hash sha256:00bb879459ff8724a8aaa98f734fa33c88c9ea0b73a4b11d54e5595bfbb9d799
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8069,6 +8153,12 @@ as $$
 declare
   _id uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', decide_coverage.tenant, 'contracts.manage'), false)) then
     raise exception 'not allowed to decide coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
   end if;
@@ -8083,6 +8173,8 @@ begin
   return _id;
 end;
 $$;
+revoke execute on function "better_supabase"."decide_coverage"(uuid, text, uuid, uuid, text, text, numeric, text) from public, anon;
+grant execute on function "better_supabase"."decide_coverage"(uuid, text, uuid, uuid, text, text, numeric, text) to authenticated, service_role;
 
 create or replace function "better_supabase"."redecide_coverage"(
   decision uuid,
@@ -8099,6 +8191,9 @@ as $$
 declare
   _row "better_supabase"."coverage_decisions"%rowtype;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into _row from "better_supabase"."coverage_decisions" where id = decision;
   if not found then
     raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'CONTRACT_NOT_FOUND';
@@ -8122,6 +8217,8 @@ begin
   return to_jsonb(_row);
 end;
 $$;
+revoke execute on function "better_supabase"."redecide_coverage"(uuid, text, text, text, numeric) from public, anon;
+grant execute on function "better_supabase"."redecide_coverage"(uuid, text, text, text, numeric) to authenticated, service_role;
 
 -- The contract status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
@@ -8268,6 +8365,19 @@ create trigger bsb_updated_at before update on "better_supabase"."contracts"
 create trigger bsb_updated_at before update on "better_supabase"."contract_obligations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What contracts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_contracts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"contracts","level":5,"operations":{"read":"contracts.read","write":"contracts.write","manage":"contracts.manage","revise":"contracts.revise","override":"contracts.override"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_contracts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_contracts"() to service_role;
 
 -- blocks.contracts.api: entry points for the Data API.
 create schema if not exists "api";
@@ -8482,6 +8592,24 @@ as $$ select "better_supabase"."list_contract_coverages"($1, $2, $3, $4, $5) $$;
 revoke execute on function "api"."list_contract_coverages"(uuid, uuid, uuid, text, integer) from public, anon;
 grant execute on function "api"."list_contract_coverages"(uuid, uuid, uuid, text, integer) to authenticated, service_role;
 
+create or replace function "api"."decide_coverage"(tenant uuid, work_line_type text, work_line_id uuid, coverage_id uuid, payer_type text, payer_id text, amount numeric, currency text default 'EUR')
+returns uuid
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."decide_coverage"($1, $2, $3, $4, $5, $6, $7, $8) $$;
+revoke execute on function "api"."decide_coverage"(uuid, text, uuid, uuid, text, text, numeric, text) from public, anon;
+grant execute on function "api"."decide_coverage"(uuid, text, uuid, uuid, text, text, numeric, text) to authenticated, service_role;
+
+create or replace function "api"."redecide_coverage"(decision uuid, reason text, new_payer_type text default null, new_payer_id text default null, new_amount numeric default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."redecide_coverage"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."redecide_coverage"(uuid, text, text, text, numeric) from public, anon;
+grant execute on function "api"."redecide_coverage"(uuid, text, text, text, numeric) to authenticated, service_role;
+
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block-data contracts
@@ -8499,7 +8627,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:3c85e3262d7aa348ca0360652b4cddb9d05433e078912b3e4981a7f3edd3c6ad
+-- @bsb-hash sha256:c68d306c40ce8d32260f79670c9d1f4978903ad0459e6584a70742eeee36a7bb
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10286,6 +10414,12 @@ as $$
 declare
   _id uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', decide_coverage.tenant, 'contracts.manage'), false)) then
     raise exception 'not allowed to decide coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
   end if;
@@ -10300,6 +10434,8 @@ begin
   return _id;
 end;
 $$;
+revoke execute on function "better_supabase"."decide_coverage"(uuid, text, uuid, uuid, text, text, numeric, text) from public, anon;
+grant execute on function "better_supabase"."decide_coverage"(uuid, text, uuid, uuid, text, text, numeric, text) to authenticated, service_role;
 
 create or replace function "better_supabase"."redecide_coverage"(
   decision uuid,
@@ -10316,6 +10452,9 @@ as $$
 declare
   _row "better_supabase"."coverage_decisions"%rowtype;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into _row from "better_supabase"."coverage_decisions" where id = decision;
   if not found then
     raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'CONTRACT_NOT_FOUND';
@@ -10339,6 +10478,8 @@ begin
   return to_jsonb(_row);
 end;
 $$;
+revoke execute on function "better_supabase"."redecide_coverage"(uuid, text, text, text, numeric) from public, anon;
+grant execute on function "better_supabase"."redecide_coverage"(uuid, text, text, text, numeric) to authenticated, service_role;
 
 -- The contract status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
@@ -10442,6 +10583,19 @@ create trigger bsb_updated_at before update on "better_supabase"."contract_oblig
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What contracts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_contracts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"contracts","level":5,"operations":{"read":"contracts.read","write":"contracts.write","manage":"contracts.manage","revise":"contracts.revise","override":"contracts.override"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_contracts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_contracts"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block-data contracts
@@ -10459,7 +10613,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:8dd13d7583a3f53610fa40fd89219f80db7c595a8041bde043b4ff595554e63a
+-- @bsb-hash sha256:12ea4da143697551c77268ac1014c9d7f9aa961eaafe269e65de93a04d96a5d7
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12267,6 +12421,12 @@ as $$
 declare
   _id uuid;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', decide_coverage.tenant, 'contracts.manage'), false)) then
     raise exception 'not allowed to decide coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
   end if;
@@ -12281,6 +12441,8 @@ begin
   return _id;
 end;
 $$;
+revoke execute on function "better_supabase"."decide_coverage"(uuid, text, uuid, uuid, text, text, numeric, text) from public, anon;
+grant execute on function "better_supabase"."decide_coverage"(uuid, text, uuid, uuid, text, text, numeric, text) to authenticated, service_role;
 
 create or replace function "better_supabase"."redecide_coverage"(
   decision uuid,
@@ -12297,6 +12459,9 @@ as $$
 declare
   _row "better_supabase"."coverage_decisions"%rowtype;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into _row from "better_supabase"."coverage_decisions" where id = decision;
   if not found then
     raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'CONTRACT_NOT_FOUND';
@@ -12320,6 +12485,8 @@ begin
   return to_jsonb(_row);
 end;
 $$;
+revoke execute on function "better_supabase"."redecide_coverage"(uuid, text, text, text, numeric) from public, anon;
+grant execute on function "better_supabase"."redecide_coverage"(uuid, text, text, text, numeric) to authenticated, service_role;
 
 -- The contract status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
@@ -12466,6 +12633,19 @@ create trigger bsb_updated_at before update on "better_supabase"."contracts"
 create trigger bsb_updated_at before update on "better_supabase"."contract_obligations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What contracts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_contracts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"contracts","level":5,"operations":{"read":"contracts.read","write":"contracts.write","manage":"contracts.manage","revise":"contracts.revise","override":"contracts.override"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_contracts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_contracts"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts

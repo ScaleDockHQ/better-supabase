@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_127_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:e306931bce92d417ec6110a087aa306236c473ca581280ad0d10601549bf7210
+-- @bsb-hash sha256:32a0c41e0715786cc90e6310b8f5f8ffed031b336538cf418b5a5c5c3e6853f0
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1537,6 +1537,19 @@ create trigger bsb_updated_at before update on "better_supabase"."incident_statu
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What incidents declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_incidents"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"incidents","level":3,"operations":{"read":"incidents.read","write":"incidents.write","manage":"incidents.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_incidents"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_incidents"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_127_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block-data incidents
@@ -1554,7 +1567,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_127_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:bdc741b423f6cbc1d926577a1fe928e2afae7a048d173fd7901cd07a1cf8423b
+-- @bsb-hash sha256:b95f2317fa2acc8c8ee7d9e05e5ebf46cb3ec9239fbc30a524d1cb3660ecafb9
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3328,6 +3341,30 @@ create trigger bsb_updated_at before update on "better_supabase"."incident_statu
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What incidents declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_incidents"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"incidents","level":3,"operations":{"read":"incidents.read","write":"incidents.write","manage":"incidents.manage"},"tables":[
+  {"name":"better_supabase.incident_status_components","table":"\"better_supabase\".\"incident_status_components\"","tenant":"tenant_id"},
+  {"name":"better_supabase.incident_status_component_history","table":"\"better_supabase\".\"incident_status_component_history\"","tenant":"tenant_id"},
+  {"name":"better_supabase.incidents","table":"\"better_supabase\".\"incidents\"","tenant":"tenant_id"},
+  {"name":"better_supabase.incident_updates","table":"\"better_supabase\".\"incident_updates\"","user":"author_id","tenant":"tenant_id"},
+  {"name":"better_supabase.incident_impacts","table":"\"better_supabase\".\"incident_impacts\"","tenant":"tenant_id"},
+  {"name":"better_supabase.incident_postmortems","table":"\"better_supabase\".\"incident_postmortems\"","tenant":"tenant_id"},
+  {"name":"better_supabase.incident_postmortem_actions","table":"\"better_supabase\".\"incident_postmortem_actions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.incident_regulatory_profiles","table":"\"better_supabase\".\"incident_regulatory_profiles\"","tenant":"tenant_id"},
+  {"name":"better_supabase.incident_regulatory_filings","table":"\"better_supabase\".\"incident_regulatory_filings\"","user":"submitted_by","tenant":"tenant_id"},
+  {"name":"better_supabase.incident_status_pages","table":"\"better_supabase\".\"incident_status_pages\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_incidents"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_incidents"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.incidents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"incident","event_prefix":"incident"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.incident_status_components deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"status_component","event_prefix":"status_component"}');
@@ -3351,7 +3388,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_127_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:2f698f8b7fb2d2507370e2ce00afd23d15ad58f252d52f3d0ed7211f6aa92bb7
+-- @bsb-hash sha256:f492229b91017ef48fe20b4da94f1b8574093053e33b176171520246b847484a
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4892,6 +4929,19 @@ create trigger bsb_updated_at before update on "app_private"."incident_status_pa
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What incidents declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_incidents"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"incidents","level":3,"operations":{"read":"incidents.read","write":"incidents.write","manage":"incidents.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_incidents"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_incidents"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_127_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block-data incidents
@@ -4909,7 +4959,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_127_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:d04b3c0c0f67893f24c304b50dcd4273a2d6090a442affaba2027fe5396768a4
+-- @bsb-hash sha256:5a665939026200f82199a0a9fdd40309cd1078819c083310c381261d94dc999f
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6445,6 +6495,19 @@ create trigger bsb_updated_at before update on "better_supabase"."incident_statu
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What incidents declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_incidents"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"incidents","level":3,"operations":{"read":"incidents.read","write":"incidents.write","manage":"incidents.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_incidents"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_incidents"() to service_role;
+
 -- blocks.incidents.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -6648,7 +6711,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_127_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:53e51968ad6cb00d35c0a5e111d5424cf9192ac194bddb00ed877f04372978dd
+-- @bsb-hash sha256:5c53bcc34f8fc27f378733082a83ca08715094a60bc4c2b89dbd042fba6de913
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8163,6 +8226,19 @@ create trigger bsb_updated_at before update on "better_supabase"."incident_statu
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What incidents declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_incidents"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"incidents","level":3,"operations":{"read":"incidents.read","write":"incidents.write","manage":"incidents.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_incidents"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_incidents"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_127_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block-data incidents
@@ -8180,7 +8256,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_127_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:10c7a86b3951b9355f16b0014c27b4845fb866d3da9a642b36bd146cad7fbfad
+-- @bsb-hash sha256:562b5df2da2d897c36d01bd3d50de89595a6c4963fc2eab58685801de739ed40
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9715,6 +9791,19 @@ create trigger bsb_updated_at before update on "better_supabase"."incident_regul
 create trigger bsb_updated_at before update on "better_supabase"."incident_status_pages"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What incidents declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_incidents"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"incidents","level":3,"operations":{"read":"incidents.read","write":"incidents.write","manage":"incidents.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_incidents"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_incidents"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_127_incidents.sql
 -- better-supabase module: incidents

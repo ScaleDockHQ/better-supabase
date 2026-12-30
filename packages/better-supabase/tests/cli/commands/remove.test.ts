@@ -62,6 +62,39 @@ describe("remove", () => {
     expect(existsSync(join(dir, AUDIT_SCHEMA))).toBe(false);
   });
 
+  it.each([
+    ["alone", [{ block: "governance" }], []],
+    ["next to another object", ["governance", { block: "tags" }], ["tags"]],
+  ])(
+    "upgrades and removes a composite in the object form, %s",
+    async (_form, blocks, others) => {
+      await writeFile(
+        join(dir, "better-supabase.config.json"),
+        JSON.stringify({ blocks }),
+      );
+
+      const upgraded = await run(["upgrade", "--cwd", dir]);
+
+      expect(upgraded.stderr).not.toContain("there is no SQL module");
+      expect(upgraded.code).toBe(0);
+
+      const removed = await run(["remove", "governance", "--cwd", dir]);
+
+      expect(removed.code).toBe(0);
+
+      const left = (await config()).blocks.map((entry: unknown) =>
+        typeof entry === "string" ? entry : (entry as { block: string }).block,
+      );
+
+      expect(left).toEqual([
+        ...others,
+        "audit",
+        "field-history",
+        "data-lifecycle",
+      ]);
+    },
+  );
+
   it("adds a composite by name and removes it, keeping or dropping its parts", async () => {
     await writeFile(
       join(dir, "better-supabase.config.json"),

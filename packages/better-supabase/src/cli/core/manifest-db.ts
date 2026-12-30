@@ -1,4 +1,4 @@
-import type { CommandSpec } from "./manifest.ts";
+import type { CommandSpec } from "./command-spec.ts";
 
 /** `db policy` in the command manifest. */
 export const DB_POLICY: CommandSpec = {

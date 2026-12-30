@@ -171,6 +171,22 @@ describe("table tags that cannot take effect (BS703)", () => {
     ]);
   });
 
+  it("names the replacement of the retired lifecycle tag", async () => {
+    const name = publicTable();
+
+    const findings = await run(
+      "BS703",
+      context(commented(name, "@bsb lifecycle stage=status pipeline=deals"), {
+        blocks: ["pipelines"],
+      }),
+    );
+
+    expect(findings.map((finding) => finding.message)).toEqual([
+      expect.stringContaining("on=pipelines"),
+    ]);
+    expect(findings[0]?.target).toBe(`public.${name}`);
+  });
+
   it("reports an on= tag that cannot take effect", async () => {
     const name = publicTable();
 

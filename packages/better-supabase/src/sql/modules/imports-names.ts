@@ -127,6 +127,7 @@ export const IMPORT_NAMES: BlockSqlNames = {
     refs: {
       name: "import_refs",
       app: {},
+      lifecycle: { tenant: "tenant", export: true },
       columns: {
         id: "id",
         tenant: "tenant_id",
@@ -139,6 +140,7 @@ export const IMPORT_NAMES: BlockSqlNames = {
     issues: {
       name: "import_run_issues",
       app: {},
+      lifecycle: { tenant: "tenant", export: true },
       columns: {
         id: "id",
         run: "run_id",

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
--- @bsb-hash sha256:b25cca75c222d1f75714af94edfb27d4a21ef416aeb276a7ca95cf99675a77fb
+-- @bsb-hash sha256:2bfc2fc8ae916103a32a4fdceeb8a75b1e888084141d7fb88855c35de0df20cc
 -- Recurrence rules and reminders. Expansion follows RFC 5545 in TypeScript. Delivery is a job that records reminder.sent once per occurrence.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -515,6 +515,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."reminders" as restri
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What reminders declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_reminders"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"reminders","level":3,"operations":{"manage":"reminders.manage","read":"reminders.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_reminders"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_reminders"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block-data reminders
@@ -532,7 +545,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
--- @bsb-hash sha256:62e6a9b059cf9f54874cc396d4a3262461b870364244afb6c5c3fed3e38b4854
+-- @bsb-hash sha256:af9c873096598ff5970b7638586aa3a54da2343daacb8c45ea12d61b946e74ef
 -- Recurrence rules and reminders. Expansion follows RFC 5545 in TypeScript. Delivery is a job that records reminder.sent once per occurrence.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1046,6 +1059,22 @@ create policy bsb_tenant_scope_delete on "better_supabase"."reminders" as restri
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What reminders declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_reminders"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"reminders","level":3,"operations":{"manage":"reminders.manage","read":"reminders.read"},"tables":[
+  {"name":"better_supabase.recurrence_rules","table":"\"better_supabase\".\"recurrence_rules\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.reminders","table":"\"better_supabase\".\"reminders\"","user":"user_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_reminders"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_reminders"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.reminders deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"reminder","event_prefix":"reminder"}');
 
@@ -1066,7 +1095,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
--- @bsb-hash sha256:0e28ddaf148079a29c99731dac1ad619496fb9b15810418206ab17427fabc279
+-- @bsb-hash sha256:97486d10178bd553f6d495899acb0cba79d150ce7c20b56b20fc21e00191ba0b
 -- Recurrence rules and reminders. Expansion follows RFC 5545 in TypeScript. Delivery is a job that records reminder.sent once per occurrence.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1585,6 +1614,19 @@ create policy bsb_tenant_scope_delete on "app_private"."reminders" as restrictiv
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What reminders declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_reminders"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"reminders","level":3,"operations":{"manage":"reminders.manage","read":"reminders.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_reminders"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_reminders"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block-data reminders
@@ -1602,7 +1644,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
--- @bsb-hash sha256:e68f2d9c5beec79bf5e57f85323a79453e5f0418c0c25bacdba430783b0726c0
+-- @bsb-hash sha256:9b1c2bf295f8fadb39a0dd34cb116d43625c72bb602e2208b35f61d3817836ea
 -- Recurrence rules and reminders. Expansion follows RFC 5545 in TypeScript. Delivery is a job that records reminder.sent once per occurrence.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2116,6 +2158,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."reminders" as restri
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What reminders declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_reminders"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"reminders","level":3,"operations":{"manage":"reminders.manage","read":"reminders.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_reminders"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_reminders"() to service_role;
+
 -- blocks.reminders.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -2214,7 +2269,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
--- @bsb-hash sha256:d44890aa1ce46f3e0724d8d26a751c34df8ad5e75fe1a2503a97d91e7f44151e
+-- @bsb-hash sha256:683d9f096d4c0df2e68f6b1d9dea1e0b2071aa03a1426d252f1c750a824f7532
 -- Recurrence rules and reminders. Expansion follows RFC 5545 in TypeScript. Delivery is a job that records reminder.sent once per occurrence.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2722,6 +2777,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."reminders" as restri
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What reminders declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_reminders"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"reminders","level":3,"operations":{"manage":"reminders.manage","read":"reminders.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_reminders"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_reminders"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block-data reminders
@@ -2739,7 +2807,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
--- @bsb-hash sha256:7ed6617a4d503d6200c21756c6e84188cca17750656f58dd939eb9af577b65dc
+-- @bsb-hash sha256:4554d8bb6f10d58075efe739b2f7304cc3246fd3a0f8b6a5c57be0e26427efdd
 -- Recurrence rules and reminders. Expansion follows RFC 5545 in TypeScript. Delivery is a job that records reminder.sent once per occurrence.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3252,6 +3320,19 @@ create policy bsb_tenant_scope_update on "better_supabase"."reminders" as restri
 create policy bsb_tenant_scope_delete on "better_supabase"."reminders" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What reminders declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_reminders"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"reminders","level":3,"operations":{"manage":"reminders.manage","read":"reminders.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_reminders"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_reminders"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders

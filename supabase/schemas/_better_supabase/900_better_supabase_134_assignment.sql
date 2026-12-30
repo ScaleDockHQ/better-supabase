@@ -1,6 +1,6 @@
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
--- @bsb-hash sha256:36e6bc12eafda45e68d62f50e5b6016bb986fea453e6100372343bac6b30d2ff
+-- @bsb-hash sha256:52af3b781ff42645c102513bdaa3f0817481473eb47256c69541808ea8debfba
 -- Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -705,6 +705,27 @@ create trigger bsb_updated_at
   before update on "better_supabase"."assignment_queues"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What assignment declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_assignment"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"assignment","level":4,"operations":{"read":"assignment.read","manage":"assignment.manage","assign":"assignment.assign"},"tables":[
+  {"name":"better_supabase.assignment_queues","table":"\"better_supabase\".\"assignment_queues\"","tenant":"tenant_id"},
+  {"name":"better_supabase.assignment_queue_members","table":"\"better_supabase\".\"assignment_queue_members\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.assignments","table":"\"better_supabase\".\"assignments\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_assignment"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_assignment"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

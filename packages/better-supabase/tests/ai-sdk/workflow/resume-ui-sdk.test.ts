@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AiChat } from "../../../src/blocks/ai-chat/index.ts";
 
 import {
-  durableSteps,
+  aiChatTurnStore,
   preFlushUIChunkCount,
   preFlushUIChunks,
   resumeUIStreamResponse,
@@ -509,8 +509,8 @@ describe("data-weather, message-metadata and sendSources across shared path", ()
       // SAFETY: test double implements only the method `save` invokes.
     } as unknown as AiChat;
 
-    await durableSteps(chats).save({
-      chatId: "c1",
+    await aiChatTurnStore(chats).save({
+      threadId: "c1",
       message: {
         id: "m1",
         role: "assistant",

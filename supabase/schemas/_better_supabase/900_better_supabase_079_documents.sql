@@ -1,6 +1,6 @@
 -- better-supabase module: documents
 -- @bsb-block documents@1 managed
--- @bsb-hash sha256:9fc94e4ed50c23f3e36a1d09013608c817c12b969bbcca5045bb7303676edc6d
+-- @bsb-hash sha256:1063eea07e3061c50c87c8a94013df6d8c91511bc39fdb97e5dcb8b8eefab209
 -- Yjs documents attached to any subject: an update log, a compacted snapshot, a private realtime topic per document for updates and presence, suggestions that editors accept into the log, and named versions through the versions module.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3068,6 +3068,28 @@ create trigger bsb_updated_at
   before update on "better_supabase"."documents"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What documents declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_documents"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"documents","level":3,"operations":{"read":"documents.read","write":"documents.write","suggest":"documents.suggest","manage":"documents.manage"},"tables":[
+  {"name":"better_supabase.documents","table":"\"better_supabase\".\"documents\"","user":"created_by","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.document_updates","table":"\"better_supabase\".\"document_updates\"","user":"actor","tenant":"tenant_id"},
+  {"name":"better_supabase.document_snapshots","table":"\"better_supabase\".\"document_snapshots\"","tenant":"tenant_id"},
+  {"name":"better_supabase.document_suggestions","table":"\"better_supabase\".\"document_suggestions\"","user":"created_by","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_documents"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_documents"() to service_role;
 
 create trigger "bsb_search_document_index"
   after insert or delete on "better_supabase"."documents"

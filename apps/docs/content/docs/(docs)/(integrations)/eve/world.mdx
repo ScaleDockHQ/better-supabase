@@ -121,10 +121,11 @@ pg_cron.
 
 ## Supported eve versions
 
-The peer ranges are `eve >=1.21.0 <2`, `workflow >=5.13.1 <6`,
+The peer ranges are `eve >=1.29.0 <2`, `workflow >=5.13.1 <6`,
 `@workflow/world >=5.5.2 <5.6` and `@workflow/world-postgres >=5.8.1 <5.9`.
+eve 1.29 needs `ai` 7.1.20 or later.
 Run `better-supabase upgrade` before you deploy them, so the `workflow-sdk`
-module is at version 11 or later.
+module is at version 12 or later.
 
 eve 1.17 and later bundle a Workflow core that can run spec 11 runs. The World
 still creates spec 8 runs, so `experimental_lock()` and

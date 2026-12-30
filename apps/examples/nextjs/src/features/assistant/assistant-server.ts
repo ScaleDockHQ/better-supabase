@@ -1,4 +1,4 @@
-import type { ToolSet } from "ai";
+import type { SystemModelMessage, ToolSet } from "ai";
 
 import "server-only";
 import type { AssistantContext } from "better-supabase/ai-sdk/chat";
@@ -9,9 +9,10 @@ import type { RpcClient } from "better-supabase/blocks/organizations";
 
 import { gateway, isStepCount, streamText, wrapLanguageModel } from "ai";
 import {
-  byokOptions,
   createGatewayBudget,
+  gatewayOptions,
   guardrailsMiddleware,
+  systemMessages,
 } from "better-supabase/ai-sdk";
 import {
   assistantMetadata,
@@ -191,14 +192,14 @@ async function withTenantKeys<T extends { readonly gateway: object }>(
     gateway: {
       ...providerOptions.gateway,
       // `priority` is the app's own setting; the gateway only gets the rest.
-      ...byokOptions(
-        keys.data.map(
+      ...gatewayOptions({
+        keys: keys.data.map(
           ({ settings: { priority: _priority, ...rest }, ...key }) => ({
             ...key,
             settings: rest,
           }),
         ),
-      ),
+      }).gateway,
       order,
     },
   };
@@ -224,8 +225,12 @@ export function aiFiles(supabase: UserClient): AiFiles {
 interface RequestScope {
   readonly files: AiFiles;
   readonly tools: ToolSet;
-  /** The caller's core memory appended to the instructions. */
-  readonly instructions: (base: string) => Promise<string>;
+  /**
+   * The instructions as system messages: the static text first, then the
+   * caller's core memory in its own message, so new memory leaves the cached
+   * start of the prompt as it is.
+   */
+  readonly instructions: (base: string) => Promise<SystemModelMessage[]>;
 }
 
 /** Per request, so `run` reads files, documents and memory as the caller. */
@@ -316,21 +321,24 @@ export function assistantContext(
   requestScopes.set(context, {
     files: aiFiles(supabase),
     tools: {
+      // The assistant answers staff, so it reads the internal collections.
       searchKnowledge: searchTool(
         traceRetrieval(knowledge(supabase)),
         organizationId,
+        { audience: "internal" },
       ),
       memory: memoryTool(memories, organizationId),
       ...pageTools(page, permissions),
     },
-    instructions: (base) =>
-      withMemory(
+    instructions: async (base) => [
+      ...systemMessages(base),
+      ...systemMessages(
         page === undefined
-          ? base
-          : `${base}\nThe user opened you from the page ${page.path}. Call readCurrentPage when the question is about it. You cannot change data: to propose a discount, file an approval request and say that an approver decides it.`,
-        memories,
-        organizationId,
+          ? undefined
+          : `The user opened you from the page ${page.path}. Call readCurrentPage when the question is about it. You cannot change data: to propose a discount, file an approval request and say that an approver decides it.`,
       ),
+      ...(await withMemory(memories, organizationId)),
+    ],
   });
 
   return context;

@@ -211,6 +211,10 @@ export const blockConfig = {
     schema: "better_supabase",
     options: {},
   },
+  "database-signature": {
+    schema: "better_supabase",
+    options: {},
+  },
   "data-lifecycle": {
     schema: "better_supabase",
     options: {},

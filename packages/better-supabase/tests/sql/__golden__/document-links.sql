@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_194_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block document-links@2 managed
--- @bsb-hash sha256:9fcfde1a4f6976fcb04613bfad84ce23ff9bfeb3fbe78396cae67adbdd8ce5d0
+-- @bsb-hash sha256:104f74491f3185abbfd6a66cafd07e5fb4388cd20adb49a76d5897e123f0b4cd
 -- Links between documents with the open quantity of every source line: copy a quote to an order, an order to a delivery or an invoice in parts, refuse a copy that takes more than a line has left, hand the quantity back when the copy is cancelled, refuse to cancel a document while a live copy of it exists, and close a document without a ledger or stock effect instead of cancelling it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -996,6 +996,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."document_closures" a
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What document-links declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_document_links"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"document-links","level":3,"operations":{"read":"document_links.read","link":"document_links.link","close":"document_links.close"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_document_links"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_document_links"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_194_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block-data document-links
@@ -1013,7 +1026,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_194_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block document-links@2 managed
--- @bsb-hash sha256:9f78ee279b75483079b70d5166b576f4af30b883db684e7050e6943e86c4f719
+-- @bsb-hash sha256:0fe6cc6f171861d6ac1670a32396e1c7c62ff666cc1e77ad9eb79d8d191862c2
 -- Links between documents with the open quantity of every source line: copy a quote to an order, an order to a delivery or an invoice in parts, refuse a copy that takes more than a line has left, hand the quantity back when the copy is cancelled, refuse to cancel a document while a live copy of it exists, and close a document without a ledger or stock effect instead of cancelling it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2439,6 +2452,22 @@ create policy bsb_tenant_scope_delete on "better_supabase"."document_closures" a
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What document-links declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_document_links"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"document-links","level":3,"operations":{"read":"document_links.read","link":"document_links.link","close":"document_links.close"},"tables":[
+  {"name":"better_supabase.document_links","table":"\"better_supabase\".\"document_links\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.document_closures","table":"\"better_supabase\".\"document_closures\"","user":"closed_by","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_document_links"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_document_links"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.document_links deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"document_link","event_prefix":"document_link"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.document_closures deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"document_closure","event_prefix":"document_closure"}');
@@ -2805,7 +2834,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_194_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block document-links@2 managed
--- @bsb-hash sha256:11e97855e24e21a7ac6183ccdb2099939a235eb61741e4ba44e3feff012a0225
+-- @bsb-hash sha256:fd755330b3f03f8a5358e4e631c7d391a01e977308d5d8315fa713d030602153
 -- Links between documents with the open quantity of every source line: copy a quote to an order, an order to a delivery or an invoice in parts, refuse a copy that takes more than a line has left, hand the quantity back when the copy is cancelled, refuse to cancel a document while a live copy of it exists, and close a document without a ledger or stock effect instead of cancelling it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3805,6 +3834,19 @@ create policy bsb_tenant_scope_delete on "app_private"."document_closures" as re
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What document-links declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_document_links"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"document-links","level":3,"operations":{"read":"document_links.read","link":"document_links.link","close":"document_links.close"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_document_links"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_document_links"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_194_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block-data document-links
@@ -3822,7 +3864,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_194_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block document-links@2 managed
--- @bsb-hash sha256:34c381a5e25092d04efeaedbb90e061fc6ebc0bc9a11529ec16277d8afeba451
+-- @bsb-hash sha256:bc292d6ae453b7ece2ff10c90323183a6931c525fdccc15a5f89c4f768639ab1
 -- Links between documents with the open quantity of every source line: copy a quote to an order, an order to a delivery or an invoice in parts, refuse a copy that takes more than a line has left, hand the quantity back when the copy is cancelled, refuse to cancel a document while a live copy of it exists, and close a document without a ledger or stock effect instead of cancelling it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4817,6 +4859,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."document_closures" a
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What document-links declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_document_links"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"document-links","level":3,"operations":{"read":"document_links.read","link":"document_links.link","close":"document_links.close"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_document_links"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_document_links"() to service_role;
+
 -- blocks.document-links.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -4935,7 +4990,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_194_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block document-links@2 managed
--- @bsb-hash sha256:b7e74b96da7f3c15e6e99e56318f30c2f7e15aaa0bb1364048dd03e22a951734
+-- @bsb-hash sha256:6a0e04907db1e76a8ee9c69644260dff2dff956ac21dc149187814702c40acbb
 -- Links between documents with the open quantity of every source line: copy a quote to an order, an order to a delivery or an invoice in parts, refuse a copy that takes more than a line has left, hand the quantity back when the copy is cancelled, refuse to cancel a document while a live copy of it exists, and close a document without a ledger or stock effect instead of cancelling it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5921,6 +5976,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."document_closures" a
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What document-links declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_document_links"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"document-links","level":3,"operations":{"read":"document_links.read","link":"document_links.link","close":"document_links.close"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_document_links"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_document_links"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_194_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block-data document-links
@@ -5938,7 +6006,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_194_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block document-links@2 managed
--- @bsb-hash sha256:26da70ba47d3a1c1631226c8442b22c71375785ff8cc86bc2677fe4ed8a0e703
+-- @bsb-hash sha256:1e55ecd872ac144b33cbe8f7ac8d2f37f0db27892b68ab6221da8e7d104a24fb
 -- Links between documents with the open quantity of every source line: copy a quote to an order, an order to a delivery or an invoice in parts, refuse a copy that takes more than a line has left, hand the quantity back when the copy is cancelled, refuse to cancel a document while a live copy of it exists, and close a document without a ledger or stock effect instead of cancelling it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6932,6 +7000,19 @@ create policy bsb_tenant_scope_update on "better_supabase"."document_closures" a
 create policy bsb_tenant_scope_delete on "better_supabase"."document_closures" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What document-links declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_document_links"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"document-links","level":3,"operations":{"read":"document_links.read","link":"document_links.link","close":"document_links.close"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_document_links"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_document_links"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_194_document_links.sql
 -- better-supabase module: document-links

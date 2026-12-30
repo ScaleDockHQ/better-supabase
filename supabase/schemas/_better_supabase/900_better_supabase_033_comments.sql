@@ -1,6 +1,6 @@
 -- better-supabase module: comments
 -- @bsb-block comments@10 managed
--- @bsb-hash sha256:475da72f0426804d0618c0c218ab92bb7b2d3ca278d69ac6a28fc17579e0118a
+-- @bsb-hash sha256:49b5c050dcec8d2d2bcc529dad40c76e7b6389068c855d7efb6484d9003665c8
 -- Comments on any record as its conversation on the messaging core: whoever reads the record reads them, with replies, mentions and mention groups, anchors, files, edits with history, pins, resolved threads and read markers. The author and the mentioned follow the record and its followers hear of new comments (with notifications), and a comment becomes a work item (with tasks).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -834,6 +834,25 @@ create policy bsb_tenant_scope_delete on "better_supabase"."comment_tasks"
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "comment_tasks_tenant_idx" on "better_supabase"."comment_tasks" ("tenant_id");
+
+-- What comments declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_comments"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"comments","level":5,"operations":{"read":"messages.read","create":"messages.send","moderate":"messages.moderate"},"tables":[
+  {"name":"better_supabase.comment_tasks","table":"\"better_supabase\".\"comment_tasks\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_comments"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_comments"() to service_role;
 
 -- blocks.comments.api: entry points for the Data API.
 create schema if not exists "api";

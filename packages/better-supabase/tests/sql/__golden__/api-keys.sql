@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block api-keys@6 managed
--- @bsb-hash sha256:db9f4424b5426626dad15cd0b970c3a900bc63b5705da3a9f9ef0fc85449fffe
+-- @bsb-hash sha256:c7d8c245fcd8a795a3baf538eac67dff826772b485af1aca523b2ad3a1443e95
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1045,6 +1045,19 @@ grant execute on function "better_supabase"."verify_api_key"(text, text) to serv
 grant execute on function "better_supabase"."has_scope"(text) to anon, authenticated, service_role;
 grant execute on function "better_supabase"."api_key_tenant"() to anon, authenticated, service_role;
 
+-- What api-keys declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_api_keys"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"api-keys","level":3,"operations":{"manage":"api_keys.manage","own":"api_keys.own"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_api_keys"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_api_keys"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block-data api-keys
@@ -1062,7 +1075,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block api-keys@6 managed
--- @bsb-hash sha256:39ce18c8dee697b11573e671d96a0356265772c86a6136490b020c6f3077d255
+-- @bsb-hash sha256:a5a12de6d994861f75124d54bb3867205543255baa64ca590edfa641815ada98
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2136,6 +2149,21 @@ grant execute on function "better_supabase"."verify_api_key"(text, text) to serv
 grant execute on function "better_supabase"."has_scope"(text) to anon, authenticated, service_role;
 grant execute on function "better_supabase"."api_key_tenant"() to anon, authenticated, service_role;
 
+-- What api-keys declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_api_keys"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"api-keys","level":3,"operations":{"manage":"api_keys.manage","own":"api_keys.own"},"tables":[
+  {"name":"better_supabase.api_keys","table":"\"better_supabase\".\"api_keys\"","tenant":"tenant_id","export":false,"restore":false}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_api_keys"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_api_keys"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.api_keys deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"api_key","event_prefix":"api_key"}');
 
@@ -2156,7 +2184,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block api-keys@6 managed
--- @bsb-hash sha256:ca48f9f57195690dff9f3cb59cdc85022892296b4ccd64a343112db2d7029c8e
+-- @bsb-hash sha256:0b4362e3be7bdf830aec90e17eb7a8d2566414bdf34f49963b1ecf06b5f31fe8
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3205,6 +3233,19 @@ grant execute on function "app_private"."verify_api_key"(text, text) to service_
 grant execute on function "app_private"."has_scope"(text) to anon, authenticated, service_role;
 grant execute on function "app_private"."api_key_tenant"() to anon, authenticated, service_role;
 
+-- What api-keys declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_api_keys"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"api-keys","level":3,"operations":{"manage":"api_keys.manage","own":"api_keys.own"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_api_keys"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_api_keys"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block-data api-keys
@@ -3222,7 +3263,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block api-keys@6 managed
--- @bsb-hash sha256:bc0ca4d84ac66a4c2aee1b7ad22511aca9c9fb7bada5ee108a5677a131b6a3ad
+-- @bsb-hash sha256:b5c7645335dbaf119922c6d74c41d4ae6e75d4643934b01a0fe0aa421386bd3a
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4266,6 +4307,19 @@ grant execute on function "better_supabase"."verify_api_key"(text, text) to serv
 grant execute on function "better_supabase"."has_scope"(text) to anon, authenticated, service_role;
 grant execute on function "better_supabase"."api_key_tenant"() to anon, authenticated, service_role;
 
+-- What api-keys declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_api_keys"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"api-keys","level":3,"operations":{"manage":"api_keys.manage","own":"api_keys.own"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_api_keys"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_api_keys"() to service_role;
+
 -- blocks.api-keys.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -4363,7 +4417,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block api-keys@6 managed
--- @bsb-hash sha256:0e8256289f3e528ee9822412050627c3d44f1c2445f0ed9eae04cceaa3e6fdd1
+-- @bsb-hash sha256:aa2b1e81bc8adb0faf591c13293ce7e7f36bfa1c6b6c095e51ffb56d1adc90f4
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5402,6 +5456,19 @@ grant execute on function "better_supabase"."verify_api_key"(text, text) to serv
 grant execute on function "better_supabase"."has_scope"(text) to anon, authenticated, service_role;
 grant execute on function "better_supabase"."api_key_tenant"() to anon, authenticated, service_role;
 
+-- What api-keys declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_api_keys"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"api-keys","level":3,"operations":{"manage":"api_keys.manage","own":"api_keys.own"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_api_keys"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_api_keys"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block-data api-keys
@@ -5419,7 +5486,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block api-keys@6 managed
--- @bsb-hash sha256:1038ecd93583b6d16f997575dd3275303583dcf586560bcfbd833d9b7ee24f31
+-- @bsb-hash sha256:faaf538302b0c56dc9694f6d69e1466f21a9e3203033b1337a1a7406636a77fe
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6462,6 +6529,19 @@ grant execute on function "better_supabase"."rotate_api_key"(uuid, text, text, i
 grant execute on function "better_supabase"."verify_api_key"(text, text) to service_role;
 grant execute on function "better_supabase"."has_scope"(text) to anon, authenticated, service_role;
 grant execute on function "better_supabase"."api_key_tenant"() to anon, authenticated, service_role;
+
+-- What api-keys declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_api_keys"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"api-keys","level":3,"operations":{"manage":"api_keys.manage","own":"api_keys.own"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_api_keys"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_api_keys"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys

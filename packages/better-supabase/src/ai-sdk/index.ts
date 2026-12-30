@@ -1,28 +1,63 @@
 export {
-  type AiUsage,
-  type AiUsageMeters,
-  costBackfill,
-  type CostBackfillOptions,
-  type CostBackfillPayload,
-  type GatewayClient,
+  BYOK_FIELD,
   type GatewayContext,
-  type GatewayModelEntry,
   gatewayOptions,
   type GatewayOptions,
+  type GatewayOptionsInput,
+  type GatewayProviderOptionsEntry,
+} from "./gateway-options.ts";
+
+export {
+  type GatewayClient,
+  type GatewayModelEntry,
+  type LimitDecision,
   modelCatalogRefresh,
   type ModelCatalogRefreshOptions,
   modelInputOf,
-  type LimitDecision,
   problem429,
-  usageEntries,
-  usageOf,
+  type Problem429Options,
   usageQuota,
-  type UsageSource,
 } from "./gateway.ts";
 
 export {
+  type AiUsage,
+  type AiUsageMeters,
+  COST_METERS,
+  microUsd,
+  runRelease,
+  type RunUsage,
+  TOKEN_USAGE_ATTRIBUTES,
+  TOKEN_USAGE_METERS,
+  type TokenUsage,
+  type TokenUsageSource,
+  tokenUsageOf,
+  usageEntries,
+  usageOf,
+  type UsageSource,
+  type UsageStep,
+} from "./usage.ts";
+
+export {
+  costBackfill,
+  type CostBackfilled,
+  type CostBackfillOptions,
+  type CostBackfillPayload,
+  GatewayCostPendingError,
+  type GenerationInfo,
+  type GenerationInfoClient,
+} from "./cost-backfill.ts";
+
+export {
+  checkGatewayCredits,
+  creditsMonitor,
+  gatewayCredits,
+  type GatewayCredits,
+  type GatewayCreditsCheckOptions,
+  type GatewayCreditsClient,
+} from "./gateway-credits.ts";
+
+export {
   createGatewayBudget,
-  downgradedGatewayOptions,
   type GatewayBudget,
   type GatewayBudgetCheck,
   type GatewayBudgetDecision,
@@ -35,33 +70,6 @@ export {
 } from "./gateway-budget.ts";
 
 export {
-  checkGatewayCredits,
-  costUsage,
-  creditsMonitor,
-  type GatewayCost,
-  gatewayCostBackfill,
-  type GatewayCostBackfilled,
-  type GatewayCostBackfillOptions,
-  type GatewayCostBackfillPayload,
-  gatewayCostEntries,
-  type GatewayCostMeters,
-  GatewayCostPendingError,
-  gatewayCostOf,
-  gatewayCredits,
-  type GatewayCredits,
-  type GatewayCreditsCheckOptions,
-  type GatewayCreditsClient,
-  gatewayRunRelease,
-  type GenerationInfo,
-  type GenerationInfoClient,
-  TOKEN_USAGE_ATTRIBUTES,
-  TOKEN_USAGE_METERS,
-  type TokenUsage,
-  type TokenUsageSource,
-  tokenUsageOf,
-} from "./gateway-cost.ts";
-
-export {
   applyGatewayPolicy,
   GATEWAY_POLICY_KEY,
   GATEWAY_REGIONS,
@@ -69,7 +77,6 @@ export {
   gatewayPolicyReader,
   gatewayPolicySchema,
   gatewayPolicySetting,
-  governedGatewayOptions,
   mergeGatewayPolicies,
   parseGatewayPolicy,
 } from "./gateway-policy.ts";
@@ -80,6 +87,51 @@ export type {
   GatewayInferenceRegion,
   GatewayProviderOptions,
 } from "./gateway-provider-options.ts";
+
+export {
+  appendContextMessage,
+  cacheMarker,
+  chatSessionId,
+  CONTEXT_DIGEST_KEY,
+  type ContextMessage,
+  type ContextMessageOptions,
+  digestOf,
+  type InstructionsInput,
+  markTools,
+  type PromptCache,
+  promptCacheGatewayOptions,
+  type PromptCacheMarkers,
+  type PromptCacheOptions,
+  type PromptCacheTtl,
+  type ResolvedPromptCache,
+  resolvePromptCache,
+  systemMessages,
+} from "./prompt-cache.ts";
+
+export {
+  runTurnStep,
+  type TurnApprovalRequest,
+  type TurnApprovalsInput,
+  type TurnClaim,
+  type TurnClaimInput,
+  type TurnDecision,
+  type TurnDecisionsInput,
+  type TurnDisplaced,
+  type TurnExpireInput,
+  type TurnMessageStatus,
+  type TurnReleaseInput,
+  type TurnRunStatus,
+  type TurnSaveInput,
+  type TurnStep,
+  type TurnStepCalls,
+  turnStepCalls,
+  type TurnStepInput,
+  type TurnStepName,
+  type TurnStepOutput,
+  type TurnStore,
+  type TurnStreams,
+  type TurnUsage,
+} from "./turn-store.ts";
 
 export {
   isVirtualModel,
@@ -132,13 +184,7 @@ export {
   type ModelSource,
 } from "./model-messages.ts";
 
-export {
-  BYOK_FIELD,
-  byokOptions,
-  tenantGatewayOptions,
-  trackedSandbox,
-  type TrackedSandboxOptions,
-} from "./providers.ts";
+export { trackedSandbox, type TrackedSandboxOptions } from "./providers.ts";
 
 export {
   type CodeLanguage,

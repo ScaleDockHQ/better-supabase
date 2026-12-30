@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { AiChat } from "../../../src/blocks/ai-chat/index.ts";
 
-import { durableSteps } from "../../../src/ai-sdk/workflow/index.ts";
+import { aiChatTurnStore } from "../../../src/ai-sdk/workflow/index.ts";
 import { AsyncResult, ok } from "../../../src/core/result.ts";
 
 const api = vi.hoisted(() => ({ getRun: vi.fn() }));
@@ -66,7 +66,7 @@ function saved() {
 }
 
 const input = {
-  chatId: "c1",
+  threadId: "c1",
   message: {
     id: "m1",
     role: "assistant" as const,
@@ -93,7 +93,7 @@ describe("save step with the UI stream", () => {
     api.getRun.mockReturnValue({ getReadable: () => readable(chunks) });
     const { chats, calls } = saved();
 
-    await durableSteps(chats).save(input);
+    await aiChatTurnStore(chats).save(input);
 
     expect(calls[0]?.message.parts).toEqual([
       ...input.message.parts,
@@ -103,6 +103,100 @@ describe("save step with the UI stream", () => {
     expect(calls[0]?.message.metadata).toEqual({ model: "m" });
   });
 
+  it("adds the text a failed pass streamed after its last finished step", async () => {
+    const chunks: UIMessageChunk[] = [
+      { type: "start" },
+      { type: "start-step" },
+      { type: "text-start", id: "t1" },
+      { type: "text-delta", id: "t1", delta: "Hi" },
+      { type: "text-end", id: "t1" },
+      { type: "finish-step" },
+      { type: "start-step" },
+      { type: "reasoning-start", id: "r1" },
+      { type: "reasoning-delta", id: "r1", delta: "Checking the " },
+      { type: "reasoning-delta", id: "r1", delta: "file." },
+      { type: "reasoning-end", id: "r1" },
+      { type: "text-start", id: "t2" },
+      { type: "text-delta", id: "t2", delta: "Half an " },
+      { type: "text-delta", id: "t2", delta: "answer" },
+    ];
+
+    api.getRun.mockReturnValue({ getReadable: () => readable(chunks) });
+    const { chats, calls } = saved();
+
+    await aiChatTurnStore(chats).save({
+      ...input,
+      status: "error",
+      partial: { streamId: "s1" },
+    });
+
+    // The finished step is in the message already; only what came after it
+    // is added.
+    expect(calls[0]?.message.parts).toEqual([
+      ...input.message.parts,
+      { type: "reasoning", text: "Checking the file.", state: "done" },
+      { type: "text", text: "Half an answer", state: "done" },
+    ]);
+  });
+
+  it("adds nothing for a pass whose stream ended with a finished step", async () => {
+    const chunks: UIMessageChunk[] = [
+      { type: "start" },
+      { type: "start-step" },
+      { type: "text-start", id: "t1" },
+      { type: "text-delta", id: "t1", delta: "Hi" },
+      { type: "text-end", id: "t1" },
+      { type: "finish-step" },
+      { type: "start-step" },
+      { type: "text-start", id: "t2" },
+      { type: "text-delta", id: "t2", delta: "" },
+    ];
+
+    api.getRun.mockReturnValue({ getReadable: () => readable(chunks) });
+    const { chats, calls } = saved();
+
+    await aiChatTurnStore(chats).save({
+      ...input,
+      status: "error",
+      partial: { streamId: "s1" },
+    });
+
+    expect(calls[0]?.message.parts).toEqual(input.message.parts);
+  });
+
+  it("reads the unfinished text only from the pass that failed", async () => {
+    const streams: Record<string, UIMessageChunk[]> = {
+      s1: [
+        { type: "start-step" },
+        { type: "text-start", id: "t1" },
+        { type: "text-delta", id: "t1", delta: "Earlier" },
+      ],
+      s2: [
+        { type: "start-step" },
+        { type: "text-start", id: "t1" },
+        { type: "text-delta", id: "t1", delta: "Later" },
+      ],
+    };
+
+    api.getRun.mockReturnValue({
+      getReadable: ({ namespace }: { namespace: string }) =>
+        readable(streams[namespace] ?? []),
+    });
+    const { chats, calls } = saved();
+
+    await aiChatTurnStore(chats).save({
+      ...input,
+      status: "error",
+      streams: { workflowRunId: "wrun", streamIds: ["s1", "s2"] },
+      partial: { streamId: "s2" },
+    });
+
+    expect(calls[0]?.message.parts).toEqual([
+      ...input.message.parts,
+      { type: "text", text: "Later", state: "done" },
+    ]);
+  });
+
   it("surfaces stream read failures instead of silently saving a model-only message", async () => {
     api.getRun.mockImplementation(() => {
       throw new Error("no run");
@@ -110,7 +204,7 @@ describe("save step with the UI stream", () => {
 
     const { chats, calls } = saved();
 
-    await expect(durableSteps(chats).save(input)).rejects.toThrow("no run");
+    await expect(aiChatTurnStore(chats).save(input)).rejects.toThrow("no run");
     expect(calls).toHaveLength(0);
   });
 });

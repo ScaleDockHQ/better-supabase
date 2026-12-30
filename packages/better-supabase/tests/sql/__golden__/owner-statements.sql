@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:8be4e1a88523120f653c0186834fbaefa65040ddf8ba1b082478ac61db81c6d2
+-- @bsb-hash sha256:1bac22d54a7483bd1eef6e7faba726d1f3065d617e7fae4231ba588a6c53e6dc
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -309,6 +309,19 @@ create trigger bsb_updated_at before update on "better_supabase"."owner_statemen
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What owner-statements declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_owner_statements"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"owner-statements","level":4,"operations":{"read":"owner_statements.read","manage":"owner_statements.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_owner_statements"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_owner_statements"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block-data owner-statements
@@ -326,7 +339,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:5478fa727c8af34f8eaeca463c4984b448b80ffaab63f492817b29662fad3779
+-- @bsb-hash sha256:8347de89df81d3d00804dc22f841977ce6af0a01b6ffc55a43e3e4004c948c7d
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -634,6 +647,24 @@ create trigger bsb_updated_at before update on "better_supabase"."owner_statemen
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What owner-statements declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_owner_statements"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"owner-statements","level":4,"operations":{"read":"owner_statements.read","manage":"owner_statements.manage"},"tables":[
+  {"name":"better_supabase.owner_agreements","table":"\"better_supabase\".\"owner_agreements\"","tenant":"tenant_id"},
+  {"name":"better_supabase.owner_statements","table":"\"better_supabase\".\"owner_statements\"","tenant":"tenant_id"},
+  {"name":"better_supabase.owner_statement_lines","table":"\"better_supabase\".\"owner_statement_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.owner_costs","table":"\"better_supabase\".\"owner_costs\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_owner_statements"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_owner_statements"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.owner_statements deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"owner_statement","event_prefix":"owner_statement"}');
 
@@ -654,7 +685,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:fc7ab5b1ddc09a63f1858dd2e83043ac7d6d31be94d707e1968c8b850aa72a9b
+-- @bsb-hash sha256:4f2f735d1de0988b34950b819e25c2844993acac427686cf0f42a32b70e4461c
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -967,6 +998,19 @@ create trigger bsb_updated_at before update on "app_private"."owner_statements"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What owner-statements declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_owner_statements"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"owner-statements","level":4,"operations":{"read":"owner_statements.read","manage":"owner_statements.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_owner_statements"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_owner_statements"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block-data owner-statements
@@ -984,7 +1028,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:6c234d5580c3051e4bd8b74a2314da6d88a0d997964173516d66173c05f3c531
+-- @bsb-hash sha256:957623b485a55708e91cd1bdbaa7831393e97e39e5b012d48687cf1bffc51350
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1292,6 +1336,19 @@ create trigger bsb_updated_at before update on "better_supabase"."owner_statemen
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What owner-statements declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_owner_statements"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"owner-statements","level":4,"operations":{"read":"owner_statements.read","manage":"owner_statements.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_owner_statements"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_owner_statements"() to service_role;
+
 -- blocks.owner-statements.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -1358,7 +1415,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:5ad4200211d6332478a7cd347e8f7db42cfb42842ee9763de6fd56f88bbd36d4
+-- @bsb-hash sha256:1c2ad49028b5b4b4329766db49f6af1eb21b81e4d5f0a88cba3a2ca3201e01eb
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1664,6 +1721,19 @@ create trigger bsb_updated_at before update on "better_supabase"."owner_statemen
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What owner-statements declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_owner_statements"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"owner-statements","level":4,"operations":{"read":"owner_statements.read","manage":"owner_statements.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_owner_statements"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_owner_statements"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block-data owner-statements
@@ -1681,7 +1751,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:958ae4a2fd55a5bd9464406b12a3107d726ef9e8cd89834f99e238713b147527
+-- @bsb-hash sha256:0b8b40d2dd92c3019d24be442cbabd760b37450e72e0a6e4a20f33d4dd993af3
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1988,6 +2058,19 @@ create trigger bsb_updated_at before update on "better_supabase"."owner_agreemen
 create trigger bsb_updated_at before update on "better_supabase"."owner_statements"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What owner-statements declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_owner_statements"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"owner-statements","level":4,"operations":{"read":"owner_statements.read","manage":"owner_statements.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_owner_statements"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_owner_statements"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements

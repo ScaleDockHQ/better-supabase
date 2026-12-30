@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:62ef5eac66e476b28a5f1a2c7fab28aa97e161c2085bcaffd8925b5550bb2961
+-- @bsb-hash sha256:0ac74e6ea32b7e1e0afff353605725987b265ae2a11fc1a79a1125a5c50a3731
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1328,6 +1328,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."support_requests" as
 create index "support_sessions_tenant_idx" on "better_supabase"."support_sessions" ("tenant_id");
 create index "support_requests_tenant_idx" on "better_supabase"."support_requests" ("tenant_id");
 
+-- What impersonation declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_impersonation"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"impersonation","level":3,"operations":{"start":"impersonation.start","read":"impersonation.read","revoke":"impersonation.revoke"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_impersonation"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_impersonation"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block-data impersonation
@@ -1345,7 +1358,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:81227013ab4f35e21a7682c6fbe99805a0878394ce28e4a766d453b085206ba0
+-- @bsb-hash sha256:be0816731db8b27183893e358313dcdf16558d2ed6890ba9e4c4fae1e2c13767
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2714,6 +2727,22 @@ create policy bsb_tenant_scope_delete on "better_supabase"."support_requests" as
 create index "support_sessions_tenant_idx" on "better_supabase"."support_sessions" ("tenant_id");
 create index "support_requests_tenant_idx" on "better_supabase"."support_requests" ("tenant_id");
 
+-- What impersonation declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_impersonation"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"impersonation","level":3,"operations":{"start":"impersonation.start","read":"impersonation.read","revoke":"impersonation.revoke"},"tables":[
+  {"name":"better_supabase.support_sessions","table":"\"better_supabase\".\"support_sessions\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.support_requests","table":"\"better_supabase\".\"support_requests\"","tenant":"tenant_id","restore":false}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_impersonation"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_impersonation"() to service_role;
+
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block-data impersonation
@@ -2731,7 +2760,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:26f06d0424018f2626f5e5613137dcb3ca58feb1022850b2d35efd0bef2659d4
+-- @bsb-hash sha256:69c73bf3d7d1483547e1789e856c5897a1a24496d4c4d40b53c478c4bee62c41
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4064,6 +4093,19 @@ create policy bsb_tenant_scope_delete on "app_private"."support_requests" as res
 create index "support_sessions_tenant_idx" on "app_private"."support_sessions" ("tenant_id");
 create index "support_requests_tenant_idx" on "app_private"."support_requests" ("tenant_id");
 
+-- What impersonation declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_impersonation"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"impersonation","level":3,"operations":{"start":"impersonation.start","read":"impersonation.read","revoke":"impersonation.revoke"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_impersonation"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_impersonation"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block-data impersonation
@@ -4081,7 +4123,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:f3c5515f40bf02d314176e65bcda96e08ea8f505f0c2df16b1adda26ec2347d9
+-- @bsb-hash sha256:79064530e8bdea711edc746182460612642e18c4755fa678fb74bdd2fe6bf1fd
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5408,6 +5450,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."support_requests" as
 create index "support_sessions_tenant_idx" on "better_supabase"."support_sessions" ("tenant_id");
 create index "support_requests_tenant_idx" on "better_supabase"."support_requests" ("tenant_id");
 
+-- What impersonation declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_impersonation"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"impersonation","level":3,"operations":{"start":"impersonation.start","read":"impersonation.read","revoke":"impersonation.revoke"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_impersonation"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_impersonation"() to service_role;
+
 -- blocks.impersonation.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5562,7 +5617,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:99fa24f81dea62ad6b24dbbbce6b5d7e8bfcc9ddf3177c49a7b2561818bc3646
+-- @bsb-hash sha256:f13d44b31395e44ca716416e9c7a824871bbe4f0dd287d71a6412d090a91f7e0
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6877,6 +6932,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."support_requests" as
 create index if not exists "support_sessions_tenant_idx" on "better_supabase"."support_sessions" ("tenant_id");
 create index if not exists "support_requests_tenant_idx" on "better_supabase"."support_requests" ("tenant_id");
 
+-- What impersonation declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_impersonation"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"impersonation","level":3,"operations":{"start":"impersonation.start","read":"impersonation.read","revoke":"impersonation.revoke"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_impersonation"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_impersonation"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block-data impersonation
@@ -6894,7 +6962,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:e150a9b4a9e469b5a5ec2d86eb8b4d530be24917b2968153770388c4e8df56ce
+-- @bsb-hash sha256:2186973c4f2063a7de8a19497713ed6ba5c516ef23341f6310dfbc9f1b951b83
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8220,6 +8288,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."support_requests" as
 -- don't start with it.
 create index "support_sessions_tenant_idx" on "better_supabase"."support_sessions" ("org_id");
 create index "support_requests_tenant_idx" on "better_supabase"."support_requests" ("org_id");
+
+-- What impersonation declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_impersonation"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"impersonation","level":3,"operations":{"start":"impersonation.start","read":"impersonation.read","revoke":"impersonation.revoke"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_impersonation"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_impersonation"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation

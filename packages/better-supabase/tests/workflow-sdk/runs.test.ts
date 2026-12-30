@@ -17,26 +17,8 @@ const resumeHook = vi.fn(async (_token: string, _payload: unknown) => ({}));
 // SAFETY: the code under test calls only getRun and resumeHook, with the shapes mocked here.
 vi.mock(import("workflow/api"), () => ({ getRun, resumeHook }) as never);
 
-const { cancelRuns, resumeHookFromWebhook, resumeStreamResponse } =
+const { resumeHookFromWebhook, resumeStreamResponse } =
   await import("../../src/workflow-sdk/index.ts");
-
-describe("cancelRuns", () => {
-  it("cancels each run with the reason and lists the failures", async () => {
-    cancel
-      .mockResolvedValueOnce(undefined)
-      .mockRejectedValueOnce(new Error("gone"))
-      .mockResolvedValueOnce(undefined);
-
-    const result = await cancelRuns(["a", "b", "c"], {
-      reason: "tenant deleted",
-      concurrency: 2,
-    });
-
-    expect(result.cancelled).toEqual(["a", "c"]);
-    expect(result.failed.map((entry) => entry.runId)).toEqual(["b"]);
-    expect(cancel).toHaveBeenCalledWith({ cancelReason: "tenant deleted" });
-  });
-});
 
 describe("resumeStreamResponse", () => {
   it("reads from the start index and sends the tail index", async () => {

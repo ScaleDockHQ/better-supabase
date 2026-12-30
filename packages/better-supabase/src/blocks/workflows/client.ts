@@ -7,7 +7,7 @@ import type {
   WorkflowRunMode,
   WorkflowRunStatus,
   Workflows,
-} from "./workflows.ts";
+} from "./contract.ts";
 
 import { defineController, whileSignedIn } from "../controller.ts";
 import { watchRun } from "./run-watch.ts";

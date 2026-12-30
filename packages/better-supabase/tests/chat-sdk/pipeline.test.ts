@@ -93,6 +93,100 @@ describe("chatWebhookPipeline", () => {
     );
   });
 
+  it("stores a platform's retry of one delivery once", async () => {
+    const { pipeline, receiveHandle } = setup();
+    const kept = new Map<string, unknown>();
+    const after = vi.fn();
+
+    const sink = {
+      store: async (event: { readonly id: string }) => {
+        const duplicate = kept.has(event.id);
+
+        kept.set(event.id, event);
+
+        return { ok: true, data: { id: event.id, duplicate } };
+      },
+    };
+
+    const { receive } = pipeline({ sink, after });
+    const body = '{"event_id":"Ev1","text":"hello"}';
+
+    const retried = new Request("https://app.test/hooks/slack", {
+      method: "POST",
+      body,
+      headers: { "x-slack-retry-num": "1" },
+    });
+
+    expect((await receive(request(body))).status).toBe(200);
+    expect((await receive(retried)).status).toBe(200);
+    expect((await receive(request('{"event_id":"Ev2"}'))).status).toBe(200);
+
+    expect(receiveHandle).toHaveBeenCalledTimes(3);
+    expect(kept.size).toBe(2);
+    expect(after.mock.calls.map(([stored]) => stored.duplicate)).toEqual([
+      false,
+      true,
+      false,
+    ]);
+  });
+
+  it("keeps one body on two adapters apart", async () => {
+    const ids: string[] = [];
+
+    const sink = {
+      store: async (event: { readonly id: string }) => {
+        ids.push(event.id);
+
+        return { ok: true, data: { id: event.id, duplicate: false } };
+      },
+    };
+
+    const handle: Handle = async () => new Response("ok");
+
+    const inbox = createInbox({ transport: fakeTransport({}).transport });
+
+    for (const adapter of ["slack", "teams"]) {
+      const { receive } = chatWebhookPipeline({
+        chat: {
+          ...chatOf("chat-sdk", handle),
+          webhooks: { [adapter]: handle },
+        },
+        receiveChat: {
+          ...chatOf("chat-sdk:receive", handle),
+          webhooks: { [adapter]: handle },
+        },
+        adapter,
+        inbox,
+        inboxes: {},
+        sink,
+      });
+
+      await receive(request());
+    }
+
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).not.toBe(ids[1]);
+  });
+
+  it("prefers the platform's event id, and falls back when there is none", async () => {
+    const { pipeline, stored } = setup();
+
+    const { receive } = pipeline({
+      externalId: (body: string) =>
+        (JSON.parse(body) as { id?: string }).id ?? undefined,
+    });
+
+    await receive(request('{"id":"Ev9"}'));
+    await receive(request('{"text":"no id"}'));
+    await receive(request('{"text":"no id"}'));
+
+    const ids = (stored as { id: string }[]).map((event) => event.id);
+
+    expect(ids[0]).toBe("Ev9");
+    expect(ids[1]).toMatch(/^[0-9a-f]{64}$/u);
+    expect(ids[2]).toBe(ids[1]);
+  });
+
   it("stores nothing when the receiving adapter rejects the request", async () => {
     const { pipeline, stored } = setup({
       receive: async () => new Response("bad signature", { status: 401 }),

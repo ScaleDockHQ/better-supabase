@@ -1,3 +1,5 @@
+import type { JSONValue } from "ai";
+
 import { generateText, streamText, wrapLanguageModel } from "ai";
 import { convertArrayToReadableStream, MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it, vi } from "vitest";
@@ -9,6 +11,7 @@ import {
   cacheMiddleware,
   deterministicCall,
 } from "../../../src/ai-sdk/cache/index.ts";
+import { usageOf } from "../../../src/ai-sdk/usage.ts";
 import { dbError } from "../../../src/core/errors.ts";
 import { AsyncResult } from "../../../src/core/result.ts";
 
@@ -293,6 +296,202 @@ describe("cacheMiddleware", () => {
     expect(cached.response?.timestamp).toEqual(
       new Date("2026-01-01T00:00:00Z"),
     );
+  });
+
+  it("replays a generation without its usage, cost and generation id", async () => {
+    const { cache } = memoryCache();
+
+    const inner = new MockLanguageModelV4({
+      doGenerate: vi.fn(async () => ({
+        content: [{ type: "text" as const, text: "Hello" }],
+        finishReason: { unified: "stop" as const, raw: "stop" },
+        usage: USAGE,
+        warnings: [],
+        providerMetadata: {
+          gateway: { generationId: "gen_1", cost: "0.002" },
+          openai: { responseId: "resp_1" },
+        },
+      })),
+    });
+
+    const model = wrapLanguageModel({
+      model: inner,
+      middleware: cacheMiddleware({ cache, ttl: 60, organizationId: "o1" }),
+    });
+
+    const first = await generateText({ model, prompt: "Hi" });
+    const second = await generateText({ model, prompt: "Hi" });
+
+    expect(usageOf(first)).toMatchObject({
+      inputTokens: 5,
+      outputTokens: 2,
+      generationIds: ["gen_1"],
+      costMicroUsd: 2000,
+    });
+    expect(second.text).toBe("Hello");
+    expect(usageOf(second)).toMatchObject({
+      inputTokens: 0,
+      outputTokens: 0,
+      totalTokens: 0,
+      generationIds: [],
+      costMicroUsd: undefined,
+    });
+    expect(second.steps.at(-1)?.providerMetadata).toEqual({
+      openai: { responseId: "resp_1" },
+    });
+  });
+
+  it("replays a stream without its usage, cost and generation id", async () => {
+    const { cache } = memoryCache();
+
+    const inner = new MockLanguageModelV4({
+      doStream: vi.fn(async () => ({
+        stream: convertArrayToReadableStream([
+          { type: "stream-start" as const, warnings: [] },
+          { type: "text-start" as const, id: "t" },
+          { type: "text-delta" as const, id: "t", delta: "Hi" },
+          { type: "text-end" as const, id: "t" },
+          {
+            type: "finish" as const,
+            finishReason: { unified: "stop" as const, raw: "stop" },
+            usage: USAGE,
+            providerMetadata: {
+              gateway: { generationId: "gen_1", cost: "0.002" },
+              openai: { responseId: "resp_1" },
+            },
+          },
+        ]),
+      })),
+    });
+
+    const model = wrapLanguageModel({
+      model: inner,
+      middleware: cacheMiddleware({ cache, ttl: 60, organizationId: "o1" }),
+    });
+
+    const read = async () => {
+      const result = streamText({ model, prompt: "Hi" });
+
+      const steps = await result.steps;
+
+      return {
+        text: await result.text,
+        usage: usageOf({ usage: await result.usage, steps }),
+        providerMetadata: steps.at(-1)?.providerMetadata,
+      };
+    };
+
+    const first = await read();
+    const second = await read();
+
+    expect(inner.doStreamCalls).toHaveLength(1);
+    expect(first.usage).toMatchObject({
+      inputTokens: 5,
+      generationIds: ["gen_1"],
+      costMicroUsd: 2000,
+    });
+    expect(second.text).toBe("Hi");
+    expect(second.usage).toMatchObject({
+      inputTokens: 0,
+      outputTokens: 0,
+      totalTokens: 0,
+      generationIds: [],
+      costMicroUsd: undefined,
+    });
+    expect(second.providerMetadata).toEqual({
+      openai: { responseId: "resp_1" },
+    });
+  });
+
+  it("keys a call without its gateway options, so users share an answer", async () => {
+    const { cache, sets } = memoryCache();
+    const inner = generateModel();
+
+    const model = wrapLanguageModel({
+      model: inner,
+      middleware: cacheMiddleware({ cache, ttl: 60, organizationId: "o1" }),
+    });
+
+    await generateText({
+      model,
+      prompt: "Hi",
+      providerOptions: {
+        gateway: { user: "u1", tags: ["tenant:o1"] },
+        openai: { reasoningEffort: "low" },
+      },
+    });
+    await generateText({
+      model,
+      prompt: "Hi",
+      providerOptions: {
+        gateway: { user: "u2", tags: ["tenant:o1", "feature:chat"] },
+        openai: { reasoningEffort: "low" },
+      },
+    });
+
+    expect(inner.doGenerateCalls).toHaveLength(1);
+
+    await generateText({
+      model,
+      prompt: "Hi",
+      providerOptions: {
+        gateway: { user: "u1" },
+        openai: { reasoningEffort: "high" },
+      },
+    });
+
+    expect(inner.doGenerateCalls).toHaveLength(2);
+    expect(new Set(sets.map((set) => set.key)).size).toBe(2);
+  });
+
+  it("keys a call by the gateway options that choose who may answer", async () => {
+    const { cache, sets } = memoryCache();
+    const inner = generateModel();
+
+    const model = wrapLanguageModel({
+      model: inner,
+      middleware: cacheMiddleware({ cache, ttl: 60, shared: true }),
+    });
+
+    const ask = (gateway: Record<string, JSONValue>) =>
+      generateText({ model, prompt: "Hi", providerOptions: { gateway } });
+
+    await ask({ user: "u1" });
+    await ask({ user: "u2", models: ["openai/gpt-5.4-mini"] });
+    await ask({ user: "u3", models: ["anthropic/claude-haiku-4.5"] });
+    await ask({ user: "u4", order: ["bedrock"] });
+    await ask({ user: "u5", only: ["vertex"] });
+    await ask({
+      user: "u6",
+      only: ["vertex"],
+      inferenceRegion: { scope: "zone", geoRegion: "eu" },
+    });
+    await ask({ user: "u7", zeroDataRetention: true });
+
+    expect(inner.doGenerateCalls).toHaveLength(7);
+    expect(new Set(sets.map((set) => set.key)).size).toBe(7);
+
+    // An organization pinned to the EU reads only what an EU call wrote.
+    await ask({
+      user: "u8",
+      tags: ["tenant:o2"],
+      sessionId: "chat:c9",
+      sessionAffinity: false,
+      caching: "auto",
+      quotaEntityId: "o2",
+      inferenceRegion: { geoRegion: "eu", scope: "zone" },
+      only: ["vertex"],
+    });
+
+    expect(inner.doGenerateCalls).toHaveLength(7);
+
+    // The same pin on another region is another entry.
+    await ask({
+      only: ["vertex"],
+      inferenceRegion: { scope: "zone", geoRegion: "us" },
+    });
+
+    expect(inner.doGenerateCalls).toHaveLength(8);
   });
 
   it("needs a tenant or shared: true", () => {

@@ -848,7 +848,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_025_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@9 managed
--- @bsb-hash sha256:7d4f8072e22879100e30b38853430366bf4c54aec4055c933715acf31eb803ba
+-- @bsb-hash sha256:27d7123f8b15fa9969fa2cf5014609159061698d304fb273d8ee44fbd71869b0
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1795,6 +1795,23 @@ create policy bsb_tenant_scope_delete on "better_supabase"."webhook_deliveries" 
 create trigger bsb_updated_at before update on "better_supabase"."webhook_deliveries"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What webhooks declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_webhooks"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"webhooks","level":1,"operations":{"manage":"webhooks.manage","read":"webhooks.read"},"tables":[
+  {"name":"better_supabase.webhook_endpoints","table":"\"better_supabase\".\"webhook_endpoints\"","tenant":"tenant_id","omit":["credential_ref"],"credentials":[{"column":"credential_ref"}]},
+  {"name":"better_supabase.webhook_endpoint_secrets","table":"\"better_supabase\".\"webhook_endpoint_secrets\"","tenant":"tenant_id","export":false,"restore":false},
+  {"name":"better_supabase.webhook_deliveries","table":"\"better_supabase\".\"webhook_deliveries\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_webhooks"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_webhooks"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.webhook_endpoints deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"webhook_endpoint","event_prefix":"webhook_endpoint"}');

@@ -4,19 +4,22 @@ import { resolve } from "node:path";
 
 import type { ResolvedConfig } from "../../config/index.ts";
 import type { CliEnv } from "../env.ts";
+import type { IntrospectOptions } from "../introspect/index.ts";
 import type { IntrospectionSource } from "../introspect/source.ts";
 import type { Snapshot } from "../introspect/types.ts";
+import type { SupabaseConfig } from "../supabase-config.ts";
 
 import { resolveShares } from "../../config/shares.ts";
 import { databaseUrl } from "../config.ts";
 import { accessToken } from "../core/credentials.ts";
 import { CliError, errorText } from "../core/errors.ts";
 import { connect } from "../db.ts";
-import { apiTypeSchemas } from "../gen/api-schemas.ts";
+import { apiTypeSchemas, BLOCK_SCHEMA } from "../gen/api-schemas.ts";
 import { bootstrapFunctionNames } from "../gen/bootstrap-tables.ts";
-import { cachedIntrospect } from "../introspect/cache.ts";
+import { cachedIntrospect, cachedReplay } from "../introspect/cache.ts";
 import { introspect } from "../introspect/index.ts";
 import { liteDriverOf, liteSource } from "../introspect/lite.ts";
+import { replayFiles, replaySource } from "../introspect/replay.ts";
 import { managementSource, pgSource } from "../introspect/source.ts";
 import {
   TypegenMissingError,
@@ -35,7 +38,7 @@ const SNAPSHOT_SCHEMA_URL =
 export const DEFAULT_SNAPSHOT_PATH = "supabase/snapshot.json";
 
 /** Schemas that are always read, for doctor checks on helper functions. */
-const EXTRA_SCHEMAS = ["better_supabase"];
+const EXTRA_SCHEMAS = [BLOCK_SCHEMA];
 
 /**
  * Schemas of schema-qualified `authorization.tables` names. An unqualified name
@@ -63,6 +66,8 @@ export interface SnapshotSource {
   readonly projectRef?: string;
   /** Ignore `source.snapshot` and read the database. */
   readonly live?: boolean;
+  /** Replay the project's SQL files into an in-memory Postgres instead. */
+  readonly sql?: boolean;
   /** Ends the database connection or Management API request (Ctrl-C). */
   readonly signal?: AbortSignal;
   /** Reuses the snapshot cached for an unchanged catalog fingerprint. */
@@ -171,10 +176,55 @@ export function snapshotFile(
 ): string | undefined {
   return (
     source.snapshotPath ??
-    (source.live || source.dbUrl || source.projectRef
+    (source.live || source.sql || source.dbUrl || source.projectRef
       ? undefined
       : config.source.snapshot)
   );
+}
+
+/**
+ * Whether the schema comes from the project's SQL files: asked for, or
+ * `database.source.sql` with no flag that names another source.
+ */
+export function readsSql(
+  config: ResolvedConfig,
+  source: SnapshotSource,
+): boolean {
+  return (
+    source.sql === true ||
+    (config.source.sql === true &&
+      snapshotFile(config, source) === undefined &&
+      !source.live &&
+      !source.dbUrl &&
+      !source.projectRef)
+  );
+}
+
+/** The schemas and catalog details every source reads. */
+function readOptions(
+  config: ResolvedConfig,
+  source: SnapshotSource,
+  toml: SupabaseConfig | undefined,
+): {
+  readonly schemas: readonly string[];
+  readonly options: IntrospectOptions;
+} {
+  return {
+    schemas: [
+      ...new Set([
+        ...config.schemas,
+        ...apiTypeSchemas(config),
+        ...EXTRA_SCHEMAS,
+        ...(source.extraSchemas ?? []),
+      ]),
+    ],
+    options: {
+      hooks: toml ? pgFunctionHooks(toml.document) : [],
+      functions: bootstrapFunctionNames(config),
+      shareable: config.authorization !== undefined,
+      extraSearchPath: toml ? apiExtraSearchPath(toml.document) : [],
+    },
+  };
 }
 
 /**
@@ -193,6 +243,26 @@ export async function getSnapshot(
 
   if (path) {
     return getSnapshotFile(resolve(config.root, path), path);
+  }
+
+  if (readsSql(config, source)) {
+    const toml = await readSupabaseConfig(config.root, {});
+    const files = await replayFiles(config.root, toml);
+    const { schemas, options } = readOptions(config, source, toml);
+
+    const read = async (): Promise<Snapshot> => {
+      const db = await replaySource(files);
+
+      try {
+        return await introspect(db.queryable, schemas, options);
+      } finally {
+        await db.close();
+      }
+    };
+
+    return source.cache
+      ? cachedReplay(config.root, files, [schemas, options], read)
+      : read();
   }
 
   const ref =
@@ -218,36 +288,24 @@ export async function getSnapshot(
     throw opened.reason;
   }
 
-  const toml = tomlRead.value;
   const db = opened.value;
-  const hooks = toml ? pgFunctionHooks(toml.document) : [];
-  const extraSearchPath = toml ? apiExtraSearchPath(toml.document) : [];
-  const functions = bootstrapFunctionNames(config);
-  const shareable = config.authorization !== undefined;
-
-  const schemas = [
-    ...new Set([
-      ...config.schemas,
-      ...apiTypeSchemas(config),
-      ...EXTRA_SCHEMAS,
-      ...(source.extraSchemas ?? []),
-    ]),
-  ];
+  const { schemas, options } = readOptions(config, source, tomlRead.value);
 
   try {
     const read = (): Promise<Snapshot> =>
-      introspect(db.queryable, schemas, {
-        hooks,
-        functions,
-        shareable,
-        extraSearchPath,
-      });
+      introspect(db.queryable, schemas, options);
 
     return await (source.cache
       ? cachedIntrospect(
           config.root,
           db,
-          [schemas, extraSearchPath, hooks, functions, shareable],
+          [
+            schemas,
+            options.extraSearchPath,
+            options.hooks,
+            options.functions,
+            options.shareable,
+          ],
           read,
         )
       : read());

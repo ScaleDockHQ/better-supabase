@@ -1,5 +1,6 @@
+export { createWorkflows } from "./workflows.ts";
+
 export {
-  createWorkflows,
   type WorkflowRun,
   type WorkflowRunMode,
   type WorkflowRunRecord,
@@ -16,7 +17,7 @@ export {
   type WorkflowStartTicket,
   type WorkflowTickOptions,
   type WorkflowTickResult,
-} from "./workflows.ts";
+} from "./contract.ts";
 
 export {
   dbTransport,

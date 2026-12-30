@@ -1,9 +1,9 @@
 import type {
-  DurableStepInput,
-  DurableStepName,
-  DurableStepOutput,
+  TurnStepInput,
+  TurnStepName,
+  TurnStepOutput,
 } from "better-supabase/ai-sdk/workflow";
-import type { AiRunStepInput } from "better-supabase/blocks/ai-chat";
+import type { AiMessage, AiRunStepInput } from "better-supabase/blocks/ai-chat";
 
 import { generateText } from "ai";
 import { runDurableStep } from "better-supabase/ai-sdk/workflow";
@@ -34,11 +34,14 @@ function serviceOptions() {
   };
 }
 
-/** The durable turn's one step function: save, approvals, decisions and release. */
-export async function chatStep<K extends DurableStepName>(
+/**
+ * The durable turn's one step function: claim, save, approvals, decisions,
+ * expire and release.
+ */
+export async function chatStep<K extends TurnStepName>(
   name: K,
-  input: DurableStepInput<K>,
-): Promise<DurableStepOutput<K>> {
+  input: TurnStepInput<K, AiMessage>,
+): Promise<TurnStepOutput<K>> {
   "use step";
 
   return runDurableStep(createAiChat(serviceOptions()), name, input);

@@ -1,4 +1,4 @@
-import type { Assistant } from "../chat/assistant.ts";
+import type { Assistant } from "../chat/assistant-types.ts";
 import type { AgUiEvent, AgUiState } from "./ag-ui-events.ts";
 import type { ProtocolCaller, ProtocolHandlerOptions } from "./caller.ts";
 

@@ -1,6 +1,6 @@
 -- better-supabase module: warranty
 -- @bsb-block warranty@2 managed
--- @bsb-hash sha256:61c610d4a0c78494998d0770a4992a91248e47dc9d2b940b8a24be013b817b56
+-- @bsb-hash sha256:e47caf02ae97c25e65db3c7e412d2bf2e69c1a85ef5d080ac72bb51cc525e127
 -- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1493,6 +1493,28 @@ create trigger bsb_updated_at
   before update on "better_supabase"."warranty_claims"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What warranty declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_warranty"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"warranty","level":4,"operations":{"read":"warranty.read","write":"warranty.write","decide":"warranty.decide"},"tables":[
+  {"name":"better_supabase.warranty_claims","table":"\"better_supabase\".\"warranty_claims\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.warranty_claim_lines","table":"\"better_supabase\".\"warranty_claim_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.warranty_claim_feedback","table":"\"better_supabase\".\"warranty_claim_feedback\"","user":"recorded_by","tenant":"tenant_id"},
+  {"name":"better_supabase.warranty_claim_credits","table":"\"better_supabase\".\"warranty_claim_credits\"","user":"created_by","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_warranty"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_warranty"() to service_role;
 
 create trigger "bsb_search_warranty_claim_index"
   after insert or delete on "better_supabase"."warranty_claims"

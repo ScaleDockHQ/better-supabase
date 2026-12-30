@@ -236,6 +236,25 @@ ${auditStatementExecute()}
 end;
 $$;
 
+-- The columns of a table that hold a vector or a search index (pgvector's
+-- vector, halfvec and sparsevec, and tsvector). The audit triggers leave them
+-- out of every entry: an embedding is thousands of numbers derived from the
+-- row's text, which the entry already holds. An update that changes only
+-- such columns writes no entry. Name the column in ignore as well to keep the
+-- update trigger from firing for it.
+create or replace function better_supabase.audit_vector_columns(target regclass)
+returns text[]
+language sql
+stable
+set search_path = ''
+as $$
+  select coalesce(array_agg(a.attname::text order by a.attnum), '{}')
+  from pg_catalog.pg_attribute a
+  join pg_catalog.pg_type t on t.oid = a.atttypid
+  where a.attrelid = audit_vector_columns.target and a.attnum > 0 and not a.attisdropped
+    and (a.atttypid = 'pg_catalog.tsvector'::regtype or t.typname in ('vector', 'halfvec', 'sparsevec'))
+$$;
+
 create or replace function better_supabase.audit_settings(target regclass)
 returns jsonb
 language sql
@@ -376,6 +395,7 @@ revoke execute on function better_supabase.unaudit(regclass) from public, anon, 
 revoke execute on function better_supabase.unaudit(text) from public, anon, authenticated;
 revoke execute on function better_supabase.audit_forget_dropped() from public, anon, authenticated;
 revoke execute on function better_supabase.audit_settings(regclass) from public, anon, authenticated;
+revoke execute on function better_supabase.audit_vector_columns(regclass) from public, anon, authenticated;
 revoke execute on function better_supabase.audit_schema_calls(text, text, text[]) from public, anon, authenticated;
 revoke execute on function better_supabase.audit_schema(text, text, text[]) from public, anon, authenticated;`;
 }

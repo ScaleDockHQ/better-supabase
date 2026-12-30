@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
--- @bsb-hash sha256:1a3079544304e28d6c4af054760ee4b7331da90b8178d81da64a52f38f4df1af
+-- @bsb-hash sha256:cc56d4fa263f24af76543d0913fbe7cd8d1cf65f3b58f2b7762e8a17e0107cd1
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -827,6 +827,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."billing_customers" a
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What billing declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_billing"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"billing","level":3,"operations":{"read":"billing.read","manage":"billing.manage","readAll":"billing.read","offerContract":"billing.contracts.offer","acceptContract":"billing.contracts.accept","commissionStatus":"billing.commission.status"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_billing"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_billing"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block-data billing
@@ -844,7 +857,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
--- @bsb-hash sha256:ddfac3663fc2a9e804ac3cbf18b976bdf5ab2b30d96a21eb240d4452def226e9
+-- @bsb-hash sha256:1810b4898089b35675941026c32e303f7b2791bfe12ad05e5be23867c16678a4
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1711,6 +1724,23 @@ create policy bsb_tenant_scope_delete on "better_supabase"."billing_customers" a
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What billing declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_billing"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"billing","level":3,"operations":{"read":"billing.read","manage":"billing.manage","readAll":"billing.read","offerContract":"billing.contracts.offer","acceptContract":"billing.contracts.accept","commissionStatus":"billing.commission.status"},"tables":[
+  {"name":"better_supabase.billing_native_subscriptions","table":"\"better_supabase\".\"billing_native_subscriptions\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.billing_customers","table":"\"better_supabase\".\"billing_customers\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.billing_subscriptions","table":"\"better_supabase\".\"billing_subscriptions\"","tenant":"tenant_id","restore":false}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_billing"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_billing"() to service_role;
+
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block-data billing
@@ -1728,7 +1758,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
--- @bsb-hash sha256:a9cc3ccb9d54efdbf32fa8cb71c03510c992b31c2b14e05143fd4e063863c082
+-- @bsb-hash sha256:a9bb3c864137b9fdeacac365342e247dbe5062954a5125f58fd8135bd09925ce
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2559,6 +2589,19 @@ create policy bsb_tenant_scope_delete on "app_private"."billing_customers" as re
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What billing declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_billing"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"billing","level":3,"operations":{"read":"billing.read","manage":"billing.manage","readAll":"billing.read","offerContract":"billing.contracts.offer","acceptContract":"billing.contracts.accept","commissionStatus":"billing.commission.status"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_billing"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_billing"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block-data billing
@@ -2576,7 +2619,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
--- @bsb-hash sha256:89ddfc3165a53d439be0eb82a39adb6a8437d779527f56aab0b3ca76c50b5147
+-- @bsb-hash sha256:175e3df4f428a5fd3d96d5b89814e4bae81dcf7c71d4124a217188ca7fcf8c6e
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3402,6 +3445,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."billing_customers" a
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What billing declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_billing"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"billing","level":3,"operations":{"read":"billing.read","manage":"billing.manage","readAll":"billing.read","offerContract":"billing.contracts.offer","acceptContract":"billing.contracts.accept","commissionStatus":"billing.commission.status"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_billing"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_billing"() to service_role;
+
 -- blocks.billing.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -3722,7 +3778,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
--- @bsb-hash sha256:431521a545f482c43ec434589249eeaa09e3d097d82ae367235108576e5b2589
+-- @bsb-hash sha256:8124e0960c4f9bfd67d4b73b0343aae25b555d5aa29a172e389136220106d1bb
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4544,6 +4600,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."billing_customers" a
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What billing declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_billing"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"billing","level":3,"operations":{"read":"billing.read","manage":"billing.manage","readAll":"billing.read","offerContract":"billing.contracts.offer","acceptContract":"billing.contracts.accept","commissionStatus":"billing.commission.status"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_billing"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_billing"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block-data billing
@@ -4561,7 +4630,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
--- @bsb-hash sha256:e6916be897fa1b5f4517f801b5202b180d2441cff0672e18ab82b6cef66bdbf1
+-- @bsb-hash sha256:3895abe1702109c1b2bc67274ef7dbad28a1542db66d53a70c95f49bd53a34fc
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5386,6 +5455,19 @@ create policy bsb_tenant_scope_update on "better_supabase"."billing_customers" a
 create policy bsb_tenant_scope_delete on "better_supabase"."billing_customers" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What billing declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_billing"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"billing","level":3,"operations":{"read":"billing.read","manage":"billing.manage","readAll":"billing.read","offerContract":"billing.contracts.offer","acceptContract":"billing.contracts.accept","commissionStatus":"billing.commission.status"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_billing"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_billing"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_031_billing.sql
 -- better-supabase module: billing

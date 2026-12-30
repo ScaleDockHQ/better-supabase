@@ -60,6 +60,7 @@
 | `dam`                       | Content & files           | full          |
 | `data-lifecycle`            | Admin & compliance        | full          |
 | `database-policies`         | Database primitives       | none          |
+| `database-signature`        | Database primitives       | none          |
 | `deadlines`                 | Work management           | full          |
 | `deals`                     | CRM & sales               | full          |
 | `dispatch`                  | Work management           | full          |

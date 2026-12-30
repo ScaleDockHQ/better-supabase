@@ -67,6 +67,7 @@ const PAGES: Readonly<Record<string, string>> = {
   logout: "cli/login.mdx",
   whoami: "cli/login.mdx",
   workflows: "cli/workflows.mdx",
+  contract: "cli/contract.mdx",
   config: "cli/config.mdx",
 };
 

@@ -1,6 +1,6 @@
 -- better-supabase module: agents
 -- @bsb-block agents@3 managed
--- @bsb-hash sha256:8866d0b32352d02583888fadedf4c7ec305563695a2755ef0c7fa87f22f2c792
+-- @bsb-hash sha256:7e111a47fa3ff94c2c96c4f21a40f166959c663436327013c816fff7360a3c6a
 -- Custom assistants with instructions, a model, tools, connectors, knowledge scopes and starters; private until published to the organization or the public store, with installs, ratings and provider skills.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1355,6 +1355,28 @@ create trigger bsb_updated_at
   before update on "better_supabase"."agents"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What agents declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_agents"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"agents","level":3,"operations":{"read":"agents.read","create":"agents.write","publish":"agents.publish","moderate":"agents.moderate"},"tables":[
+  {"name":"better_supabase.agents","table":"\"better_supabase\".\"agents\"","user":"owner_id","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.agent_installs","table":"\"better_supabase\".\"agent_installs\"","user":"user_id","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.agent_ratings","table":"\"better_supabase\".\"agent_ratings\"","user":"user_id","restore":false},
+  {"name":"better_supabase.agent_versions","table":"\"better_supabase\".\"agent_versions\"","tenant":"tenant_id","restore":false}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_agents"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_agents"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

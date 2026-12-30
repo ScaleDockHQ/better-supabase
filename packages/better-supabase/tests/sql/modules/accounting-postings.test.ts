@@ -162,6 +162,31 @@ describe("accounting postings", () => {
     ).toThrow("autoPost");
   });
 
+  it("books a closed date in the next open period unless closedPeriods is draft", () => {
+    const next = render(ALL)["accounting"] ?? "";
+
+    const draft =
+      render(ALL, {
+        modules: { accounting: { options: { closedPeriods: "draft" } } },
+      })["accounting"] ?? "";
+
+    expect(body(next, "accounting_post_source")).toContain(
+      'v_booked := "better_supabase"."accounting_booking_date"(v_tenant, v_date);',
+    );
+    expect(body(draft, "accounting_post_source")).toContain(
+      'v_booked := case when v_original."id" is null then v_date else',
+    );
+
+    for (const sql of [next, draft]) {
+      expect(body(sql, "accounting_reverse_source")).toContain(
+        "accounting_booking_date",
+      );
+      expect(body(sql, "accounting_post_source")).toContain(
+        '"tax_rate_on"(y."id", v_date)',
+      );
+    }
+  });
+
   it("refuses an unknown source and renders the tax report and budgets", () => {
     const alone = render([...BASE, "outbox", "accounting"])["accounting"] ?? "";
 

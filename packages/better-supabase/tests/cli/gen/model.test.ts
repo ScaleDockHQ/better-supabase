@@ -968,7 +968,7 @@ describe("subject types", () => {
       'export const subjectTypes = ["task", "customer"] as const;',
     );
     expect(source).toContain(
-      "export const schema: Schema<Models, Database, Functions, SubjectType> = defineSchema(meta);",
+      "export const schema: Schema<Models, Database, Functions, SubjectType> = contractSchema(contract);",
     );
   });
 

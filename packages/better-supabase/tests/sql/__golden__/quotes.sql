@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:4a4141f03a5d7150aa5167988298e7742b537e5eb2987ec664e076c2e54f11d8
+-- @bsb-hash sha256:2b06e9dda5d0281d22feefa689951c750ff4d3b9b05d03e8e9bf27e322b291ef
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2694,6 +2694,19 @@ create trigger bsb_updated_at before update on "better_supabase"."quotes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What quotes declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_quotes"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"quotes","level":4,"operations":{"read":"quotes.read","write":"quotes.write","manage":"quotes.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_quotes"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_quotes"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block-data quotes
@@ -2711,7 +2724,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:31ac2bf7d6dafa887b39e5ee179e890d4fefe0a02c09a08b675b972801f1bbe1
+-- @bsb-hash sha256:42e4e22f14604d3230b519f036c68781a8db43c9959380501ada932d344f9a39
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5541,6 +5554,29 @@ create trigger bsb_updated_at before update on "better_supabase"."quotes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What quotes declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_quotes"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"quotes","level":4,"operations":{"read":"quotes.read","write":"quotes.write","manage":"quotes.manage"},"tables":[
+  {"name":"better_supabase.quote_alternative_sets","table":"\"better_supabase\".\"quote_alternative_sets\"","tenant":"tenant_id"},
+  {"name":"better_supabase.quote_alternatives","table":"\"better_supabase\".\"quote_alternatives\"","tenant":"tenant_id"},
+  {"name":"better_supabase.quote_line_groups","table":"\"better_supabase\".\"quote_line_groups\"","tenant":"tenant_id"},
+  {"name":"better_supabase.quote_line_terms","table":"\"better_supabase\".\"quote_line_terms\"","tenant":"tenant_id"},
+  {"name":"better_supabase.quotes","table":"\"better_supabase\".\"quotes\"","user":"owner_id","tenant":"tenant_id"},
+  {"name":"better_supabase.quote_lines","table":"\"better_supabase\".\"quote_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.quote_versions","table":"\"better_supabase\".\"quote_versions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.quote_version_lines","table":"\"better_supabase\".\"quote_version_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.quote_tax_lines","table":"\"better_supabase\".\"quote_tax_lines\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_quotes"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_quotes"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.quotes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"quote","event_prefix":"quote"}');
 
@@ -5569,7 +5605,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:1724fdaff8351880489da6146a0163b8139ded3cad78509cad2715e91dbc3300
+-- @bsb-hash sha256:e645bdd3057ca8669511f4971e26ade1a07833adc0c133d1f01fbfde5f13b1b4
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8267,6 +8303,19 @@ create trigger bsb_updated_at before update on "app_private"."quotes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What quotes declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_quotes"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"quotes","level":4,"operations":{"read":"quotes.read","write":"quotes.write","manage":"quotes.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_quotes"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_quotes"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block-data quotes
@@ -8284,7 +8333,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:a52b045435d6d505e96e5c1caf880ccfd41a9fc8ac23051db610e531322b84a5
+-- @bsb-hash sha256:f276bd5338b620a7b9689d1433d8607acd2f0994ec261287b79d8acaf3cd3345
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10977,6 +11026,19 @@ create trigger bsb_updated_at before update on "better_supabase"."quotes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What quotes declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_quotes"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"quotes","level":4,"operations":{"read":"quotes.read","write":"quotes.write","manage":"quotes.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_quotes"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_quotes"() to service_role;
+
 -- blocks.quotes.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -11296,7 +11358,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:9dc4b636ae595f298d06fbf0ed0c0488ae7b9e771f5e1301a53970242ad32a78
+-- @bsb-hash sha256:2bac7b3c210a0bb147c93fd107bb066a9de88b11d88bc5179b2609d2d3916d1f
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13977,6 +14039,19 @@ create trigger bsb_updated_at before update on "better_supabase"."quotes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What quotes declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_quotes"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"quotes","level":4,"operations":{"read":"quotes.read","write":"quotes.write","manage":"quotes.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_quotes"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_quotes"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block-data quotes
@@ -13994,7 +14069,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:6e283fe1b6b430292a546eb9207584ad6299a7a6950dd8b0ef24e467399dfc6c
+-- @bsb-hash sha256:d976c9b92f71bacbfaa264eda39223c52497e8f23c3071e08cfbe3d50aa24c3b
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -16686,6 +16761,19 @@ create index "quote_tax_lines_tenant_idx" on "better_supabase"."quote_tax_lines"
 create trigger bsb_updated_at before update on "better_supabase"."quotes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What quotes declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_quotes"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"quotes","level":4,"operations":{"read":"quotes.read","write":"quotes.write","manage":"quotes.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_quotes"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_quotes"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes

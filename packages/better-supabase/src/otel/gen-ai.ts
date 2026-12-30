@@ -964,7 +964,9 @@ function retrieved(hits: readonly unknown[]): string {
  * the span also keeps the query text, and the ids and scores of the results.
  *
  * ```ts
- * const search = searchTool(traceRetrieval(knowledge), organizationId);
+ * const search = searchTool(traceRetrieval(knowledge), organizationId, {
+ *   audience: "internal",
+ * });
  * ```
  */
 export function traceRetrieval<C extends RetrievalClient>(

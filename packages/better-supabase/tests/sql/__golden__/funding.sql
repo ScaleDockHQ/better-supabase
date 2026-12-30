@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_158_funding.sql
 -- better-supabase module: funding
 -- @bsb-block funding@1 managed
--- @bsb-hash sha256:a52dfa9648c2701ecb1c526ca702e8834b880709e2a1b9da8b8f28bbafaba0fa
+-- @bsb-hash sha256:81d78d4ad25f26e640ecb1dd823496c0ddec2bd8cb480e11eb55a9d2ba0d0743
 -- Products a funder pays for, awards of units per period to a record from a funder in contacts, care delivered against an award from time entries, bookings or by hand, usage against the award per period, and claims per funder and period with the funder's response per line, rendered and sent through app-supplied formats and channels.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1255,6 +1255,19 @@ create trigger bsb_updated_at before update on "better_supabase"."funding_claims
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What funding declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_funding"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"funding","level":4,"operations":{"read":"funding.read","write":"funding.write","register":"funding.register","approve":"funding.approve","claim":"funding.claim","manage":"funding.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_funding"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_funding"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_158_funding.sql
 -- better-supabase module: funding
 -- @bsb-block-data funding
@@ -1272,7 +1285,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_158_funding.sql
 -- better-supabase module: funding
 -- @bsb-block funding@1 managed
--- @bsb-hash sha256:437d4d36ce6ef52b63bcf6fd739fabf5a769dc0a0fb0651072b31e34fc192c59
+-- @bsb-hash sha256:4675256eb88f5eee47c45fb8c86e88c3ad4648d4320ea69ccd344595fa3ed702
 -- Products a funder pays for, awards of units per period to a record from a funder in contacts, care delivered against an award from time entries, bookings or by hand, usage against the award per period, and claims per funder and period with the funder's response per line, rendered and sent through app-supplied formats and channels.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2890,6 +2903,25 @@ create trigger bsb_updated_at before update on "better_supabase"."funding_claims
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What funding declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_funding"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"funding","level":4,"operations":{"read":"funding.read","write":"funding.write","register":"funding.register","approve":"funding.approve","claim":"funding.claim","manage":"funding.manage"},"tables":[
+  {"name":"better_supabase.funding_products","table":"\"better_supabase\".\"funding_products\"","tenant":"tenant_id"},
+  {"name":"better_supabase.funding_awards","table":"\"better_supabase\".\"funding_awards\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.funding_deliveries","table":"\"better_supabase\".\"funding_deliveries\"","tenant":"tenant_id"},
+  {"name":"better_supabase.funding_claims","table":"\"better_supabase\".\"funding_claims\"","tenant":"tenant_id"},
+  {"name":"better_supabase.funding_claim_lines","table":"\"better_supabase\".\"funding_claim_lines\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_funding"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_funding"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.funding_products deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"funding_product","event_prefix":"funding_product"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.funding_awards deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"funding_award","event_prefix":"funding_award"}');
@@ -2914,7 +2946,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_158_funding.sql
 -- better-supabase module: funding
 -- @bsb-block funding@1 managed
--- @bsb-hash sha256:79844a40a72d70e378d6cbf2bcd37f82839bbf36b68a0c18ad2f5d652d098da2
+-- @bsb-hash sha256:e29e8f801fba843439d6d56e38bd56ad3be57577ad3c6a3ef261ef07fa022bbf
 -- Products a funder pays for, awards of units per period to a record from a funder in contacts, care delivered against an award from time entries, bookings or by hand, usage against the award per period, and claims per funder and period with the funder's response per line, rendered and sent through app-supplied formats and channels.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4173,6 +4205,19 @@ create trigger bsb_updated_at before update on "app_private"."funding_claims"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What funding declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_funding"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"funding","level":4,"operations":{"read":"funding.read","write":"funding.write","register":"funding.register","approve":"funding.approve","claim":"funding.claim","manage":"funding.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_funding"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_funding"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_158_funding.sql
 -- better-supabase module: funding
 -- @bsb-block-data funding
@@ -4190,7 +4235,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_158_funding.sql
 -- better-supabase module: funding
 -- @bsb-block funding@1 managed
--- @bsb-hash sha256:40e33c8b51edf95c1060d5e3337e706f7f5729bb946b320168533d4bbf0a41c6
+-- @bsb-hash sha256:dc320fb21ade7b41a2fbc25ef27ddc721f722ec3ef91edfa12eed336c3619372
 -- Products a funder pays for, awards of units per period to a record from a funder in contacts, care delivered against an award from time entries, bookings or by hand, usage against the award per period, and claims per funder and period with the funder's response per line, rendered and sent through app-supplied formats and channels.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5444,6 +5489,19 @@ create trigger bsb_updated_at before update on "better_supabase"."funding_claims
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What funding declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_funding"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"funding","level":4,"operations":{"read":"funding.read","write":"funding.write","register":"funding.register","approve":"funding.approve","claim":"funding.claim","manage":"funding.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_funding"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_funding"() to service_role;
+
 -- blocks.funding.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5624,7 +5682,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_158_funding.sql
 -- better-supabase module: funding
 -- @bsb-block funding@1 managed
--- @bsb-hash sha256:9da363c113b5553ab14e9ad9324f8cb2e22a556b3d5c6f0f728faebf16c8d2ed
+-- @bsb-hash sha256:034e6497fab3b1650333f926844b58dfaad51dd61a124186f32358930d88edad
 -- Products a funder pays for, awards of units per period to a record from a funder in contacts, care delivered against an award from time entries, bookings or by hand, usage against the award per period, and claims per funder and period with the funder's response per line, rendered and sent through app-supplied formats and channels.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6850,6 +6908,19 @@ create trigger bsb_updated_at before update on "better_supabase"."funding_claims
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What funding declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_funding"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"funding","level":4,"operations":{"read":"funding.read","write":"funding.write","register":"funding.register","approve":"funding.approve","claim":"funding.claim","manage":"funding.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_funding"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_funding"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_158_funding.sql
 -- better-supabase module: funding
 -- @bsb-block-data funding
@@ -6867,7 +6938,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_158_funding.sql
 -- better-supabase module: funding
 -- @bsb-block funding@1 managed
--- @bsb-hash sha256:2add301a6fae365ba116da9dcd48106860c7c61bdc846934784ec688b8fdcdb6
+-- @bsb-hash sha256:2a59b08813d33c1467e339434a09be3ec9542fd96715547d3157dd572cf88440
 -- Products a funder pays for, awards of units per period to a record from a funder in contacts, care delivered against an award from time entries, bookings or by hand, usage against the award per period, and claims per funder and period with the funder's response per line, rendered and sent through app-supplied formats and channels.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8120,6 +8191,19 @@ create trigger bsb_updated_at before update on "better_supabase"."funding_awards
 create trigger bsb_updated_at before update on "better_supabase"."funding_claims"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What funding declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_funding"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"funding","level":4,"operations":{"read":"funding.read","write":"funding.write","register":"funding.register","approve":"funding.approve","claim":"funding.claim","manage":"funding.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_funding"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_funding"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_158_funding.sql
 -- better-supabase module: funding

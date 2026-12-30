@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@10 managed
--- @bsb-hash sha256:4ba014e6cf844177b6f772a849f86acc4b47b6cadf9304a004f93d6f1e48c89e
+-- @bsb-hash sha256:9216516d33d9246bc38dcb39337bf7613b903d4cb523fbf4a955d20206e7a2cb
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1309,6 +1309,19 @@ create trigger bsb_updated_at before update on "better_supabase"."usage_counters
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What usage declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_usage"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"usage","level":3,"operations":{"read":"usage.read","record":"usage.record"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_usage"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_usage"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block-data usage
@@ -1326,7 +1339,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@10 managed
--- @bsb-hash sha256:e2863dacfc7bd246058f92a717b0b503195d05f4028b138de491b93fe16bd1e0
+-- @bsb-hash sha256:eaae6ebda160d65cdccb8f0cd0b06e8a687aff0d195df049c79849442d9d027f
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2856,6 +2869,27 @@ create trigger bsb_updated_at before update on "better_supabase"."usage_counters
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What usage declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_usage"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"usage","level":3,"operations":{"read":"usage.read","record":"usage.record"},"tables":[
+  {"name":"better_supabase.usage_counters","table":"\"better_supabase\".\"usage_counters\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.usage_events","table":"\"better_supabase\".\"usage_events\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.usage_history","table":"\"better_supabase\".\"usage_history\"","user":"actor_id","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.usage_distinct","table":"\"better_supabase\".\"usage_distinct\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.usage_billed_periods","table":"\"better_supabase\".\"usage_billed_periods\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.usage_quotas","table":"\"better_supabase\".\"usage_quotas\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.usage_leases","table":"\"better_supabase\".\"usage_leases\"","user":"actor_id","tenant":"tenant_id","restore":false}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_usage"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_usage"() to service_role;
+
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block-data usage
@@ -2873,7 +2907,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@10 managed
--- @bsb-hash sha256:2ded61051edb6cf26392f48ba0d38e99092135bed7628e8e7f7146cb094a0fba
+-- @bsb-hash sha256:f9e506debce0f00013865d7b9b2feccbf1de1b1af53eaa929d14048c910e2de1
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4186,6 +4220,19 @@ create trigger bsb_updated_at before update on "app_private"."usage_counters"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What usage declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_usage"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"usage","level":3,"operations":{"read":"usage.read","record":"usage.record"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_usage"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_usage"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block-data usage
@@ -4203,7 +4250,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@10 managed
--- @bsb-hash sha256:2bd5996cd0ba5512e68330a7b89660cc7e992258398fae3dae5eb03a0b91d7d6
+-- @bsb-hash sha256:fc66a5c3efbf5ef119d4b2e2a576bcf68f7ff7450d038dd6f6bc071423a4d334
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5511,6 +5558,19 @@ create trigger bsb_updated_at before update on "better_supabase"."usage_counters
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What usage declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_usage"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"usage","level":3,"operations":{"read":"usage.read","record":"usage.record"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_usage"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_usage"() to service_role;
+
 -- blocks.usage.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5790,7 +5850,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@10 managed
--- @bsb-hash sha256:e5c3dbea920d1f1f395b7b662dda4b894791f72e0932ad34d46b30703b19efaf
+-- @bsb-hash sha256:4b57ae5c78a6d0170138da8b5aa15f2646981af74491c5749b7e2c5a94059715
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7053,6 +7113,19 @@ create trigger bsb_updated_at before update on "better_supabase"."usage_counters
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What usage declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_usage"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"usage","level":3,"operations":{"read":"usage.read","record":"usage.record"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_usage"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_usage"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block-data usage
@@ -7070,7 +7143,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@10 managed
--- @bsb-hash sha256:075600c53cb329a9167e064e5d85b2a6b66e04470b1b827814e30d49a8c63939
+-- @bsb-hash sha256:4451b59b060260592d938c30a408f9123c52b261933cd5d15ee85e25a4dd48aa
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8377,6 +8450,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."usage_quotas" as res
 create trigger bsb_updated_at before update on "better_supabase"."usage_counters"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What usage declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_usage"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"usage","level":3,"operations":{"read":"usage.read","record":"usage.record"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_usage"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_usage"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_030_usage.sql
 -- better-supabase module: usage

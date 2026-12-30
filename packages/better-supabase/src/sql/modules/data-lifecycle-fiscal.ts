@@ -96,16 +96,14 @@ export interface FiscalEntry {
 }
 
 /**
- * The tables the installed modules declare under `lifecycle.fiscal`, with the
+ * The tables every block instance declares under `lifecycle.fiscal`, with the
  * SQL that finds a held row and its date. A table the module does not create,
  * or one without its tenant or date column, is left out.
  */
 export function fiscalEntries(ctx: BlockSqlContext): readonly FiscalEntry[] {
   const list: FiscalEntry[] = [];
 
-  for (const module of ctx.installedModules) {
-    const of = ctx.of(module);
-
+  for (const of of ctx.everyInstance()) {
     for (const [logical, spec] of Object.entries(of.names.tables)) {
       const fiscal = spec.lifecycle?.fiscal;
       const tenant = spec.lifecycle?.tenant;

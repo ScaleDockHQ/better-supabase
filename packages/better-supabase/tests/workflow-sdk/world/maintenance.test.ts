@@ -40,17 +40,17 @@ describe("createMaintenance", () => {
 
     const { runKeys } = createMaintenance(call, noKey);
 
-    expect(await runKeys.claim("k")).toEqual({
+    expect(await runKeys.claim("k", "t1")).toEqual({
       claimed: false,
       runId: "wrun_1",
     });
-    expect(await runKeys.claim("k")).toEqual({
+    expect(await runKeys.claim("k", undefined)).toEqual({
       claimed: false,
       runId: undefined,
     });
 
-    await runKeys.set("k", "wrun_2");
-    await runKeys.release("k");
+    await runKeys.set("k", "wrun_2", "t1");
+    await runKeys.release("k", undefined);
 
     expect(sent.map((entry) => entry.fn)).toEqual([
       "workflow_claim_run_key",
@@ -58,7 +58,12 @@ describe("createMaintenance", () => {
       "workflow_set_run_key",
       "workflow_release_run_key",
     ]);
-    expect(sent[0]?.args).toEqual(["k", "5 minutes"]);
+    expect(sent.map((entry) => entry.args)).toEqual([
+      ["k", "t1", "5 minutes"],
+      ["k", null, "5 minutes"],
+      ["k", "wrun_2", "t1"],
+      ["k", null],
+    ]);
   });
 
   it("purges in batches until one comes back short", async () => {

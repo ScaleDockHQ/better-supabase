@@ -259,7 +259,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_004_memberships.sql
 -- better-supabase module: memberships
 -- @bsb-block memberships@3 managed
--- @bsb-hash sha256:0d3638bb6f46867c2b4b4da5da810460292ccc1f932ceb006e78d396efa69b3f
+-- @bsb-hash sha256:47c6b1829986d3196c3b1863d651da5b8e2ac6755fbb6f91f8e18022ddc16898
 -- Memberships with roles, member_organization_ids() and has_organization_role() for RLS policies, and membership_claims() for the access token hook. Adopt an existing memberships table through blocks.memberships.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -474,6 +474,21 @@ create policy bsb_tenant_scope_update on "better_supabase"."memberships" as rest
 create policy bsb_tenant_scope_delete on "better_supabase"."memberships" as restrictive
   for delete to public
   using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What memberships declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_memberships"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"memberships","level":1,"tables":[
+  {"name":"better_supabase.memberships","table":"\"better_supabase\".\"memberships\"","user":"user_id","tenant":"organization_id","restore":false}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_memberships"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_memberships"() to service_role;
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_004_memberships.sql
 -- better-supabase module: memberships

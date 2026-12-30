@@ -9,23 +9,28 @@ export {
   channelAdapter,
   type ChannelAdapterOptions,
   type ChatLike,
-  deliver,
-  type DeliverFile,
-  type DeliverOptions,
+  type InboxWebhookOptions,
+  maintain,
+  type MaintainOptions,
+  type MaintainResult,
+  webhook,
+} from "./channels.ts";
+
+export {
   type DrainResult,
   type ImportFilesOptions,
   type InboundHandler,
   inboundHandler,
   type InboundHandlerOptions,
-  type InboxOutboundJob,
-  type InboxWebhookOptions,
-  maintain,
-  type MaintainOptions,
-  type MaintainResult,
   type MirrorThread,
-  webhook,
-  whatsappWindowOpen,
-} from "./channels.ts";
+} from "./inbound.ts";
+
+export {
+  deliver,
+  type DeliverFile,
+  type DeliverOptions,
+  type InboxOutboundJob,
+} from "./outbound.ts";
 
 export {
   DELIVERY_PARSERS,
@@ -41,19 +46,42 @@ export {
   chatErrorOf,
   conversationIdOf,
   decodeInboxThreadId,
-  INBOX_STOP_ACTION,
-  type InboxActionEvent,
-  type InboxActor,
-  type InboxAdapter,
-  inboxAdapter,
-  type InboxAdapterOptions,
-  type InboxBotJob,
-  inboxIdentityOf,
-  type InboxOutgoingFile,
-  type InboxReactionEvent,
-  type InboxThread,
   inboxThreadId,
-} from "./inbox-adapter.ts";
+} from "./inbox-adapter-helpers.ts";
+
+export type {
+  InboxActionEvent,
+  InboxActor,
+  InboxOutgoingFile,
+  InboxReactionEvent,
+} from "./inbox-adapter-parts.ts";
+
+export type {
+  InboxAdapter,
+  InboxAdapterOptions,
+  InboxBotJob,
+  InboxThread,
+} from "./inbox-adapter-types.ts";
+
+export { inboxAdapter, inboxIdentityOf } from "./inbox-adapter.ts";
+
+export {
+  acquireThreadLease,
+  type HeldThreadLease,
+  type ThreadLease,
+  ThreadLeaseBusyError,
+  ThreadLeaseLostError,
+  type ThreadLeaseOptions,
+  type ThreadLeaseState,
+  withThreadLease,
+} from "./lease.ts";
+
+export {
+  INBOX_STOP_ACTION,
+  type StopActionChat,
+  stopOnAction,
+  type StopOnActionOptions,
+} from "./stop.ts";
 
 export {
   approvalLink,
@@ -92,18 +120,6 @@ export {
 } from "./installations.ts";
 
 export {
-  type ChatScheduler,
-  type PublishDueOptions,
-  type PublishDueResult,
-  type ScheduledAdapter,
-  scheduledAdapter,
-  type ScheduledPost,
-  type ScheduleInput,
-  stateScheduler,
-  type StateSchedulerOptions,
-} from "./scheduler.ts";
-
-export {
   type InteractiveParser,
   type ChatInteractiveAction,
   type ParsedInteractive,
@@ -122,8 +138,12 @@ export {
   ChatWindowClosedError,
   sendWithinWindowOrTemplate,
   type SendWithinWindowOptions,
+  WHATSAPP_WINDOW_MS,
+  whatsappReplyState,
+  type WhatsappReplyState,
   type WhatsappTemplate,
   type WhatsappTemplateAdapter,
+  whatsappWindowOpen,
   type WindowedThread,
 } from "./whatsapp.ts";
 
@@ -144,6 +164,24 @@ export {
   type SupabaseState,
   type SupabaseStateOptions,
 } from "./state.ts";
+
+export {
+  type InboxTurnApprovals,
+  InboxTurnApprovalsError,
+  type InboxTurnMessage,
+  inboxTurnStore,
+  type InboxTurnStoreOptions,
+} from "./turn-store.ts";
+
+export {
+  inboxTurnStop,
+  type InboxTurnStopOptions,
+  type InboxTurnStopResult,
+  TURN_STOP_TTL_MS,
+  type TurnStopRequest,
+  type TurnStopResume,
+  type TurnStopState,
+} from "./turn-stop.ts";
 
 export {
   dbTransport,

@@ -23,17 +23,22 @@ const runtime = createAgentRuntime({
   model: (modelId) => gateway(modelId ?? "openai/gpt-5-mini"),
   tools: { ...appTools, ...connectorTools },
   policies: await chats.tools.policies(organizationId).orThrow(),
-  knowledge: { knowledge, organizationId },
+  knowledge: { knowledge, organizationId, options: { audience: "internal" } },
   instructions: "Answer in the user's language.",
 });
 
 const result = await runtime.stream({ messages });
 ```
 
-`createAgentRuntime` returns a `ToolLoopAgent`. Its instructions are the
-app's `instructions` followed by the agent's own, and it stops after 20
-steps unless you pass `stopWhen`. With `knowledge`, the model gets a
-`search_knowledge` tool limited to the agent's knowledge scopes.
+`createAgentRuntime` returns a `ToolLoopAgent`. Its instructions are two
+system messages: the app's `instructions`, then the agent's own. The app's
+text is the same for every agent and tenant, so it is the part a
+[prompt cache](/docs/ai-sdk/prompt-cache) keeps. `instructions` also takes a
+system message or a list of them. The agent stops after 20 steps unless you
+pass `stopWhen`. With `knowledge`, the model gets a
+`search_knowledge` tool limited to the agent's knowledge scopes and to the
+[audience](/docs/blocks/knowledge#audiences) in `options.audience`, which is
+required.
 
 | Helper              | Returns                                                                  |
 | ------------------- | ------------------------------------------------------------------------ |
@@ -248,7 +253,7 @@ const runtime = createAgentRuntime({
   agent,
   model,
   caller,
-  knowledge: { knowledge, organizationId },
+  knowledge: { knowledge, organizationId, options: { audience: "internal" } },
   results: (hits, { userId }) =>
     hits.filter((hit) => mayRead(userId, hit.documentId)),
 });
@@ -293,16 +298,25 @@ Other `ToolLoopAgent` settings go in `settings` (`toolCallConcurrency`,
 `repairToolCall`, `output`, `callOptionsSchema` and the sampling settings).
 Your `prepareCall` runs first and the library adds the run context and the
 gateway attribution to what it returns. Your `prepareStep` runs after the model
-check. `compact` takes the options of `pruneMessages` and prunes old reasoning
-and tool calls from the messages of every step. `toolApprovalSecret` signs
-approval requests with `experimental_toolApprovalSecret`.
+check. `compact` takes the options of `pruneMessages` and a required
+`afterInputTokens`. Below that input size the messages pass through as they
+are. At the threshold old reasoning and tool calls are pruned once, and the
+later steps send that same pruned start plus the new messages, until the
+input reaches the threshold again. Pruning on every step would change the
+start of the prompt on every step, and the prompt cache would never be read.
+`promptCache` pins the tool order, marks the last pinned tool and the first
+system message, and sets the gateway's `caching` and `sessionId`.
+`toolApprovalSecret` signs approval requests with
+`experimental_toolApprovalSecret`.
 
 ```ts
 const runtime = createAgentRuntime({
   agent,
   model,
   settings: { toolCallConcurrency: 2 },
+  promptCache: { toolOrder: ["search_knowledge", "memory"] },
   compact: {
+    afterInputTokens: 40_000,
     reasoning: "before-last-message",
     toolCalls: "before-last-2-messages",
   },
@@ -328,6 +342,7 @@ const runtime = createAgentRuntime({
   agent,
   model,
   compact: {
+    afterInputTokens: 40_000,
     toolCalls: "before-last-2-messages",
     summarize: {
       maxInputTokens: 60_000,
@@ -360,6 +375,10 @@ const messages = await compactMessages({
 });
 ```
 
+`createCompactor(options)` is the same threshold compaction as a function
+for your own `prepareStep`: it takes `{ steps, messages }` and returns the
+messages to send.
+
 An agent's `skills` are not sent to the model for you. Map them to your
 provider's options in `prepareCall`, such as Anthropic's `container.skills`
 under `providerOptions.anthropic`. For local debugging, register the AI SDK's
@@ -369,27 +388,51 @@ a per-call `integrations` list.
 ## Workflow agent
 
 `createWorkflowAgentRuntime` from `better-supabase/ai-sdk/workflow` builds a
-`WorkflowAgent` from the same options: the same tools, instructions, runtime
-context, gateway attribution and `authorizeModel` check. The tenant's `ask`
-tools, high-risk operations and your `toolApproval` check go to the agent's
-`toolApproval` setting, which runs in workflow context: a call that asks waits
-for the user, and a denied call becomes an `execution-denied` tool result that
-the model sees, where earlier versions threw from the tool. `toolApprovalSecret`
-(`{ environmentVariable }`) signs the approval requests with AI SDK 7's
-`experimental_toolApprovalSecret`.
+`WorkflowAgent` with the same tools, instructions, runtime context, prompt
+cache and gateway attribution. It takes `prepareCall`, `prepareStep`,
+`telemetry` and `settings` like the runtime above
+([details](/docs/ai-sdk/workflow#the-agent-runtime-in-a-workflow)). It has no
+`compact`: pass `createCompactor` in your `prepareStep` when a run gets
+long. Its `toolApproval` and `prepareStep` settings run in
+workflow context, which replays, so the checks that read the database run in
+a step of yours: declare one `"use step"` function that calls
+`workflowAgentCheck` and pass it as `check`. The workflow sends the step plain
+data (a model id, or a tool call with the messages) and reads a plain
+verdict, so a replay reads the recorded verdict and repeats no check.
 
 ```ts
-import { createWorkflowAgentRuntime } from "better-supabase/ai-sdk/workflow";
+import {
+  type WorkflowAgentCheck,
+  createWorkflowAgentRuntime,
+  workflowAgentCheck,
+} from "better-supabase/ai-sdk/workflow";
+
+const shared = { agent: row, tools, policies, caller };
+
+export async function agentCheck(check: WorkflowAgentCheck) {
+  "use step";
+  return workflowAgentCheck({ ...shared, toolApproval }, check);
+}
 
 const agent = createWorkflowAgentRuntime({
-  agent: row,
+  ...shared,
   model,
-  tools,
-  policies,
-  caller,
+  check: agentCheck,
   toolApprovalSecret: { environmentVariable: "AI_APPROVAL_SECRET" },
 });
 ```
+
+The options that check (`authorizeModel`, `authorizeTool`, `authorizer`,
+`chats`, `context`, `onDecision`, `toolApproval` and `untrusted`) go to
+`workflowAgentCheck`, next to the options it shares with the runtime. Every tool call costs one step and
+each model id one, and the step's input carries the call's messages. The
+tenant's `ask` tools, high-risk operations and your `toolApproval` check
+decide the verdict: a call that asks waits for the user, and a denied call
+becomes an `execution-denied` tool result that the model sees. A model the
+tenant may not use throws `AI_MODEL_NOT_ALLOWED` before the step's call. A
+verdict of the wrong kind denies the call. `toolApprovalSecret`
+(`{ environmentVariable }`) signs the approval requests with AI SDK 7's
+`experimental_toolApprovalSecret`.
 
 ## Moderation
 
@@ -491,6 +534,10 @@ The route has four handlers:
 | `reconnect` | the chat id as an argument    | Streams the running turn again with `agent.readStream`, or answers 204, for `useChat({ resume: true })`.                                                                                |
 | `steer`     | `{ chatId, messageId, text }` | Passes the message to the running turn with `agent.steer`, from any instance, and saves it as a chat message through `steering`. Answers 202, or 409 when no turn runs.                 |
 | `cancel`    | `{ chatId }`                  | Cancels the running turn with `agent.cancel`.                                                                                                                                           |
+
+The turn's cleanup (the session goes idle and the chat's lock is released) runs when the turn ends,
+with or without `waitUntil` in the context. Pass `waitUntil` where the platform offers it, so the
+function stays alive until the cleanup is done.
 
 The session row of the `ai-chat` block stores only the session's ids (`sessionId`, `sandboxId`,
 `runId`). `sandboxId` runs on every turn, so it can create or wake the chat's sandbox, and must

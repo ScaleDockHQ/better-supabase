@@ -12,7 +12,7 @@ numbers and the report records them once a maintainer runs it.
 
 | Package                      | Floor                                              | Passes `minimumReleaseAge` |
 | ---------------------------- | -------------------------------------------------- | -------------------------- |
-| `eve`                        | 1.21.0 (bundles a core that runs Workflow spec 11) | 2026-12-20 04:05 UTC       |
+| `eve`                        | 1.29.0 (bundles a core that runs Workflow spec 11) | 2026-12-28 13:50 UTC       |
 | `workflow`, `@workflow/core` | 5.13.1                                             | 2026-12-19 20:30 UTC       |
 | `@workflow/world`            | 5.5.2                                              | 2026-12-19 20:30 UTC       |
 | `@workflow/world-postgres`   | 5.8.1                                              | 2026-12-19 20:31 UTC       |
@@ -21,8 +21,10 @@ eve 1.1.0 bundles core 5.6.1 and world 5.2.2, so it is not the supported line.
 eve checks only the major of the `@workflow/world` range. eve 1.17 and later
 bundle a core that runs Workflow spec 11, which needs the 5.5 World line, so the
 floor moves with the World set (ADR 1458). The bundled core still creates spec 8
-runs on this World, which declares no `inBandFence`. eve 1.18.0 passes
-`minimumReleaseAge` at 2026-12-18 02:30 UTC, so the pin has no exclude entry.
+runs on this World, which declares no `inBandFence`. eve 1.29.0 keeps that
+core in `dist/vendor/_chunks`, where `tests/eve/eve.test.ts` reads its spec
+range. eve 1.30.0 was released on 2026-12-28 16:02 UTC and passes
+`minimumReleaseAge` a day later, so the pin is 1.29.0 and has no exclude entry.
 Never lower `minimumReleaseAge` or add an exclude entry without a maintainer's
 approval; read versions with `pnpm view` when you bump.
 

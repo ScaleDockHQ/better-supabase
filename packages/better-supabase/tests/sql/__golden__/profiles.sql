@@ -289,7 +289,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_022_profiles.sql
 -- better-supabase module: profiles
 -- @bsb-block profiles@4 managed
--- @bsb-hash sha256:8ec6dbe58aac9d3895e29f6b6ee54cae4bfa66710304250098eb2fe2f565485b
+-- @bsb-hash sha256:893519eaf8d0dcace0b319d67888747e8d4c0b53cbe5830335a9972f1b0fe650
 -- A profile per user, created on sign-up from auth metadata with a unique username, an email mirror, column-level update grants and a guard on columns the service owns.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -563,6 +563,21 @@ revoke execute on function "better_supabase"."mirror_profile_email"() from publi
 create trigger bsb_updated_at before update on "better_supabase"."profiles"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What profiles declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_profiles"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"profiles","level":0,"tables":[
+  {"name":"better_supabase.profiles","table":"\"better_supabase\".\"profiles\"","user":"id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_profiles"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_profiles"() to service_role;
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_022_profiles.sql
 -- better-supabase module: profiles

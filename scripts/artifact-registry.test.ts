@@ -1,13 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import type { Command } from "./artifact-registry.ts";
 
 import {
   ARTIFACTS,
-  HAND_KEPT_SNAPSHOTS,
+  HAND_KEPT_FILES,
   isInputOf,
   isOutputOf,
   matchesPattern,
@@ -149,7 +149,7 @@ describe("the generated artifact registry", () => {
     const orphans = tracked.filter(
       (file) =>
         (GENERATED.test(file) || file.includes(".generated.")) &&
-        !HAND_KEPT_SNAPSHOTS.includes(file) &&
+        !HAND_KEPT_FILES.includes(file) &&
         ownerOf(file) === undefined,
     );
 
@@ -161,7 +161,7 @@ describe("the generated artifact registry", () => {
       .filter((file) => /\.(?:ts|js|json|md|mdx|sql)$/.test(file))
       .filter((file) => !file.includes("/node_modules/"))
       .filter((file) => {
-        if (ownerOf(file) !== undefined || HAND_KEPT_SNAPSHOTS.includes(file)) {
+        if (ownerOf(file) !== undefined || HAND_KEPT_FILES.includes(file)) {
           return false;
         }
 
@@ -182,10 +182,43 @@ describe("the generated artifact registry", () => {
     expect(shared).toEqual([]);
   });
 
+  it("runs every test that writes a snapshot file an entry owns", () => {
+    const written = tracked
+      .filter((file) => file.endsWith(".test.ts"))
+      .flatMap((file) =>
+        [
+          ...readFileSync(join(ROOT, file), "utf-8").matchAll(
+            /\.toMatchFileSnapshot\(\s*["'`]([^"'`$]+)["'`]/g,
+          ),
+        ].map(([, path]) => ({
+          file,
+          snapshot: posix.join(posix.dirname(file), path ?? ""),
+        })),
+      );
+
+    const missed = written.flatMap(({ file, snapshot }) => {
+      const owner = ARTIFACTS.find((artifact) =>
+        isOutputOf(artifact, snapshot),
+      );
+
+      return owner === undefined ||
+        [owner.write, owner.check].every(({ run }) =>
+          run.some(
+            (arg) => arg.endsWith(".test.ts") && file.endsWith(`/${arg}`),
+          ),
+        )
+        ? []
+        : [`${owner.name} does not run ${file}, which writes ${snapshot}`];
+    });
+
+    expect(written.length).toBeGreaterThan(10);
+    expect(missed).toEqual([]);
+  });
+
   it("lists only hand-kept snapshots that exist", () => {
-    expect(
-      HAND_KEPT_SNAPSHOTS.filter((file) => !tracked.includes(file)),
-    ).toEqual([]);
+    expect(HAND_KEPT_FILES.filter((file) => !tracked.includes(file))).toEqual(
+      [],
+    );
   });
 
   it("matches a committed file with every output glob", () => {

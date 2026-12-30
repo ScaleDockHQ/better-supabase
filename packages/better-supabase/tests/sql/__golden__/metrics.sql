@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_071_metrics.sql
 -- better-supabase module: metrics
 -- @bsb-block metrics@1 managed
--- @bsb-hash sha256:40eea2d083e2d4fec8088a517ef71d78dff343d61306ee9a35d67f38eebae1c2
+-- @bsb-hash sha256:529ed49cf22b4cbcd718bb4bda9c31c45aef478b52bbd618a3d5a43ac6e68226
 -- Metrics declared with defineMetric over a table (count, sum or avg per time bucket and dimension), rolled up into metric_points or read from the table, with metric_series and metric_value checked against a permission in the tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -219,6 +219,19 @@ grant execute on function "better_supabase"."metric_definitions"() to authentica
 create trigger bsb_updated_at before update on "better_supabase"."metric_points"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What metrics declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_metrics"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"metrics","level":3,"operations":{"read":"metrics.read","manage":"metrics.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_metrics"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_metrics"() to service_role;
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_071_metrics.sql
 -- better-supabase module: metrics
@@ -237,7 +250,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_071_metrics.sql
 -- better-supabase module: metrics
 -- @bsb-block metrics@1 managed
--- @bsb-hash sha256:40eea2d083e2d4fec8088a517ef71d78dff343d61306ee9a35d67f38eebae1c2
+-- @bsb-hash sha256:1a9c35e822c52c7cda36627224f403c870e22b5343f5a44668f5db99d932b698
 -- Metrics declared with defineMetric over a table (count, sum or avg per time bucket and dimension), rolled up into metric_points or read from the table, with metric_series and metric_value checked against a permission in the tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -456,6 +469,21 @@ create trigger bsb_updated_at before update on "better_supabase"."metric_points"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What metrics declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_metrics"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"metrics","level":3,"operations":{"read":"metrics.read","manage":"metrics.manage"},"tables":[
+  {"name":"better_supabase.metric_points","table":"\"better_supabase\".\"metric_points\"","tenant":"tenant_id","export":false}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_metrics"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_metrics"() to service_role;
+
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_071_metrics.sql
 -- better-supabase module: metrics
 -- @bsb-block-data metrics
@@ -473,7 +501,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_071_metrics.sql
 -- better-supabase module: metrics
 -- @bsb-block metrics@1 managed
--- @bsb-hash sha256:4231b3d0f1dea307f432b52ee7ccdb2c0f7f0e461fecf4178c92b1795e817197
+-- @bsb-hash sha256:345bb2f3240b0165c7488fd732d9a70e670c78739d6356c1be89168c8287caf8
 -- Metrics declared with defineMetric over a table (count, sum or avg per time bucket and dimension), rolled up into metric_points or read from the table, with metric_series and metric_value checked against a permission in the tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -697,6 +725,19 @@ create trigger bsb_updated_at before update on "app_private"."metric_points"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What metrics declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_metrics"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"metrics","level":3,"operations":{"read":"metrics.read","manage":"metrics.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_metrics"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_metrics"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_071_metrics.sql
 -- better-supabase module: metrics
 -- @bsb-block-data metrics
@@ -714,7 +755,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_071_metrics.sql
 -- better-supabase module: metrics
 -- @bsb-block metrics@1 managed
--- @bsb-hash sha256:ab1dd4a0832c0bb93cdb93895915b90aa362053cecc7bd210f169fd64a97781c
+-- @bsb-hash sha256:d657f7c8684a74f8a4989ffe2bd23bf1ba2f9234f0756f6cc991840aff2cccd2
 -- Metrics declared with defineMetric over a table (count, sum or avg per time bucket and dimension), rolled up into metric_points or read from the table, with metric_series and metric_value checked against a permission in the tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -933,6 +974,19 @@ create trigger bsb_updated_at before update on "better_supabase"."metric_points"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What metrics declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_metrics"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"metrics","level":3,"operations":{"read":"metrics.read","manage":"metrics.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_metrics"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_metrics"() to service_role;
+
 -- blocks.metrics.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -1021,7 +1075,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_071_metrics.sql
 -- better-supabase module: metrics
 -- @bsb-block metrics@1 managed
--- @bsb-hash sha256:f4ef84bf4326718f585f9aface487ab3fe4240b2a08b5241496d4cdabbbc463a
+-- @bsb-hash sha256:ac9cbfba0ffce05409c1753d2e0895b064ef30c59775d89a1b2ac65914e2411e
 -- Metrics declared with defineMetric over a table (count, sum or avg per time bucket and dimension), rolled up into metric_points or read from the table, with metric_series and metric_value checked against a permission in the tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1237,6 +1291,19 @@ create trigger bsb_updated_at before update on "better_supabase"."metric_points"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What metrics declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_metrics"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"metrics","level":3,"operations":{"read":"metrics.read","manage":"metrics.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_metrics"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_metrics"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_071_metrics.sql
 -- better-supabase module: metrics
 -- @bsb-block-data metrics
@@ -1254,7 +1321,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_071_metrics.sql
 -- better-supabase module: metrics
 -- @bsb-block metrics@1 managed
--- @bsb-hash sha256:cc996d3e387a672f62bb86a182a6aa7a72bc2cdb928537d06c983a57dad7de26
+-- @bsb-hash sha256:3ce8581c402ff0cd210b2e69b5b8ef858eb4f1f69dbee0f698be61c0ccee4a16
 -- Metrics declared with defineMetric over a table (count, sum or avg per time bucket and dimension), rolled up into metric_points or read from the table, with metric_series and metric_value checked against a permission in the tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1472,6 +1539,19 @@ grant execute on function "better_supabase"."metric_definitions"() to authentica
 create trigger bsb_updated_at before update on "better_supabase"."metric_points"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What metrics declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_metrics"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"metrics","level":3,"operations":{"read":"metrics.read","manage":"metrics.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_metrics"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_metrics"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_071_metrics.sql
 -- better-supabase module: metrics

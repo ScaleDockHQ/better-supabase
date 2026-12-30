@@ -1,6 +1,6 @@
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
--- @bsb-hash sha256:9c274f5160f06604cc2dbcc34b0be7d8c1eb7d4af7e6428f1dfe1f7253e49dcb
+-- @bsb-hash sha256:1bcadc7a42af2c07e87b517c14d46ac305c1e038578d23ca63ff18b9d5e0ea9d
 -- A medication catalog per organization, orders for a record with a dose, route, schedule and an as-needed maximum, orders imported from a pharmacy, planned doses, each dose recorded as given, refused, skipped or missed with a second check for high-risk medication, and a medication chart per record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2225,6 +2225,27 @@ create trigger bsb_updated_at
   before update on "better_supabase"."medication_orders"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What medications declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_medications"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"medications","level":4,"operations":{"read":"medications.read","prescribe":"medications.prescribe","administer":"medications.administer","manage":"medications.manage"},"tables":[
+  {"name":"better_supabase.medications","table":"\"better_supabase\".\"medications\"","tenant":"tenant_id"},
+  {"name":"better_supabase.medication_orders","table":"\"better_supabase\".\"medication_orders\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.medication_administrations","table":"\"better_supabase\".\"medication_administrations\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_medications"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_medications"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

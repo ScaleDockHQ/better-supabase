@@ -4,8 +4,8 @@
     "index",
     "state",
     "inbox-adapter",
-    "scheduling",
     "channels",
-    "identities"
+    "identities",
+    "turns"
   ]
 }

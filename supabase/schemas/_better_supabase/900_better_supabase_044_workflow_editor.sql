@@ -1,6 +1,6 @@
 -- better-supabase module: workflow-editor
 -- @bsb-block workflow-editor@4 managed
--- @bsb-hash sha256:17236bc27fc3cd684d72f9f7fbd10517668c31b6556e2ee47dfeeba550417927
+-- @bsb-hash sha256:997ef692e80559ffd4afc9757d7edb806ae4af4db294474070b0bc5d2691089d
 -- Workflow definitions a tenant edits as an engine-neutral node graph, with draft, published and archived versions, triggers (webhook tokens stored hashed), credential references a CredentialProvider resolves, a synced step library, per-node run status pinged on the run's topic, and failed and slow alerts written as workflow_alert.triggered outbox events.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3164,6 +3164,28 @@ create trigger bsb_updated_at
   before update on "better_supabase"."workflow_node_kinds"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What workflow-editor declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_workflow_editor"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"workflow-editor","level":4,"operations":{"read":"workflow_editor.read","run":"workflow_editor.run","write":"workflow_editor.write","publish":"workflow_editor.publish","manage":"workflow_editor.manage"},"tables":[
+  {"name":"better_supabase.workflow_definitions","table":"\"better_supabase\".\"workflow_definitions\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.workflow_opt_outs","table":"\"better_supabase\".\"workflow_opt_outs\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.workflow_definition_grants","table":"\"better_supabase\".\"workflow_definition_grants\"","user":"created_by"},
+  {"name":"better_supabase.workflow_credentials","table":"\"better_supabase\".\"workflow_credentials\"","tenant":"tenant_id","restore":false,"omit":["credential_ref"],"credentials":[{"column":"credential_ref"}]}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_workflow_editor"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_workflow_editor"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

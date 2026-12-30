@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import type {
   AssistantAnswer,
   AssistantFinish,
-} from "../../../src/ai-sdk/chat/assistant.ts";
+} from "../../../src/ai-sdk/chat/assistant-types.ts";
 import type {
   AgUiEvent,
   AgUiState,

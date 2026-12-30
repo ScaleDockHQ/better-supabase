@@ -26,7 +26,7 @@ pnpm regen --check
 pnpm check:agent-docs
 pnpm check:prose
 pnpm suppressions:check
-pnpm --filter better-supabase exec vitest run --project unit tests/blocks/registry.test.ts tests/sql/permission-defaults.test.ts tests/sql/optional-permissions.test.ts tests/sql/render-golden-2.test.ts -t "tasks"
+pnpm --filter better-supabase exec vitest run --project unit tests/blocks/composition.test.ts tests/sql/permission-defaults.test.ts tests/sql/optional-permissions.test.ts tests/sql/render-golden-2.test.ts -t "tasks"
 pnpm --filter better-supabase run typecheck
 pnpm knip
 ```

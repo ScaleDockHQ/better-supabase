@@ -39,7 +39,11 @@ describe("unsubscribe tokens", () => {
     });
 
     expect(token).toMatch(/^[\w-]+$/);
-    expect(token).not.toContain("ada");
+    // The whole address in the decoded bytes: a short string can turn up in the
+    // random token by itself.
+    expect(
+      Buffer.from(token, "base64url").toString("latin1").toLowerCase(),
+    ).not.toContain("ada@example.test");
     expect(await openUnsubscribeToken(SECRET, token)).toEqual({
       address: "ada@example.test",
       userId: "u1",

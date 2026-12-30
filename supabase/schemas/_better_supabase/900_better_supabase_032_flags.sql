@@ -1,6 +1,6 @@
 -- better-supabase module: flags
 -- @bsb-block flags@5 managed
--- @bsb-hash sha256:081f08463f138aa5018adbf6a0193296e8038c725de6948afc46acf911f1cb3b
+-- @bsb-hash sha256:b16a9cf3c31210ed25fe22e74143b2717c4b17a5e4ab0c34bfefe4e5aea3f03b
 -- Feature flags with variants, targeting rules over tenant, user, plan, role, custom contexts such as brand and shared segments, overrides, and a scheduled rollout in basis points split across weighted variants, bucketed by SHA-256. Every save records a revision you can restore. flag_enabled() goes in policies; createFlagsProvider() evaluates the same way for OpenFeature and the Flags SDK.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -799,6 +799,23 @@ create trigger bsb_updated_at
   before update on "better_supabase"."flag_segments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What flags declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_flags"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"flags","level":2,"operations":{"manage":"flags.manage"},"tables":[
+  {"name":"better_supabase.flag_overrides","table":"\"better_supabase\".\"flag_overrides\"","user":"user_id","tenant":"tenant_id","restore":false}
+]}'::jsonb
+$$;
+
+revoke execute on function better_supabase."block_manifest_flags"() from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_flags"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

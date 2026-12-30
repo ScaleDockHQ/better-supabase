@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
--- @bsb-hash sha256:de3899707966150fd2851151b20815f9c07d2a0f72e343c615836e395b11eb5e
+-- @bsb-hash sha256:a370132457c40ea15f9e213a6baca67577063e098d602be5e8340ef6ca87684e
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2953,6 +2953,19 @@ create trigger bsb_updated_at before update on "better_supabase"."variant_sizes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What warehouse declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_warehouse"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"warehouse","level":5,"operations":{"read":"warehouse.read","pick":"warehouse.pick","manage":"warehouse.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_warehouse"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_warehouse"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block-data warehouse
@@ -2970,7 +2983,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
--- @bsb-hash sha256:092468ce9547748ebcba15084c602ef8a1ff0b6ebbae35ae9241e7a73a236e8d
+-- @bsb-hash sha256:57989bf7bae52978a5d43aa55e8e180cbaf38934e789e2b1e01b5ccaa3fa795d
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6014,6 +6027,28 @@ create trigger bsb_updated_at before update on "better_supabase"."variant_sizes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What warehouse declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_warehouse"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"warehouse","level":5,"operations":{"read":"warehouse.read","pick":"warehouse.pick","manage":"warehouse.manage"},"tables":[
+  {"name":"better_supabase.pick_waves","table":"\"better_supabase\".\"pick_waves\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.pick_lists","table":"\"better_supabase\".\"pick_lists\"","user":"assignee_id","tenant":"tenant_id"},
+  {"name":"better_supabase.pick_lines","table":"\"better_supabase\".\"pick_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.count_plans","table":"\"better_supabase\".\"count_plans\"","tenant":"tenant_id"},
+  {"name":"better_supabase.putaway_rules","table":"\"better_supabase\".\"putaway_rules\"","tenant":"tenant_id"},
+  {"name":"better_supabase.bin_slots","table":"\"better_supabase\".\"bin_slots\"","tenant":"tenant_id"},
+  {"name":"better_supabase.tyre_sets","table":"\"better_supabase\".\"tyre_sets\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.variant_sizes","table":"\"better_supabase\".\"variant_sizes\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_warehouse"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_warehouse"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.pick_lists deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"pick_list","event_prefix":"pick_list"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.pick_waves deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"pick_wave","event_prefix":"pick_wave"}');
@@ -6041,7 +6076,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
--- @bsb-hash sha256:c7ee25b5ee27333f0e277ef22cd77fd7cd6edb98cb4040350463d250a7956b4b
+-- @bsb-hash sha256:411d8956eb6ada61df6ae340bbe3631ab828f193ff1eebeba43da71c4016692f
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8998,6 +9033,19 @@ create trigger bsb_updated_at before update on "app_private"."variant_sizes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What warehouse declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_warehouse"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"warehouse","level":5,"operations":{"read":"warehouse.read","pick":"warehouse.pick","manage":"warehouse.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_warehouse"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_warehouse"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block-data warehouse
@@ -9015,7 +9063,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
--- @bsb-hash sha256:26f35529d47f4380740799a8fab7e8cd513666fb0f78314e0bcdc374fae4dafa
+-- @bsb-hash sha256:9deff1b3c7ba5c488bb47d73da7d7a6d4b9b07b110003751fb40638806d83476
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11967,6 +12015,19 @@ create trigger bsb_updated_at before update on "better_supabase"."variant_sizes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What warehouse declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_warehouse"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"warehouse","level":5,"operations":{"read":"warehouse.read","pick":"warehouse.pick","manage":"warehouse.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_warehouse"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_warehouse"() to service_role;
+
 -- blocks.warehouse.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -12311,7 +12372,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
--- @bsb-hash sha256:89c3d183b1ccf752f06e231bbfad9c86b14af28dfabd34a778d7a6b8d256aae0
+-- @bsb-hash sha256:2be2ae8dc7fe2caf0a9b76b4a7928aacc2c54a7613b3acfbec3905b85efa2a22
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15250,6 +15311,19 @@ create trigger bsb_updated_at before update on "better_supabase"."variant_sizes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What warehouse declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_warehouse"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"warehouse","level":5,"operations":{"read":"warehouse.read","pick":"warehouse.pick","manage":"warehouse.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_warehouse"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_warehouse"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block-data warehouse
@@ -15267,7 +15341,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
--- @bsb-hash sha256:2714b36fe6cf83b38d4829544d6ac9a4a03225d4d61bc81b48171f4132597b22
+-- @bsb-hash sha256:38d1fab7aebd15572ae9fa97daa33b16d05f7d3c350092114de0b1a54e8cc3a0
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -18218,6 +18292,19 @@ create trigger bsb_updated_at before update on "better_supabase"."tyre_sets"
 create trigger bsb_updated_at before update on "better_supabase"."variant_sizes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What warehouse declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_warehouse"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"warehouse","level":5,"operations":{"read":"warehouse.read","pick":"warehouse.pick","manage":"warehouse.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_warehouse"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_warehouse"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse

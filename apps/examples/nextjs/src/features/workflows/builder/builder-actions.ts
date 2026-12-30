@@ -465,10 +465,17 @@ export const decideNode = bsb.action(
     }
 
     if (decided.data.status !== "pending") {
-      await wakeOnApproval({
-        type: `approval.${decided.data.status}`,
-        payload: { id: decided.data.id },
-      });
+      // The outbox consumer delivers the same outcome and retries a wake that
+      // finds no hook, so a miss here is acknowledged.
+      await wakeOnApproval(
+        {
+          type: `approval.${decided.data.status}`,
+          payload: { id: decided.data.id },
+          createdAt: Temporal.Now.instant(),
+        },
+        undefined,
+        { retryMissedForMs: 0 },
+      );
     }
 
     return ok(true);

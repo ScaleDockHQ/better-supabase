@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
 -- @bsb-block drive@3 managed
--- @bsb-hash sha256:58f26cc058c7d33496b2e525fe77fa98235f9c406f8b0d70c2781cc0222f0eb8
+-- @bsb-hash sha256:398817640f33acdef24e5ca1339e4aa0ca0f753374de6009798aa1569b56a4f1
 -- Folders and files on the attachments module: access granted to users, teams or roles and inherited down the tree, enforced by storage policies too; moves and renames with a name-conflict policy; revisions through versions, a bin through trash, starred and recent items through share-links' user state, and folder share links.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1535,6 +1535,19 @@ create trigger bsb_updated_at before update on "better_supabase"."drive_nodes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What drive declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_drive"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"drive","level":5,"operations":{"read":"drive.read","create":"drive.create","manage":"drive.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_drive"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_drive"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
 -- @bsb-block-data drive
@@ -1552,7 +1565,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
 -- @bsb-block drive@3 managed
--- @bsb-hash sha256:dc688e71c82f5e404c5c9d33d6c11bdf6510275a51ffe53701a019b918e7badd
+-- @bsb-hash sha256:65717898d2e05e55da91a5259fec3305419e5be2592cfd4771b5bdd5a8cc045d
 -- Folders and files on the attachments module: access granted to users, teams or roles and inherited down the tree, enforced by storage policies too; moves and renames with a name-conflict policy; revisions through versions, a bin through trash, starred and recent items through share-links' user state, and folder share links.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3232,6 +3245,26 @@ create trigger bsb_updated_at before update on "better_supabase"."drive_nodes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What drive declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_drive"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"drive","level":5,"operations":{"read":"drive.read","create":"drive.create","manage":"drive.manage"},"tables":[
+  {"name":"better_supabase.drive_nodes","table":"\"better_supabase\".\"drive_nodes\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.drive_grants","table":"\"better_supabase\".\"drive_grants\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.drive_drives","table":"\"better_supabase\".\"drive_drives\"","user":"owner_id","tenant":"tenant_id"},
+  {"name":"better_supabase.drive_drive_grants","table":"\"better_supabase\".\"drive_drive_grants\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.drive_connections","table":"\"better_supabase\".\"drive_connections\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.drive_node_texts","table":"\"better_supabase\".\"drive_node_texts\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_drive"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_drive"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.drive_nodes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"drive_node","event_prefix":"drive_node"}');
 
@@ -3252,7 +3285,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
 -- @bsb-block drive@3 managed
--- @bsb-hash sha256:85f8190dfe350435cb0e4b7333a403ac5709522a4fc2a321c7aa15855fc6c1b2
+-- @bsb-hash sha256:58b2ac9e3081a27f164335ab43ffb22566c21af47ab883dd20b0a198167dd9e2
 -- Folders and files on the attachments module: access granted to users, teams or roles and inherited down the tree, enforced by storage policies too; moves and renames with a name-conflict policy; revisions through versions, a bin through trash, starred and recent items through share-links' user state, and folder share links.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4791,6 +4824,19 @@ create trigger bsb_updated_at before update on "app_private"."drive_nodes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What drive declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_drive"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"drive","level":5,"operations":{"read":"drive.read","create":"drive.create","manage":"drive.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_drive"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_drive"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
 -- @bsb-block-data drive
@@ -4808,7 +4854,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
 -- @bsb-block drive@3 managed
--- @bsb-hash sha256:5c7243e09d342b69ae0985624dfe01dc3a0544d177f8f750bfeab5dfe04bc335
+-- @bsb-hash sha256:e7c2b4f471a2b6789625695c9e35c71002a83f1b05e07d9d7233435e3af21f7c
 -- Folders and files on the attachments module: access granted to users, teams or roles and inherited down the tree, enforced by storage policies too; moves and renames with a name-conflict policy; revisions through versions, a bin through trash, starred and recent items through share-links' user state, and folder share links.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6342,6 +6388,19 @@ create trigger bsb_updated_at before update on "better_supabase"."drive_nodes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What drive declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_drive"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"drive","level":5,"operations":{"read":"drive.read","create":"drive.create","manage":"drive.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_drive"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_drive"() to service_role;
+
 -- blocks.drive.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -6651,7 +6710,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
 -- @bsb-block drive@3 managed
--- @bsb-hash sha256:ee5f43faccc1525f8b74a499280f160d5c7faa52a1c765ab72afcfeb3d692181
+-- @bsb-hash sha256:707b50a8d0d5569cb85fc547a72df84e9d674edf29fedbf7ea57dab088acb102
 -- Folders and files on the attachments module: access granted to users, teams or roles and inherited down the tree, enforced by storage policies too; moves and renames with a name-conflict policy; revisions through versions, a bin through trash, starred and recent items through share-links' user state, and folder share links.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8096,6 +8155,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."drive_nodes" as rest
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- What drive declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_drive"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"drive","level":5,"operations":{"read":"drive.read","create":"drive.create","manage":"drive.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_drive"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_drive"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
 -- @bsb-block-data drive
@@ -8113,7 +8185,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
 -- @bsb-block drive@3 managed
--- @bsb-hash sha256:73f6bb101aabb942c322b877c9b4c43e88d8433a5fe4d76f117214ea36b1b06e
+-- @bsb-hash sha256:dfd1bca2565905a4146916a861986d10b123ca2ca634fe686bee28e725b0c752
 -- Folders and files on the attachments module: access granted to users, teams or roles and inherited down the tree, enforced by storage policies too; moves and renames with a name-conflict policy; revisions through versions, a bin through trash, starred and recent items through share-links' user state, and folder share links.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9646,6 +9718,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."drive_node_texts" as
 create trigger bsb_updated_at before update on "better_supabase"."drive_nodes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What drive declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_drive"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"drive","level":5,"operations":{"read":"drive.read","create":"drive.create","manage":"drive.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_drive"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_drive"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_032_drive.sql
 -- better-supabase module: drive

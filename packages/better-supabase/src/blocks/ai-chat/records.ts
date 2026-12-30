@@ -45,8 +45,20 @@ export interface AiChatRecord<M extends string = string> {
   readonly activeStreamId: string | undefined;
   readonly activeRunId: string | undefined;
   readonly lastMessageAt: Temporal.Instant;
+  /**
+   * The summary of the older messages, when one is kept (`chats.setSummary`). A
+   * turn sends it in place of the messages up to `throughMessageId`.
+   */
+  readonly summary?: AiChatSummary | undefined;
   readonly createdAt: Temporal.Instant;
   readonly updatedAt: Temporal.Instant;
+}
+
+/** The stored summary of a chat's older messages. */
+export interface AiChatSummary {
+  readonly text: string;
+  /** The last message the summary covers. */
+  readonly throughMessageId: string;
 }
 
 export interface AiChatInput<M extends string = string> {
@@ -194,11 +206,59 @@ export interface AiSaveResult {
   readonly created: boolean;
 }
 
+/** The run a claim took the chat's answer over from. */
+export interface AiDisplacedRun {
+  readonly runId: string;
+  readonly streamId: string | undefined;
+  readonly engine: string;
+  /** The durable engine's own run id, such as a Workflow SDK run. */
+  readonly externalRunId: string | undefined;
+}
+
 export interface AiStreamClaim {
   /** `false` while another live stream writes the chat's answer. */
   readonly claimed: boolean;
   readonly streamId: string | undefined;
   readonly runId: string | undefined;
+  /**
+   * The run that held the chat and had not ended. Its stream is cancelled; the
+   * caller ends the writer behind it.
+   */
+  readonly displaced?: AiDisplacedRun;
+  /**
+   * `true` when the claim repeats the stream that holds the chat and a stop was
+   * asked for in the meantime (`runs.stop`).
+   */
+  readonly stopRequested?: boolean;
+}
+
+/**
+ * Whether a durable turn's next segment was claimed after its approvals were
+ * decided. Without a claim, `reason` says why: approvals are still `pending`,
+ * the run is `not_durable`, a later segment already `continued` the turn, or
+ * another stream holds the chat (`busy`).
+ */
+export type AiTurnContinuation =
+  | {
+      readonly continued: true;
+      /** `true` when an earlier call claimed this segment. */
+      readonly resumed: boolean;
+      readonly chatId: string;
+      readonly streamId: string;
+      readonly runId: string;
+      readonly externalRunId: string;
+      readonly messageId: string | undefined;
+      readonly displaced: AiDisplacedRun | undefined;
+    }
+  | {
+      readonly continued: false;
+      readonly reason: "pending" | "not_durable" | "continued" | "busy";
+      readonly pending: number;
+    };
+
+export interface AiApprovalDecisions {
+  readonly turn: AiTurnContinuation;
+  readonly approvals: readonly AiToolApproval[];
 }
 
 /** How a run ended, as `runs.release` records it. */

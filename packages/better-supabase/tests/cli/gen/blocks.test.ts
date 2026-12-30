@@ -860,7 +860,7 @@ describe("schemaExtensions", () => {
       "type Extensions = readonly [ReturnType<typeof trashExtension>, ReturnType<typeof validation>];",
     );
     expect(main).toContain(
-      "ExtensionsOf<Extensions>> = defineSchema(meta, extensions);",
+      "ExtensionsOf<Extensions>> = contractSchema(contract, extensions);",
     );
 
     const bare = (
@@ -868,7 +868,7 @@ describe("schemaExtensions", () => {
     ).find((file) => file.path === "src/db/generated.ts")?.contents;
 
     expect(bare).toContain(
-      "export const schema: Schema<Models, Database, Functions, SubjectType> = defineSchema(meta);",
+      "export const schema: Schema<Models, Database, Functions, SubjectType> = contractSchema(contract);",
     );
     expect(bare).not.toContain("trashExtension");
   });

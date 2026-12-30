@@ -71,7 +71,7 @@ describe("gen --metadata", () => {
     expect(result.code).toBe(0);
     expect(result.stdout).toMatchSnapshot();
     expect(result.stdout).toContain("const meta: SchemaMeta = {");
-    expect(result.stdout).not.toContain("generated.meta.js");
+    expect(result.stdout).not.toContain("contract.js");
     expect(result.stdout).toContain(
       'import type { Database as SupabaseDatabase } from "./database.types.ts";',
     );
@@ -191,8 +191,9 @@ describe("gen --metadata", () => {
     for (const name of [
       "database.types.ts",
       "generated.ts",
-      "generated.meta.js",
-      "generated.meta.d.ts",
+      "contract.json",
+      "contract.js",
+      "contract.d.ts",
     ]) {
       expect(existsSync(join(root, "out", name))).toBe(true);
     }
@@ -209,7 +210,7 @@ describe("gen --metadata", () => {
     expect(check.code).toBe(0);
     expect(
       await readFile(join(root, "out/generated-schema.ts"), "utf-8"),
-    ).toContain('import meta from "./generated.meta.js";');
+    ).toContain('import contract from "./contract.js";');
   });
 });
 

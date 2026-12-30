@@ -18,6 +18,8 @@ pre-commit:
         - "apps/examples/**/lib/supabase/generated.*"
         - "apps/examples/**/lib/supabase/blocks/slices.ts"
         - "tests/types/**/generated.*"
+        # What gen writes for the contract, compared byte for byte.
+        - "**/{contract,*.contract}.{json,objects.json,js,d.ts}"
         - "tests/types/**/blocks.config.ts"
         - "apps/examples/**/lib/supabase/blocks.config.ts"
         - "tests/validation-*/src/blocks.config.ts"

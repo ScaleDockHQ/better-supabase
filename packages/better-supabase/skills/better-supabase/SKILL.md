@@ -3,7 +3,7 @@ name: better-supabase
 description: Query and write Supabase data with better-supabase's typed repositories, Results and codegen. Use when code imports better-supabase, when adding a table, query or mutation, when a Supabase type is out of date, or after upgrading better-supabase.
 metadata:
   library: better-supabase
-  library_version: "0.128.0"
+  library_version: "0.130.0"
 ---
 
 # better-supabase
@@ -47,8 +47,8 @@ The CLI ships in the package: `pnpm better-supabase <command>`.
    `$ci` block for CI) instead of on the command line.
 5. Run `pnpm better-supabase doctor` and fix every error it reports (RLS off,
    missing policies, missing grants, unindexed foreign keys, drift).
-6. Commit the generated files. CI runs `better-supabase gen --check`, which
-   prints a diff of each stale file.
+6. Commit the generated files with `contract.json`. CI runs
+   `better-supabase gen --check`, which prints a diff of stale files.
 
 Done when `gen --check` and `doctor` exit 0 and the project typechecks.
 

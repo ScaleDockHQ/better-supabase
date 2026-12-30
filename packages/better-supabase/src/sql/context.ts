@@ -44,6 +44,7 @@ import {
   instanceArea,
   instanceEntityNames,
 } from "./instance-area.ts";
+import { renamedInstances, rendersOwnInstance } from "./instance-names.ts";
 import { resourcePermissionKey } from "./permission-key.ts";
 import { untracked } from "./pipeline/read-tracking.ts";
 import { resolveNames } from "./resolved-names.ts";
@@ -93,6 +94,18 @@ export interface BlockSqlTableSpec {
    * leaves out the feature that needs them.
    */
   readonly optional?: readonly string[];
+  /**
+   * The table keeps `name` when the app renames an entity in it, because
+   * installs already hold rows under that name. Another instance of the block
+   * still gets its prefix. A new table follows the rename instead.
+   */
+  readonly keepsName?: boolean;
+  /**
+   * The logical table whose tenant column name this one takes when the app maps
+   * none of its own, for a table the module creates next to that one with the
+   * same column.
+   */
+  readonly tenantOf?: string;
   /** The app may lack the whole table (`blocks.<name>.tables.<table>: null`). */
   readonly optionalTable?: boolean;
   /**
@@ -659,6 +672,13 @@ export interface BlockSqlContext extends BlockSqlValueMethods {
   installed(module: string): boolean;
   /** The context of another module in the same layout. */
   of(module: string): BlockSqlContext;
+  /**
+   * The context of every installed block instance: each module of
+   * `installedModules` under its own name when it is installed so, then its
+   * renamed instances. `of` gives one instance per module, so a module that
+   * covers every installed table reads this instead.
+   */
+  everyInstance(): readonly BlockSqlContext[];
   /** A string module option (`blocks.<name>.options`). */
   text(name: string, fallback: string): string;
   number(name: string, fallback: number): number;
@@ -1354,8 +1374,13 @@ export function createModuleContext(
       );
     }
 
+    const kept = prefix === undefined ? table.name : `${prefix}_${table.name}`;
+
     const parts = splitTable(
-      mapped ?? scoped(naming.rename(table.name), table.name),
+      mapped ??
+        (table.keepsName === true
+          ? kept
+          : scoped(naming.rename(table.name), table.name)),
       config.schema,
     );
 
@@ -1381,14 +1406,21 @@ export function createModuleContext(
     }
 
     columnSink?.add(`${table}.${logical}`);
-    const mapped = config.columns[table]?.[logical];
+    const written = config.columns[table]?.[logical];
 
     checkTenantEntry(
       `${where}.columns.${table}`,
       logical,
-      mapped,
+      written,
       tenantColumn,
     );
+
+    const mapped =
+      written === undefined &&
+      logical === "tenant" &&
+      known.tenantOf !== undefined
+        ? config.columns[known.tenantOf]?.[logical]
+        : written;
 
     return mapped === undefined
       ? blockColumnName(
@@ -1983,6 +2015,18 @@ export function createModuleContext(
 
       return createModuleContext(name, namesOf, source);
     },
+    everyInstance: () =>
+      [...installed].flatMap((name) => {
+        declares(name);
+
+        return [
+          ...(rendersOwnInstance(name, shared) ? [shared] : []),
+          ...renamedInstances(name, shared).map((each) => ({
+            ...shared,
+            instance: each.name,
+          })),
+        ].map((each) => createModuleContext(name, namesOf, each));
+      }),
     text: (name, fallback) => optionOf(name, "string", fallback),
     number: (name, fallback) => optionOf(name, "number", fallback),
     flag: (name, fallback) => optionOf(name, "boolean", fallback),

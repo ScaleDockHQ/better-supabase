@@ -1,6 +1,6 @@
 -- better-supabase module: inbox
 -- @bsb-block inbox@12 managed
--- @bsb-hash sha256:9e51f33486dd621355567b1aa20f6a26dbbfb5e37df3dfb58bf4e38992b81799
+-- @bsb-hash sha256:d221a81afb671e4efcacc690440ec0030a902facfe4e77892b2032538701d954
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4293,6 +4293,34 @@ create index "scheduled_inbox_messages_tenant_idx"
   on "better_supabase"."scheduled_inbox_messages" ("tenant_id");
 
 create index "inbox_drafts_tenant_idx" on "better_supabase"."inbox_drafts" ("tenant_id");
+
+-- What inbox declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_inbox"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"inbox","level":5,"operations":{"read":"inbox.read","reply":"inbox.reply","assign":"inbox.assign","manage":"inbox.manage"},"tables":[
+  {"name":"better_supabase.inboxes","table":"\"better_supabase\".\"inboxes\"","tenant":"tenant_id"},
+  {"name":"better_supabase.inbox_members","table":"\"better_supabase\".\"inbox_members\"","user":"user_id"},
+  {"name":"better_supabase.inbox_teams","table":"\"better_supabase\".\"inbox_teams\"","tenant":"tenant_id"},
+  {"name":"better_supabase.inbox_team_members","table":"\"better_supabase\".\"inbox_team_members\"","user":"user_id"},
+  {"name":"better_supabase.inbox_conversations","table":"\"better_supabase\".\"inbox_conversations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.inbox_conversation_events","table":"\"better_supabase\".\"inbox_conversation_events\"","tenant":"tenant_id"},
+  {"name":"better_supabase.inbox_message_details","table":"\"better_supabase\".\"inbox_message_details\"","tenant":"tenant_id"},
+  {"name":"better_supabase.inbox_message_deliveries","table":"\"better_supabase\".\"inbox_message_deliveries\"","tenant":"tenant_id"},
+  {"name":"better_supabase.inbox_inbound_events","table":"\"better_supabase\".\"inbox_inbound_events\"","tenant":"tenant_id","omit":["headers"]},
+  {"name":"better_supabase.inbox_message_templates","table":"\"better_supabase\".\"inbox_message_templates\"","tenant":"tenant_id"},
+  {"name":"better_supabase.scheduled_inbox_messages","table":"\"better_supabase\".\"scheduled_inbox_messages\"","user":"author_id","tenant":"tenant_id"},
+  {"name":"better_supabase.inbox_drafts","table":"\"better_supabase\".\"inbox_drafts\"","user":"author_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute on function better_supabase."block_manifest_inbox"() from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_inbox"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

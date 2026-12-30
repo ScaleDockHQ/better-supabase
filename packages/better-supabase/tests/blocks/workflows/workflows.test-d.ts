@@ -4,7 +4,7 @@ import { describe, expectTypeOf, it } from "vitest";
 import type {
   Workflows,
   WorkflowRun,
-} from "../../../src/blocks/workflows/workflows.ts";
+} from "../../../src/blocks/workflows/contract.ts";
 
 import { createWorkflows } from "../../../src/blocks/workflows/workflows.ts";
 import { rpcTransport } from "../../../src/core/block-transport.ts";

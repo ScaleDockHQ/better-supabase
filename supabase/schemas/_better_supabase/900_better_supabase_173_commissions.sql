@@ -1,6 +1,6 @@
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:1f06150876481951b169a299fdee17d0bb909ab8115d9e69468b54d25b053bf5
+-- @bsb-hash sha256:0555288b57ff30336ddf63a8c15a0336f420ee85ca0ce6a921ea1961168ab249
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2632,6 +2632,32 @@ create trigger bsb_updated_at
   before update on "better_supabase"."commission_payout_plans"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What commissions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_commissions"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"commissions","level":4,"operations":{"read":"commissions.read","write":"commissions.write","manage":"commissions.manage"},"tables":[
+  {"name":"better_supabase.commission_plans","table":"\"better_supabase\".\"commission_plans\"","tenant":"tenant_id"},
+  {"name":"better_supabase.commission_plan_versions","table":"\"better_supabase\".\"commission_plan_versions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.commission_payout_plans","table":"\"better_supabase\".\"commission_payout_plans\"","tenant":"tenant_id"},
+  {"name":"better_supabase.commission_payout_assignments","table":"\"better_supabase\".\"commission_payout_assignments\"","user":"seller_id","tenant":"tenant_id"},
+  {"name":"better_supabase.commission_clawbacks","table":"\"better_supabase\".\"commission_clawbacks\"","user":"seller_id","tenant":"tenant_id"},
+  {"name":"better_supabase.commission_assignments","table":"\"better_supabase\".\"commission_assignments\"","user":"seller_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.commissions","table":"\"better_supabase\".\"commissions\"","user":"seller_id","tenant":"tenant_id"},
+  {"name":"better_supabase.commission_statements","table":"\"better_supabase\".\"commission_statements\"","user":"seller_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_commissions"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_commissions"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_160_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
--- @bsb-hash sha256:c423b5463f46ec6bbb27af8ef983c6a0a97074366271359fc586b0b7a66f7ae4
+-- @bsb-hash sha256:c7edac82c94db1fd81a41ac50957345170faecf41cb23c60870e29e1df73274f
 -- Preventive maintenance plans that fall due by time, by a meter or by an RRULE, meter readings, calibration records, and the dispatch work orders the plans open with their spare parts. Technicians and calibrations can require qualifications.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2102,6 +2102,19 @@ create trigger bsb_updated_at before update on "better_supabase"."maintenance_pl
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What maintenance declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_maintenance"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"maintenance","level":4,"operations":{"read":"maintenance.read","record":"maintenance.record","manage":"maintenance.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_maintenance"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_maintenance"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_160_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block-data maintenance
@@ -2119,7 +2132,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_160_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
--- @bsb-hash sha256:35a96e7850ae33840047da2340750800093703a618632d2ba157281cb5987913
+-- @bsb-hash sha256:44d1f2356bcb05622b051185d0ffbd808c393d0a9071a412d52574fd3c53adb7
 -- Preventive maintenance plans that fall due by time, by a meter or by an RRULE, meter readings, calibration records, and the dispatch work orders the plans open with their spare parts. Technicians and calibrations can require qualifications.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4646,6 +4659,25 @@ create trigger bsb_updated_at before update on "better_supabase"."maintenance_pl
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What maintenance declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_maintenance"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"maintenance","level":4,"operations":{"read":"maintenance.read","record":"maintenance.record","manage":"maintenance.manage"},"tables":[
+  {"name":"better_supabase.maintenance_plans","table":"\"better_supabase\".\"maintenance_plans\"","tenant":"tenant_id"},
+  {"name":"better_supabase.maintenance_plan_parts","table":"\"better_supabase\".\"maintenance_plan_parts\"","tenant":"tenant_id"},
+  {"name":"better_supabase.maintenance_meters","table":"\"better_supabase\".\"maintenance_meters\"","tenant":"tenant_id"},
+  {"name":"better_supabase.maintenance_meter_readings","table":"\"better_supabase\".\"maintenance_meter_readings\"","user":"read_by","tenant":"tenant_id"},
+  {"name":"better_supabase.maintenance_calibrations","table":"\"better_supabase\".\"maintenance_calibrations\"","user":"performed_by","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_maintenance"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_maintenance"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.maintenance_plans deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"maintenance_plan","event_prefix":"maintenance_plan","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.maintenance_plan_parts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"maintenance_plan_part","event_prefix":"maintenance_plan_part"}');
@@ -4670,7 +4702,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_160_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
--- @bsb-hash sha256:dbef549c57bc10cf161979c3479b17be190bc317893f1d5e185ee43190509f7d
+-- @bsb-hash sha256:97cd988a33bb6d226535ce43fd65e02afd403dae95e3b5f3f7ae9f77ba2d9b4d
 -- Preventive maintenance plans that fall due by time, by a meter or by an RRULE, meter readings, calibration records, and the dispatch work orders the plans open with their spare parts. Technicians and calibrations can require qualifications.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6776,6 +6808,19 @@ create trigger bsb_updated_at before update on "app_private"."maintenance_plans"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What maintenance declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_maintenance"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"maintenance","level":4,"operations":{"read":"maintenance.read","record":"maintenance.record","manage":"maintenance.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_maintenance"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_maintenance"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_160_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block-data maintenance
@@ -6793,7 +6838,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_160_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
--- @bsb-hash sha256:785fbf522e4d5241b7b2ab0b8cbc9b03648238526a7bc1dd0cd197c07c303b16
+-- @bsb-hash sha256:50a7cb5c11091a938a14595f4bc366871744e5c95f55eb7d13c84888aaf06b6e
 -- Preventive maintenance plans that fall due by time, by a meter or by an RRULE, meter readings, calibration records, and the dispatch work orders the plans open with their spare parts. Technicians and calibrations can require qualifications.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8894,6 +8939,19 @@ create trigger bsb_updated_at before update on "better_supabase"."maintenance_pl
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What maintenance declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_maintenance"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"maintenance","level":4,"operations":{"read":"maintenance.read","record":"maintenance.record","manage":"maintenance.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_maintenance"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_maintenance"() to service_role;
+
 -- blocks.maintenance.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -9114,7 +9172,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_160_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
--- @bsb-hash sha256:0baadf884b8c8a834118a57afc2c9d9a6fe129e79b8416ea75545723b69df8ed
+-- @bsb-hash sha256:863fdebf3ab979546e2c842e28cc666cf0535eb18b09998aee66f3bdb746400b
 -- Preventive maintenance plans that fall due by time, by a meter or by an RRULE, meter readings, calibration records, and the dispatch work orders the plans open with their spare parts. Technicians and calibrations can require qualifications.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11189,6 +11247,19 @@ create trigger bsb_updated_at before update on "better_supabase"."maintenance_pl
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What maintenance declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_maintenance"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"maintenance","level":4,"operations":{"read":"maintenance.read","record":"maintenance.record","manage":"maintenance.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_maintenance"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_maintenance"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_160_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block-data maintenance
@@ -11206,7 +11277,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_160_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
--- @bsb-hash sha256:e0c8401eccedd242832cbd3fdfc1657748d333e9b1d7f581b763773dc98b2a4b
+-- @bsb-hash sha256:02d31ab6ae1f5406c94a7139750098637fb9af157fc4060e30f24f1fadfce3f7
 -- Preventive maintenance plans that fall due by time, by a meter or by an RRULE, meter readings, calibration records, and the dispatch work orders the plans open with their spare parts. Technicians and calibrations can require qualifications.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13306,6 +13377,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_calibrat
 create trigger bsb_updated_at before update on "better_supabase"."maintenance_plans"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What maintenance declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_maintenance"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"maintenance","level":4,"operations":{"read":"maintenance.read","record":"maintenance.record","manage":"maintenance.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_maintenance"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_maintenance"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_160_maintenance.sql
 -- better-supabase module: maintenance

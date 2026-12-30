@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
--- @bsb-block knowledge@10 managed
--- @bsb-hash sha256:7a11d408bfb19f86c686295d4aa0af898e89e021f9e02b173f33294020295b6c
+-- @bsb-block knowledge@11 managed
+-- @bsb-hash sha256:f1b483e1eed5a1a18b07a85e8e326488213383187eaf119b5d38cc36064260e1
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,12 +9,15 @@
 -- Collections group documents. automatic ones show up in every search of
 -- their tenant, restricted ones only for their grants and admins, disabled
 -- ones in no search. A collection without a tenant is a system collection.
+-- audience says who its documents may be quoted to: a search names the
+-- audiences it answers for and reads no other collection.
 create table "better_supabase"."knowledge_collections" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid,
   "name" text not null constraint bsb_knowledge_collections_name_check check (length("name") >= 1 and length("name") <= 200),
   "description" text,
   "visibility" text not null default 'automatic' constraint bsb_knowledge_collections_visibility_check check ("visibility" in ('automatic', 'restricted', 'disabled')),
+  "audience" text not null default 'internal' constraint bsb_knowledge_collections_audience_check check ("audience" ~ '^[a-z0-9][a-z0-9_-]{0,49}$'),
   "priority" integer not null default 0,
   "created_by" uuid references auth.users (id) on delete set null,
   "created_at" timestamptz not null default now(),
@@ -71,12 +74,14 @@ create policy bsb_knowledge_collections_read on "better_supabase"."knowledge_col
 
 -- Creates a collection. A tenant's admins create its collections; only the
 -- service role creates a system collection (tenant null).
+
 create or replace function "better_supabase"."create_knowledge_collection"(
   tenant uuid,
   name text,
   description text default null,
   visibility text default 'automatic',
-  priority integer default 0
+  priority integer default 0,
+  audience text default 'internal'
 )
 returns jsonb
 language plpgsql
@@ -95,16 +100,19 @@ begin
   if create_knowledge_collection.visibility is null or create_knowledge_collection.visibility not in ('automatic', 'restricted', 'disabled') then
     raise exception 'visibility % is not automatic, restricted or disabled', create_knowledge_collection.visibility using errcode = '22023', hint = 'KNOWLEDGE_VISIBILITY';
   end if;
-  insert into "better_supabase"."knowledge_collections" ("tenant_id", "name", "description", "visibility", "priority", "created_by")
-  values (create_knowledge_collection.tenant, create_knowledge_collection.name, create_knowledge_collection.description, create_knowledge_collection.visibility, coalesce(create_knowledge_collection.priority, 0), auth.uid())
+  if create_knowledge_collection.audience is null or create_knowledge_collection.audience !~ '^[a-z0-9][a-z0-9_-]{0,49}$' then
+    raise exception 'audience % is not a lowercase slug of at most 50 characters', create_knowledge_collection.audience using errcode = '22023', hint = 'KNOWLEDGE_AUDIENCE';
+  end if;
+  insert into "better_supabase"."knowledge_collections" ("tenant_id", "name", "description", "visibility", "audience", "priority", "created_by")
+  values (create_knowledge_collection.tenant, create_knowledge_collection.name, create_knowledge_collection.description, create_knowledge_collection.visibility, create_knowledge_collection.audience, coalesce(create_knowledge_collection.priority, 0), auth.uid())
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'priority', v_row."priority", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'audience', v_row."audience", 'priority', v_row."priority", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_knowledge_collection"(uuid, text, text, text, integer) from public, anon;
-grant execute on function "better_supabase"."create_knowledge_collection"(uuid, text, text, text, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."create_knowledge_collection"(uuid, text, text, text, integer, text) from public, anon;
+grant execute on function "better_supabase"."create_knowledge_collection"(uuid, text, text, text, integer, text) to authenticated, service_role;
 
--- Changes the name, description, visibility or priority a patch names.
+-- Changes the name, description, visibility, audience or priority a patch names.
 create or replace function "better_supabase"."update_knowledge_collection"(collection_id uuid, patch jsonb)
 returns jsonb
 language plpgsql
@@ -114,6 +122,7 @@ as $$
 declare
   v_row "better_supabase"."knowledge_collections"%rowtype;
   v_visibility text := coalesce(update_knowledge_collection.patch ->> 'visibility', 'automatic');
+  v_audience text := update_knowledge_collection.patch ->> 'audience';
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -127,15 +136,21 @@ begin
     raise exception 'visibility % is not automatic, restricted or disabled', v_visibility using errcode = '22023', hint = 'KNOWLEDGE_VISIBILITY';
   end if;
   end if;
+  if update_knowledge_collection.patch ? 'audience' then
+  if v_audience is null or v_audience !~ '^[a-z0-9][a-z0-9_-]{0,49}$' then
+    raise exception 'audience % is not a lowercase slug of at most 50 characters', v_audience using errcode = '22023', hint = 'KNOWLEDGE_AUDIENCE';
+  end if;
+  end if;
   update "better_supabase"."knowledge_collections" x set
     "name" = coalesce(update_knowledge_collection.patch ->> 'name', x."name"),
     "description" = case when update_knowledge_collection.patch ? 'description' then update_knowledge_collection.patch ->> 'description' else x."description" end,
     "visibility" = case when update_knowledge_collection.patch ? 'visibility' then v_visibility else x."visibility" end,
+    "audience" = case when update_knowledge_collection.patch ? 'audience' then v_audience else x."audience" end,
     "priority" = coalesce((update_knowledge_collection.patch ->> 'priority')::integer, x."priority"),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'priority', v_row."priority", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'audience', v_row."audience", 'priority', v_row."priority", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
 revoke execute on function "better_supabase"."update_knowledge_collection"(uuid, jsonb) from public, anon;
@@ -174,7 +189,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."priority" desc, x."name"), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."priority" desc, x."name"), '[]')
   from "better_supabase"."knowledge_collections" x
   where x."tenant_id" = list_knowledge_collections.tenant or x."tenant_id" is null
 $$;
@@ -185,7 +200,7 @@ grant execute on function "better_supabase"."list_knowledge_collections"(uuid) t
 -- system ones included, highest priority first. filters is { visibility (a
 -- value or a list), search (name, description), sort (priority, name,
 -- createdAt), direction, facet, count, limit, after, paged, total,
--- totalCap }.
+-- totalCap }. audience filters like visibility.
 create or replace function "better_supabase"."page_knowledge_collections"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -216,14 +231,15 @@ begin
     raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
   end if;
   if v_facet is not null then
-    if v_facet not in ('visibility') then
-      raise exception 'facet is one of visibility' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
+    if v_facet not in ('visibility', 'audience') then
+      raise exception 'facet is one of visibility, audience' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
     end if;
     with s as (
-      select (case v_facet when 'visibility' then (x."visibility")::text end) as v
+      select (case v_facet when 'visibility' then (x."visibility")::text when 'audience' then (x."audience")::text end) as v
       from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -240,6 +256,7 @@ begin
       select 1 from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -260,11 +277,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
@@ -280,11 +298,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
@@ -300,11 +319,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
@@ -320,11 +340,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
@@ -340,11 +361,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -360,11 +382,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
@@ -380,11 +403,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -400,11 +424,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
@@ -420,6 +445,7 @@ begin
       select 1 from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -440,7 +466,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") from "better_supabase"."knowledge_collections" x where x."id" = get_knowledge_collection.collection_id
+  select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") from "better_supabase"."knowledge_collections" x where x."id" = get_knowledge_collection.collection_id
 $$;
 revoke execute on function "better_supabase"."get_knowledge_collection"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_knowledge_collection"(uuid) to authenticated, service_role;
@@ -550,16 +576,22 @@ create policy bsb_knowledge_documents_read on "better_supabase"."knowledge_docum
   using (("tenant_id" is null or case when "scope" = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.read')))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.manage'))) or ("scope" = 'chat' and false)) end) and ("collection_id" is null or "better_supabase"."knowledge_collection_readable"("collection_id")));
 
 -- A chunk is visible when its document is, so search inherits the scopes.
+-- context is a prefix that places the chunk in its document (a title, a
+-- heading path, a sentence a model wrote): the embedding and the full-text
+-- index cover it with the content, and a hit returns it apart. language is the
+-- text search configuration of the chunk, one of options.languages.
 create table "better_supabase"."knowledge_chunks" (
   "document_id" uuid not null references "better_supabase"."knowledge_documents" ("id") on delete cascade,
   "idx" integer not null constraint bsb_knowledge_chunks_idx_check check ("idx" >= 0),
   "content" text not null constraint bsb_knowledge_chunks_content_check check (length("content") > 0),
+  "context" text constraint bsb_knowledge_chunks_context_check check (length("context") <= 4000),
+  "language" text not null default 'simple' constraint bsb_knowledge_chunks_language_check check ("language" in ('simple')),
   "token_count" integer,
   "embedding" extensions.vector(1536),
   "embedding_model" text,
   "embedding_hash" text,
   "metadata" jsonb not null default '{}',
-  "tsv" tsvector generated always as (to_tsvector('simple'::regconfig, "content")) stored,
+  "tsv" tsvector generated always as (to_tsvector('simple'::regconfig, case when "context" is null then "content" else "context" || ' ' || "content" end)) stored,
   primary key ("document_id", "idx")
 );
 create index knowledge_chunks_embedding_idx on "better_supabase"."knowledge_chunks" using hnsw ("embedding" extensions.vector_cosine_ops);
@@ -652,7 +684,9 @@ grant execute on function "better_supabase"."create_knowledge_document"(uuid, te
 
 -- Replaces a document's chunks. A chunk whose text is unchanged keeps its
 -- embedding unless the model changed; the rest wait for the embed job.
--- chunks is a list of {content, tokens, metadata}, or {"items": list}.
+-- chunks is a list of {content, context, language, tokens, metadata}, or
+-- {"items": list}. A chunk whose context changed is embedded again, since its
+-- vector covers the context.
 create or replace function "better_supabase"."write_knowledge_chunks"(document_id uuid, chunks jsonb, model text default null)
 returns jsonb
 language plpgsql
@@ -676,18 +710,26 @@ begin
   if coalesce(jsonb_typeof(v_items), '') <> 'array' or jsonb_array_length(v_items) > 10000 then
     raise exception 'chunks must be an array of at most 10000 chunks' using errcode = '22023', hint = 'KNOWLEDGE_CHUNKS';
   end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_items) e
+    where e.value ->> 'language' is not null and e.value ->> 'language' not in ('simple')
+  ) then
+    raise exception 'a chunk names a language outside options.languages' using errcode = '22023', hint = 'KNOWLEDGE_LANGUAGE';
+  end if;
   v_count := jsonb_array_length(v_items);
   v_keep := write_knowledge_chunks.model is not distinct from v_row."embedding_model" or write_knowledge_chunks.model is null;
-  insert into "better_supabase"."knowledge_chunks" as t ("document_id", "idx", "content", "token_count", "metadata")
-  select v_row."id", (e.ord - 1)::integer, e.value ->> 'content', (e.value ->> 'tokens')::integer, coalesce(e.value -> 'metadata', '{}')
+  insert into "better_supabase"."knowledge_chunks" as t ("document_id", "idx", "content", "context", "language", "token_count", "metadata")
+  select v_row."id", (e.ord - 1)::integer, e.value ->> 'content', nullif(e.value ->> 'context', ''), coalesce(e.value ->> 'language', 'simple'), (e.value ->> 'tokens')::integer, coalesce(e.value -> 'metadata', '{}')
   from jsonb_array_elements(v_items) with ordinality e(value, ord)
   on conflict ("document_id", "idx") do update set
     "content" = excluded."content",
+    "context" = excluded."context",
+    "language" = excluded."language",
     "token_count" = excluded."token_count",
     "metadata" = excluded."metadata",
-    "embedding" = case when v_keep and t."embedding_hash" = md5(excluded."content") and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding" end,
-    "embedding_model" = case when v_keep and t."embedding_hash" = md5(excluded."content") and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding_model" end,
-    "embedding_hash" = case when v_keep and t."embedding_hash" = md5(excluded."content") and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding_hash" end;
+    "embedding" = case when v_keep and t."embedding_hash" = md5(case when excluded."context" is null then excluded."content" else excluded."context" || E'\n\n' || excluded."content" end) and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding" end,
+    "embedding_model" = case when v_keep and t."embedding_hash" = md5(case when excluded."context" is null then excluded."content" else excluded."context" || E'\n\n' || excluded."content" end) and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding_model" end,
+    "embedding_hash" = case when v_keep and t."embedding_hash" = md5(case when excluded."context" is null then excluded."content" else excluded."context" || E'\n\n' || excluded."content" end) and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding_hash" end;
   delete from "better_supabase"."knowledge_chunks" x where x."document_id" = v_row."id" and x."idx" >= v_count;
   update "better_supabase"."knowledge_documents" x set
     "status" = case when exists (select 1 from "better_supabase"."knowledge_chunks" p where p."document_id" = x."id" and p."embedding" is null) then 'pending' else 'ready' end,
@@ -1040,7 +1082,8 @@ revoke execute on function "better_supabase"."delete_knowledge_document"(uuid) f
 grant execute on function "better_supabase"."delete_knowledge_document"(uuid) to authenticated, service_role;
 
 -- Hybrid search over the chunks the caller can read: the vector and the
--- full-text rankings fused with reciprocal rank fusion (k = 60). Up to
+-- full-text rankings fused with reciprocal rank fusion (k = 60), or their
+-- scores with text_weight. Up to
 -- 10000 searched chunks are all compared. More go through the index, whose
 -- iterative scan gives up after hnsw.max_scan_tuples rows of every tenant, so
 -- they are compared as well when it finds too few. scopes is a
@@ -1048,10 +1091,30 @@ grant execute on function "better_supabase"."delete_knowledge_document"(uuid) to
 -- record), or {"items": list}; null searches every scope. collections limits it to those collections. System documents count
 -- in every tenant, disabled collections in none, and a collection with a
 -- higher priority ranks its chunks first, or ranks them by score alone when
--- priority_order is false. Returns a JSON array of {document_id, idx,
--- chunk_id, organization_id, content, metadata, title, score}; chunk_id is
--- the document id and idx joined by '#', and organization_id is null for a
--- system document. The custom plan setting lets the planner fold the null
+-- priority_order is false.
+-- audiences names who the answer is for. Only collections with one of those
+-- audiences are read, and a document outside any collection counts as
+-- 'internal'. The filter holds for every caller, the service role
+-- included, and a search that names no audience fails with
+-- KNOWLEDGE_AUDIENCE_REQUIRED.
+-- The text half matches a chunk that holds any term of the query, in the
+-- chunk's own language, and ranks by cover density. With a query embedding a
+-- text hit needs at least half of the terms. Stop words of every configured
+-- language are dropped from the query first.
+-- Returns a JSON array of {document_id, idx, chunk_id, organization_id,
+-- collection_id, content, context, language, metadata, title, source, score,
+-- similarity}; chunk_id is the document id and idx joined by '#', and organization_id is null for a
+-- system document. similarity is the cosine similarity to the query
+-- embedding, or null when the chunk has no vector of the query's model; a hit
+-- whose similarity is known and below min_similarity is dropped. neighbours
+-- adds to each hit the chunks up to that many places before and after it in
+-- its document, as {idx, chunk_id, content}, at most 5 each way.
+-- text_weight fuses scores instead of ranks when the search has a query
+-- embedding: score is the similarity plus text_weight (0 to 1) times the share
+-- of the query's terms the chunk holds. Rank fusion lets the best text hit
+-- pass a closer vector hit; score fusion keeps the vector order unless the
+-- text difference outweighs the similarity difference.
+-- The custom plan setting lets the planner fold the null
 -- collections parameter, so the collection filter can use its index. A
 -- query embedding needs the model that made it: only chunks of documents
 -- embedded by that model are compared, since vectors of two models live in
@@ -1068,7 +1131,11 @@ create or replace function "better_supabase"."knowledge_search"(
   collections uuid[] default null,
   priority_order boolean default true,
   model text default null,
-  ef_search integer default null
+  ef_search integer default null,
+  audiences text[] default null,
+  min_similarity double precision default null,
+  neighbours integer default 0,
+  text_weight double precision default null
 )
 returns jsonb
 language plpgsql
@@ -1081,9 +1148,14 @@ declare
   previous_scan text := current_setting('hnsw.iterative_scan', true);
   v_candidates integer := least(greatest(knowledge_search.k, 1) * 4, 400);
   v_scopes jsonb := case when jsonb_typeof(knowledge_search.scopes) = 'object' then knowledge_search.scopes -> 'items' else knowledge_search.scopes end;
+  v_neighbours integer := least(greatest(coalesce(knowledge_search.neighbours, 0), 0), 5);
+  v_text_weight double precision := case when knowledge_search.query_embedding is not null and knowledge_search.text_weight is not null then least(greatest(knowledge_search.text_weight, 0), 1) end;
   v_rows jsonb;
   v_ef_search text := current_setting('hnsw.ef_search', true);
 begin
+  if coalesce(cardinality(knowledge_search.audiences), 0) = 0 then
+    raise exception 'a knowledge search names the audiences it answers for' using errcode = '22023', hint = 'KNOWLEDGE_AUDIENCE_REQUIRED';
+  end if;
   if knowledge_search.query_embedding is not null and knowledge_search.model is null then
     raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'KNOWLEDGE_MODEL_REQUIRED';
   end if;
@@ -1092,9 +1164,9 @@ begin
     perform set_config('hnsw.ef_search', least(greatest(knowledge_search.ef_search, 1), 1000)::text, true);
   end if;
   with docs as materialized (
-    select x."id" as id, x."tenant_id" as doc_tenant, x."title" as title, x."embedding_model" as model, x."chunk_count" as chunks, coalesce((select kc."priority" from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "better_supabase"."knowledge_documents" x
+    select x."id" as id, x."tenant_id" as doc_tenant, x."title" as title, x."source" as source, x."collection_id" as collection_id, x."embedding_model" as model, x."chunk_count" as chunks, coalesce((select kc."priority" from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "better_supabase"."knowledge_documents" x
     where (x."tenant_id" = knowledge_search.tenant or x."tenant_id" is null)
-      and (x."collection_id" is null or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled'))
+      and ((x."collection_id" is null and 'internal' = any(knowledge_search.audiences)) or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled' and kc."audience" = any(knowledge_search.audiences)))
       and (knowledge_search.collections is null or x."collection_id" = any(knowledge_search.collections))
       and (v_scopes is null or exists (
         select 1 from jsonb_array_elements(v_scopes) s
@@ -1109,7 +1181,7 @@ begin
     from "better_supabase"."knowledge_chunks" t
     where knowledge_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = knowledge_search.model
       and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = knowledge_search.tenant or x."tenant_id" is null)
-      and (x."collection_id" is null or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled'))
+      and ((x."collection_id" is null and 'internal' = any(knowledge_search.audiences)) or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled' and kc."audience" = any(knowledge_search.audiences)))
       and (knowledge_search.collections is null or x."collection_id" = any(knowledge_search.collections))
       and (v_scopes is null or exists (
         select 1 from jsonb_array_elements(v_scopes) s
@@ -1135,33 +1207,65 @@ begin
     ) e where (select count(*) from index_hits) < v_candidates
   ),
   vector_ranked as (
-    select h.document_id, h.idx, row_number() over (order by h.distance) as rank from vector_hits h
+    select h.document_id, h.idx, h.distance, row_number() over (order by h.distance, h.document_id, h.idx) as rank from vector_hits h
+  ),
+  terms as materialized (
+    select w.term
+    from unnest(tsvector_to_array(to_tsvector('simple'::regconfig, coalesce(knowledge_search.query_text, '')))) w(term)
+    where w.term !~ '[''\\]'
+      and length(to_tsvector('simple'::regconfig, w.term)) > 0
+  ),
+  queries as materialized (
+    select l.language,
+      to_tsquery(l.config, string_agg('''' || terms.term || '''', ' | ')) as query,
+      array_agg(to_tsquery(l.config, '''' || terms.term || '''')) as term_queries
+    from terms cross join (values ('simple', 'simple'::regconfig)) l(language, config)
+    group by l.language, l.config
   ),
   text_hits as materialized (
-    select t."document_id" as document_id, t."idx" as idx, ts_rank_cd(t."tsv", q) as text_score
-    from "better_supabase"."knowledge_chunks" t, websearch_to_tsquery('simple'::regconfig, knowledge_search.query_text) q
-    where knowledge_search.query_text is not null and t."tsv" @@ q
+    select t."document_id" as document_id, t."idx" as idx, ts_rank_cd(t."tsv", q.query, 1) as text_score,
+      held.terms::double precision / cardinality(q.term_queries) as coverage
+    from "better_supabase"."knowledge_chunks" t join queries q on q.language = t."language"
+    cross join lateral (
+      select count(*) as terms from unnest(q.term_queries) term(query) where t."tsv" @@ term.query
+    ) held
+    where t."tsv" @@ q.query
       and t."document_id" in (select docs.id from docs)
-    order by text_score desc
+      and (knowledge_search.query_embedding is null or held.terms * 2 >= cardinality(q.term_queries))
+    order by text_score desc, document_id, idx
     limit v_candidates
   ),
   text_ranked as (
-    select x.document_id, x.idx, row_number() over (order by x.text_score desc) as rank from text_hits x
+    select x.document_id, x.idx, x.coverage, row_number() over (order by x.text_score desc, x.document_id, x.idx) as rank from text_hits x
   ),
   fused as (
-    select coalesce(v.document_id, x.document_id) as document_id, coalesce(v.idx, x.idx) as idx,
-      coalesce(1.0 / (60 + v.rank), 0) + coalesce(1.0 / (60 + x.rank), 0) as score
+    select coalesce(v.document_id, x.document_id) as document_id, coalesce(v.idx, x.idx) as idx, v.distance, coalesce(x.coverage, 0) as coverage,
+      coalesce(1.0 / (60 + v.rank), 0) + coalesce(1.0 / (60 + x.rank), 0) as rank_score
     from vector_ranked v full join text_ranked x on x.document_id = v.document_id and x.idx = v.idx
-  )
-  select coalesce(jsonb_agg(jsonb_build_object('document_id', r.document_id, 'idx', r.idx, 'chunk_id', r.document_id::text || '#' || r.idx::text, 'organization_id', r.doc_tenant, 'content', r.content, 'metadata', r.metadata, 'title', r.title, 'score', r.score) order by r.rank_priority desc, r.score desc, r.document_id, r.idx), '[]')
-  into v_rows
-  from (
-    select f.document_id, f.idx, t."content" as content, t."metadata" as metadata, docs.title, docs.doc_tenant,
-      case when knowledge_search.priority_order then docs.priority else 0 end as rank_priority, f.score
+  ),
+  scored as (
+    select f.document_id, f.idx, f.rank_score, f.coverage, t."document_id"::text || '#' || t."idx"::text as chunk_id, t."content" as content, t."context" as context, t."language" as language,
+      t."metadata" as metadata, docs.title, docs.source, docs.collection_id, docs.doc_tenant,
+      case when knowledge_search.priority_order then docs.priority else 0 end as rank_priority,
+      case when knowledge_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = knowledge_search.model and docs.model = knowledge_search.model
+        then (1 - coalesce(f.distance, t."embedding" operator(extensions.<=>) knowledge_search.query_embedding))::double precision end as similarity
     from fused f
     join "better_supabase"."knowledge_chunks" t on t."document_id" = f.document_id and t."idx" = f.idx
     join docs on docs.id = f.document_id
-    order by rank_priority desc, f.score desc, f.document_id, f.idx
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('document_id', r.document_id, 'idx', r.idx, 'chunk_id', r.chunk_id, 'organization_id', r.doc_tenant, 'collection_id', r.collection_id, 'content', r.content, 'context', r.context, 'language', r.language, 'metadata', r.metadata, 'title', r.title, 'source', r.source, 'score', r.score, 'similarity', r.similarity)
+    || case when v_neighbours > 0 then jsonb_build_object('neighbours', (
+      select coalesce(jsonb_agg(jsonb_build_object('idx', n."idx", 'chunk_id', n."document_id"::text || '#' || n."idx"::text, 'content', n."content") order by n."idx"), '[]')
+      from "better_supabase"."knowledge_chunks" n
+      where n."document_id" = r.document_id and n."idx" between r.idx - v_neighbours and r.idx + v_neighbours and n."idx" <> r.idx
+    )) else '{}'::jsonb end
+    order by r.rank_priority desc, r.score desc, r.document_id, r.idx), '[]')
+  into v_rows
+  from (
+    select s.*, (case when v_text_weight is null then s.rank_score else coalesce(s.similarity, 0) + v_text_weight * s.coverage end)::double precision as score
+    from scored s
+    where s.similarity is null or s.similarity >= coalesce(knowledge_search.min_similarity, -1)
+    order by s.rank_priority desc, score desc, s.document_id, s.idx
     limit least(greatest(knowledge_search.k, 1), 100)
   ) r;
   if knowledge_search.ef_search is not null then
@@ -1171,8 +1275,8 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) from public, anon;
-grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer, text[], double precision, integer, double precision) from public, anon;
+grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer, text[], double precision, integer, double precision) to authenticated, service_role;
 
 -- How much of the true result the approximate index finds: takes a random
 -- sample of stored chunks as queries, runs the vector part of
@@ -1318,6 +1422,8 @@ grant execute on function "better_supabase"."probe_knowledge_recall"(uuid, integ
 
 -- The chunks of a document still waiting for an embedding, for the worker,
 -- with the md5 of each content it passes back to set_knowledge_embeddings.
+-- content is what the worker embeds: the chunk's context, a blank line and
+-- its content, or the content alone.
 create or replace function "better_supabase"."pending_knowledge_chunks"(document_id uuid, batch integer default 64)
 returns jsonb
 language sql
@@ -1325,7 +1431,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('idx', x."idx", 'content', x."content", 'hash', md5(x."content")) order by x."idx"), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('idx', x."idx", 'content', case when x."context" is null then x."content" else x."context" || E'\n\n' || x."content" end, 'hash', md5(case when x."context" is null then x."content" else x."context" || E'\n\n' || x."content" end)) order by x."idx"), '[]')
   from (
     select * from "better_supabase"."knowledge_chunks" y
     where y."document_id" = pending_knowledge_chunks.document_id and y."embedding" is null
@@ -1373,7 +1479,7 @@ begin
     "embedding_hash" = e.value ->> 'hash'
   from jsonb_array_elements(coalesce(v_items, '[]')) e
   where t."document_id" = set_knowledge_embeddings.document_id and t."idx" = (e.value ->> 'idx')::integer
-    and md5(t."content") = e.value ->> 'hash';
+    and md5(case when t."context" is null then t."content" else t."context" || E'\n\n' || t."content" end) = e.value ->> 'hash';
   select count(*)::integer into v_remaining from "better_supabase"."knowledge_chunks" t
   where t."document_id" = set_knowledge_embeddings.document_id and t."embedding" is null;
   update "better_supabase"."knowledge_documents" x set
@@ -1841,24 +1947,37 @@ create trigger bsb_updated_at before update on "better_supabase"."knowledge_coll
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What knowledge declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_knowledge"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"knowledge","level":3,"operations":{"read":"knowledge.read","write":"knowledge.write","manage":"knowledge.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_knowledge"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_knowledge"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block-data knowledge
--- @bsb-hash sha256:d15776928dc40e5fa4fa7206de46d5979d6ac7d3c20ffd448ca6e15aede3975d
+-- @bsb-hash sha256:d9171447297f9e6ed108a4d70cedd38a4799e0559afcbd52a1956c99df13dd84
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('knowledge', 10, 'managed')
+values ('knowledge', 11, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
--- @bsb-block knowledge@10 managed
--- @bsb-hash sha256:e38318a0e5b8f93cfc6a23e1ed0de2386d96b548abc6351bf20c61c61f42505d
+-- @bsb-block knowledge@11 managed
+-- @bsb-hash sha256:9e1f1a4193d552e89cae4f845c8e79a18412633b684887ce3883bdff0cd62b91
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1866,12 +1985,15 @@ on conflict (name) do update
 -- Collections group documents. automatic ones show up in every search of
 -- their tenant, restricted ones only for their grants and admins, disabled
 -- ones in no search. A collection without a tenant is a system collection.
+-- audience says who its documents may be quoted to: a search names the
+-- audiences it answers for and reads no other collection.
 create table "better_supabase"."knowledge_collections" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid,
   "name" text not null constraint bsb_knowledge_collections_name_check check (length("name") >= 1 and length("name") <= 200),
   "description" text,
   "visibility" text not null default 'automatic' constraint bsb_knowledge_collections_visibility_check check ("visibility" in ('automatic', 'restricted', 'disabled')),
+  "audience" text not null default 'internal' constraint bsb_knowledge_collections_audience_check check ("audience" ~ '^[a-z0-9][a-z0-9_-]{0,49}$'),
   "priority" integer not null default 0,
   "created_by" uuid references auth.users (id) on delete set null,
   "created_at" timestamptz not null default now(),
@@ -1928,12 +2050,14 @@ create policy bsb_knowledge_collections_read on "better_supabase"."knowledge_col
 
 -- Creates a collection. A tenant's admins create its collections; only the
 -- service role creates a system collection (tenant null).
+
 create or replace function "better_supabase"."create_knowledge_collection"(
   tenant uuid,
   name text,
   description text default null,
   visibility text default 'automatic',
-  priority integer default 0
+  priority integer default 0,
+  audience text default 'internal'
 )
 returns jsonb
 language plpgsql
@@ -1952,16 +2076,19 @@ begin
   if create_knowledge_collection.visibility is null or create_knowledge_collection.visibility not in ('automatic', 'restricted', 'disabled') then
     raise exception 'visibility % is not automatic, restricted or disabled', create_knowledge_collection.visibility using errcode = '22023', hint = 'KNOWLEDGE_VISIBILITY';
   end if;
-  insert into "better_supabase"."knowledge_collections" ("tenant_id", "name", "description", "visibility", "priority", "created_by")
-  values (create_knowledge_collection.tenant, create_knowledge_collection.name, create_knowledge_collection.description, create_knowledge_collection.visibility, coalesce(create_knowledge_collection.priority, 0), auth.uid())
+  if create_knowledge_collection.audience is null or create_knowledge_collection.audience !~ '^[a-z0-9][a-z0-9_-]{0,49}$' then
+    raise exception 'audience % is not a lowercase slug of at most 50 characters', create_knowledge_collection.audience using errcode = '22023', hint = 'KNOWLEDGE_AUDIENCE';
+  end if;
+  insert into "better_supabase"."knowledge_collections" ("tenant_id", "name", "description", "visibility", "audience", "priority", "created_by")
+  values (create_knowledge_collection.tenant, create_knowledge_collection.name, create_knowledge_collection.description, create_knowledge_collection.visibility, create_knowledge_collection.audience, coalesce(create_knowledge_collection.priority, 0), auth.uid())
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'priority', v_row."priority", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'audience', v_row."audience", 'priority', v_row."priority", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_knowledge_collection"(uuid, text, text, text, integer) from public, anon;
-grant execute on function "better_supabase"."create_knowledge_collection"(uuid, text, text, text, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."create_knowledge_collection"(uuid, text, text, text, integer, text) from public, anon;
+grant execute on function "better_supabase"."create_knowledge_collection"(uuid, text, text, text, integer, text) to authenticated, service_role;
 
--- Changes the name, description, visibility or priority a patch names.
+-- Changes the name, description, visibility, audience or priority a patch names.
 create or replace function "better_supabase"."update_knowledge_collection"(collection_id uuid, patch jsonb)
 returns jsonb
 language plpgsql
@@ -1971,6 +2098,7 @@ as $$
 declare
   v_row "better_supabase"."knowledge_collections"%rowtype;
   v_visibility text := coalesce(update_knowledge_collection.patch ->> 'visibility', 'automatic');
+  v_audience text := update_knowledge_collection.patch ->> 'audience';
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -1984,15 +2112,21 @@ begin
     raise exception 'visibility % is not automatic, restricted or disabled', v_visibility using errcode = '22023', hint = 'KNOWLEDGE_VISIBILITY';
   end if;
   end if;
+  if update_knowledge_collection.patch ? 'audience' then
+  if v_audience is null or v_audience !~ '^[a-z0-9][a-z0-9_-]{0,49}$' then
+    raise exception 'audience % is not a lowercase slug of at most 50 characters', v_audience using errcode = '22023', hint = 'KNOWLEDGE_AUDIENCE';
+  end if;
+  end if;
   update "better_supabase"."knowledge_collections" x set
     "name" = coalesce(update_knowledge_collection.patch ->> 'name', x."name"),
     "description" = case when update_knowledge_collection.patch ? 'description' then update_knowledge_collection.patch ->> 'description' else x."description" end,
     "visibility" = case when update_knowledge_collection.patch ? 'visibility' then v_visibility else x."visibility" end,
+    "audience" = case when update_knowledge_collection.patch ? 'audience' then v_audience else x."audience" end,
     "priority" = coalesce((update_knowledge_collection.patch ->> 'priority')::integer, x."priority"),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'priority', v_row."priority", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'audience', v_row."audience", 'priority', v_row."priority", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
 revoke execute on function "better_supabase"."update_knowledge_collection"(uuid, jsonb) from public, anon;
@@ -2031,7 +2165,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."priority" desc, x."name"), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."priority" desc, x."name"), '[]')
   from "better_supabase"."knowledge_collections" x
   where x."tenant_id" = list_knowledge_collections.tenant or x."tenant_id" is null
 $$;
@@ -2042,7 +2176,7 @@ grant execute on function "better_supabase"."list_knowledge_collections"(uuid) t
 -- system ones included, highest priority first. filters is { visibility (a
 -- value or a list), search (name, description), sort (priority, name,
 -- createdAt), direction, facet, count, limit, after, paged, total,
--- totalCap }.
+-- totalCap }. audience filters like visibility.
 create or replace function "better_supabase"."page_knowledge_collections"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -2073,14 +2207,15 @@ begin
     raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
   end if;
   if v_facet is not null then
-    if v_facet not in ('visibility') then
-      raise exception 'facet is one of visibility' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
+    if v_facet not in ('visibility', 'audience') then
+      raise exception 'facet is one of visibility, audience' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
     end if;
     with s as (
-      select (case v_facet when 'visibility' then (x."visibility")::text end) as v
+      select (case v_facet when 'visibility' then (x."visibility")::text when 'audience' then (x."audience")::text end) as v
       from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -2097,6 +2232,7 @@ begin
       select 1 from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2117,11 +2253,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
@@ -2137,11 +2274,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
@@ -2157,11 +2295,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
@@ -2177,11 +2316,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
@@ -2197,11 +2337,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -2217,11 +2358,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
@@ -2237,11 +2379,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -2257,11 +2400,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
@@ -2277,6 +2421,7 @@ begin
       select 1 from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2297,7 +2442,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") from "better_supabase"."knowledge_collections" x where x."id" = get_knowledge_collection.collection_id
+  select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") from "better_supabase"."knowledge_collections" x where x."id" = get_knowledge_collection.collection_id
 $$;
 revoke execute on function "better_supabase"."get_knowledge_collection"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_knowledge_collection"(uuid) to authenticated, service_role;
@@ -2408,16 +2553,22 @@ create policy bsb_knowledge_documents_read on "better_supabase"."knowledge_docum
   using (("tenant_id" is null or case when "scope" = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.read')))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.manage'))) or ("scope" = 'chat' and ("scope_id" is not null and "better_supabase"."ai_chat_can_read"("scope_id")))) end) and ("collection_id" is null or "better_supabase"."knowledge_collection_readable"("collection_id")));
 
 -- A chunk is visible when its document is, so search inherits the scopes.
+-- context is a prefix that places the chunk in its document (a title, a
+-- heading path, a sentence a model wrote): the embedding and the full-text
+-- index cover it with the content, and a hit returns it apart. language is the
+-- text search configuration of the chunk, one of options.languages.
 create table "better_supabase"."knowledge_chunks" (
   "document_id" uuid not null references "better_supabase"."knowledge_documents" ("id") on delete cascade,
   "idx" integer not null constraint bsb_knowledge_chunks_idx_check check ("idx" >= 0),
   "content" text not null constraint bsb_knowledge_chunks_content_check check (length("content") > 0),
+  "context" text constraint bsb_knowledge_chunks_context_check check (length("context") <= 4000),
+  "language" text not null default 'simple' constraint bsb_knowledge_chunks_language_check check ("language" in ('simple')),
   "token_count" integer,
   "embedding" extensions.vector(1536),
   "embedding_model" text,
   "embedding_hash" text,
   "metadata" jsonb not null default '{}',
-  "tsv" tsvector generated always as (to_tsvector('simple'::regconfig, "content")) stored,
+  "tsv" tsvector generated always as (to_tsvector('simple'::regconfig, case when "context" is null then "content" else "context" || ' ' || "content" end)) stored,
   primary key ("document_id", "idx")
 );
 create index knowledge_chunks_embedding_idx on "better_supabase"."knowledge_chunks" using hnsw ("embedding" extensions.vector_cosine_ops);
@@ -2519,7 +2670,9 @@ grant execute on function "better_supabase"."create_knowledge_document"(uuid, te
 
 -- Replaces a document's chunks. A chunk whose text is unchanged keeps its
 -- embedding unless the model changed; the rest wait for the embed job.
--- chunks is a list of {content, tokens, metadata}, or {"items": list}.
+-- chunks is a list of {content, context, language, tokens, metadata}, or
+-- {"items": list}. A chunk whose context changed is embedded again, since its
+-- vector covers the context.
 create or replace function "better_supabase"."write_knowledge_chunks"(document_id uuid, chunks jsonb, model text default null)
 returns jsonb
 language plpgsql
@@ -2543,18 +2696,26 @@ begin
   if coalesce(jsonb_typeof(v_items), '') <> 'array' or jsonb_array_length(v_items) > 10000 then
     raise exception 'chunks must be an array of at most 10000 chunks' using errcode = '22023', hint = 'KNOWLEDGE_CHUNKS';
   end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_items) e
+    where e.value ->> 'language' is not null and e.value ->> 'language' not in ('simple')
+  ) then
+    raise exception 'a chunk names a language outside options.languages' using errcode = '22023', hint = 'KNOWLEDGE_LANGUAGE';
+  end if;
   v_count := jsonb_array_length(v_items);
   v_keep := write_knowledge_chunks.model is not distinct from v_row."embedding_model" or write_knowledge_chunks.model is null;
-  insert into "better_supabase"."knowledge_chunks" as t ("document_id", "idx", "content", "token_count", "metadata")
-  select v_row."id", (e.ord - 1)::integer, e.value ->> 'content', (e.value ->> 'tokens')::integer, coalesce(e.value -> 'metadata', '{}')
+  insert into "better_supabase"."knowledge_chunks" as t ("document_id", "idx", "content", "context", "language", "token_count", "metadata")
+  select v_row."id", (e.ord - 1)::integer, e.value ->> 'content', nullif(e.value ->> 'context', ''), coalesce(e.value ->> 'language', 'simple'), (e.value ->> 'tokens')::integer, coalesce(e.value -> 'metadata', '{}')
   from jsonb_array_elements(v_items) with ordinality e(value, ord)
   on conflict ("document_id", "idx") do update set
     "content" = excluded."content",
+    "context" = excluded."context",
+    "language" = excluded."language",
     "token_count" = excluded."token_count",
     "metadata" = excluded."metadata",
-    "embedding" = case when v_keep and t."embedding_hash" = md5(excluded."content") and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding" end,
-    "embedding_model" = case when v_keep and t."embedding_hash" = md5(excluded."content") and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding_model" end,
-    "embedding_hash" = case when v_keep and t."embedding_hash" = md5(excluded."content") and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding_hash" end;
+    "embedding" = case when v_keep and t."embedding_hash" = md5(case when excluded."context" is null then excluded."content" else excluded."context" || E'\n\n' || excluded."content" end) and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding" end,
+    "embedding_model" = case when v_keep and t."embedding_hash" = md5(case when excluded."context" is null then excluded."content" else excluded."context" || E'\n\n' || excluded."content" end) and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding_model" end,
+    "embedding_hash" = case when v_keep and t."embedding_hash" = md5(case when excluded."context" is null then excluded."content" else excluded."context" || E'\n\n' || excluded."content" end) and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding_hash" end;
   delete from "better_supabase"."knowledge_chunks" x where x."document_id" = v_row."id" and x."idx" >= v_count;
   update "better_supabase"."knowledge_documents" x set
     "status" = case when exists (select 1 from "better_supabase"."knowledge_chunks" p where p."document_id" = x."id" and p."embedding" is null) then 'pending' else 'ready' end,
@@ -2907,7 +3068,8 @@ revoke execute on function "better_supabase"."delete_knowledge_document"(uuid) f
 grant execute on function "better_supabase"."delete_knowledge_document"(uuid) to authenticated, service_role;
 
 -- Hybrid search over the chunks the caller can read: the vector and the
--- full-text rankings fused with reciprocal rank fusion (k = 60). Up to
+-- full-text rankings fused with reciprocal rank fusion (k = 60), or their
+-- scores with text_weight. Up to
 -- 10000 searched chunks are all compared. More go through the index, whose
 -- iterative scan gives up after hnsw.max_scan_tuples rows of every tenant, so
 -- they are compared as well when it finds too few. scopes is a
@@ -2915,10 +3077,30 @@ grant execute on function "better_supabase"."delete_knowledge_document"(uuid) to
 -- record), or {"items": list}; null searches every scope. collections limits it to those collections. System documents count
 -- in every tenant, disabled collections in none, and a collection with a
 -- higher priority ranks its chunks first, or ranks them by score alone when
--- priority_order is false. Returns a JSON array of {document_id, idx,
--- chunk_id, organization_id, content, metadata, title, score}; chunk_id is
--- the document id and idx joined by '#', and organization_id is null for a
--- system document. The custom plan setting lets the planner fold the null
+-- priority_order is false.
+-- audiences names who the answer is for. Only collections with one of those
+-- audiences are read, and a document outside any collection counts as
+-- 'internal'. The filter holds for every caller, the service role
+-- included, and a search that names no audience fails with
+-- KNOWLEDGE_AUDIENCE_REQUIRED.
+-- The text half matches a chunk that holds any term of the query, in the
+-- chunk's own language, and ranks by cover density. With a query embedding a
+-- text hit needs at least half of the terms. Stop words of every configured
+-- language are dropped from the query first.
+-- Returns a JSON array of {document_id, idx, chunk_id, organization_id,
+-- collection_id, content, context, language, metadata, title, source, score,
+-- similarity}; chunk_id is the document id and idx joined by '#', and organization_id is null for a
+-- system document. similarity is the cosine similarity to the query
+-- embedding, or null when the chunk has no vector of the query's model; a hit
+-- whose similarity is known and below min_similarity is dropped. neighbours
+-- adds to each hit the chunks up to that many places before and after it in
+-- its document, as {idx, chunk_id, content}, at most 5 each way.
+-- text_weight fuses scores instead of ranks when the search has a query
+-- embedding: score is the similarity plus text_weight (0 to 1) times the share
+-- of the query's terms the chunk holds. Rank fusion lets the best text hit
+-- pass a closer vector hit; score fusion keeps the vector order unless the
+-- text difference outweighs the similarity difference.
+-- The custom plan setting lets the planner fold the null
 -- collections parameter, so the collection filter can use its index. A
 -- query embedding needs the model that made it: only chunks of documents
 -- embedded by that model are compared, since vectors of two models live in
@@ -2935,7 +3117,11 @@ create or replace function "better_supabase"."knowledge_search"(
   collections uuid[] default null,
   priority_order boolean default true,
   model text default null,
-  ef_search integer default null
+  ef_search integer default null,
+  audiences text[] default null,
+  min_similarity double precision default null,
+  neighbours integer default 0,
+  text_weight double precision default null
 )
 returns jsonb
 language plpgsql
@@ -2948,9 +3134,14 @@ declare
   previous_scan text := current_setting('hnsw.iterative_scan', true);
   v_candidates integer := least(greatest(knowledge_search.k, 1) * 4, 400);
   v_scopes jsonb := case when jsonb_typeof(knowledge_search.scopes) = 'object' then knowledge_search.scopes -> 'items' else knowledge_search.scopes end;
+  v_neighbours integer := least(greatest(coalesce(knowledge_search.neighbours, 0), 0), 5);
+  v_text_weight double precision := case when knowledge_search.query_embedding is not null and knowledge_search.text_weight is not null then least(greatest(knowledge_search.text_weight, 0), 1) end;
   v_rows jsonb;
   v_ef_search text := current_setting('hnsw.ef_search', true);
 begin
+  if coalesce(cardinality(knowledge_search.audiences), 0) = 0 then
+    raise exception 'a knowledge search names the audiences it answers for' using errcode = '22023', hint = 'KNOWLEDGE_AUDIENCE_REQUIRED';
+  end if;
   if knowledge_search.query_embedding is not null and knowledge_search.model is null then
     raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'KNOWLEDGE_MODEL_REQUIRED';
   end if;
@@ -2959,9 +3150,9 @@ begin
     perform set_config('hnsw.ef_search', least(greatest(knowledge_search.ef_search, 1), 1000)::text, true);
   end if;
   with docs as materialized (
-    select x."id" as id, x."tenant_id" as doc_tenant, x."title" as title, x."embedding_model" as model, x."chunk_count" as chunks, coalesce((select kc."priority" from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "better_supabase"."knowledge_documents" x
+    select x."id" as id, x."tenant_id" as doc_tenant, x."title" as title, x."source" as source, x."collection_id" as collection_id, x."embedding_model" as model, x."chunk_count" as chunks, coalesce((select kc."priority" from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "better_supabase"."knowledge_documents" x
     where (x."tenant_id" = knowledge_search.tenant or x."tenant_id" is null)
-      and (x."collection_id" is null or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled'))
+      and ((x."collection_id" is null and 'internal' = any(knowledge_search.audiences)) or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled' and kc."audience" = any(knowledge_search.audiences)))
       and (knowledge_search.collections is null or x."collection_id" = any(knowledge_search.collections))
       and (v_scopes is null or exists (
         select 1 from jsonb_array_elements(v_scopes) s
@@ -2976,7 +3167,7 @@ begin
     from "better_supabase"."knowledge_chunks" t
     where knowledge_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = knowledge_search.model
       and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = knowledge_search.tenant or x."tenant_id" is null)
-      and (x."collection_id" is null or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled'))
+      and ((x."collection_id" is null and 'internal' = any(knowledge_search.audiences)) or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled' and kc."audience" = any(knowledge_search.audiences)))
       and (knowledge_search.collections is null or x."collection_id" = any(knowledge_search.collections))
       and (v_scopes is null or exists (
         select 1 from jsonb_array_elements(v_scopes) s
@@ -3002,33 +3193,65 @@ begin
     ) e where (select count(*) from index_hits) < v_candidates
   ),
   vector_ranked as (
-    select h.document_id, h.idx, row_number() over (order by h.distance) as rank from vector_hits h
+    select h.document_id, h.idx, h.distance, row_number() over (order by h.distance, h.document_id, h.idx) as rank from vector_hits h
+  ),
+  terms as materialized (
+    select w.term
+    from unnest(tsvector_to_array(to_tsvector('simple'::regconfig, coalesce(knowledge_search.query_text, '')))) w(term)
+    where w.term !~ '[''\\]'
+      and length(to_tsvector('simple'::regconfig, w.term)) > 0
+  ),
+  queries as materialized (
+    select l.language,
+      to_tsquery(l.config, string_agg('''' || terms.term || '''', ' | ')) as query,
+      array_agg(to_tsquery(l.config, '''' || terms.term || '''')) as term_queries
+    from terms cross join (values ('simple', 'simple'::regconfig)) l(language, config)
+    group by l.language, l.config
   ),
   text_hits as materialized (
-    select t."document_id" as document_id, t."idx" as idx, ts_rank_cd(t."tsv", q) as text_score
-    from "better_supabase"."knowledge_chunks" t, websearch_to_tsquery('simple'::regconfig, knowledge_search.query_text) q
-    where knowledge_search.query_text is not null and t."tsv" @@ q
+    select t."document_id" as document_id, t."idx" as idx, ts_rank_cd(t."tsv", q.query, 1) as text_score,
+      held.terms::double precision / cardinality(q.term_queries) as coverage
+    from "better_supabase"."knowledge_chunks" t join queries q on q.language = t."language"
+    cross join lateral (
+      select count(*) as terms from unnest(q.term_queries) term(query) where t."tsv" @@ term.query
+    ) held
+    where t."tsv" @@ q.query
       and t."document_id" in (select docs.id from docs)
-    order by text_score desc
+      and (knowledge_search.query_embedding is null or held.terms * 2 >= cardinality(q.term_queries))
+    order by text_score desc, document_id, idx
     limit v_candidates
   ),
   text_ranked as (
-    select x.document_id, x.idx, row_number() over (order by x.text_score desc) as rank from text_hits x
+    select x.document_id, x.idx, x.coverage, row_number() over (order by x.text_score desc, x.document_id, x.idx) as rank from text_hits x
   ),
   fused as (
-    select coalesce(v.document_id, x.document_id) as document_id, coalesce(v.idx, x.idx) as idx,
-      coalesce(1.0 / (60 + v.rank), 0) + coalesce(1.0 / (60 + x.rank), 0) as score
+    select coalesce(v.document_id, x.document_id) as document_id, coalesce(v.idx, x.idx) as idx, v.distance, coalesce(x.coverage, 0) as coverage,
+      coalesce(1.0 / (60 + v.rank), 0) + coalesce(1.0 / (60 + x.rank), 0) as rank_score
     from vector_ranked v full join text_ranked x on x.document_id = v.document_id and x.idx = v.idx
-  )
-  select coalesce(jsonb_agg(jsonb_build_object('document_id', r.document_id, 'idx', r.idx, 'chunk_id', r.document_id::text || '#' || r.idx::text, 'organization_id', r.doc_tenant, 'content', r.content, 'metadata', r.metadata, 'title', r.title, 'score', r.score) order by r.rank_priority desc, r.score desc, r.document_id, r.idx), '[]')
-  into v_rows
-  from (
-    select f.document_id, f.idx, t."content" as content, t."metadata" as metadata, docs.title, docs.doc_tenant,
-      case when knowledge_search.priority_order then docs.priority else 0 end as rank_priority, f.score
+  ),
+  scored as (
+    select f.document_id, f.idx, f.rank_score, f.coverage, t."document_id"::text || '#' || t."idx"::text as chunk_id, t."content" as content, t."context" as context, t."language" as language,
+      t."metadata" as metadata, docs.title, docs.source, docs.collection_id, docs.doc_tenant,
+      case when knowledge_search.priority_order then docs.priority else 0 end as rank_priority,
+      case when knowledge_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = knowledge_search.model and docs.model = knowledge_search.model
+        then (1 - coalesce(f.distance, t."embedding" operator(extensions.<=>) knowledge_search.query_embedding))::double precision end as similarity
     from fused f
     join "better_supabase"."knowledge_chunks" t on t."document_id" = f.document_id and t."idx" = f.idx
     join docs on docs.id = f.document_id
-    order by rank_priority desc, f.score desc, f.document_id, f.idx
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('document_id', r.document_id, 'idx', r.idx, 'chunk_id', r.chunk_id, 'organization_id', r.doc_tenant, 'collection_id', r.collection_id, 'content', r.content, 'context', r.context, 'language', r.language, 'metadata', r.metadata, 'title', r.title, 'source', r.source, 'score', r.score, 'similarity', r.similarity)
+    || case when v_neighbours > 0 then jsonb_build_object('neighbours', (
+      select coalesce(jsonb_agg(jsonb_build_object('idx', n."idx", 'chunk_id', n."document_id"::text || '#' || n."idx"::text, 'content', n."content") order by n."idx"), '[]')
+      from "better_supabase"."knowledge_chunks" n
+      where n."document_id" = r.document_id and n."idx" between r.idx - v_neighbours and r.idx + v_neighbours and n."idx" <> r.idx
+    )) else '{}'::jsonb end
+    order by r.rank_priority desc, r.score desc, r.document_id, r.idx), '[]')
+  into v_rows
+  from (
+    select s.*, (case when v_text_weight is null then s.rank_score else coalesce(s.similarity, 0) + v_text_weight * s.coverage end)::double precision as score
+    from scored s
+    where s.similarity is null or s.similarity >= coalesce(knowledge_search.min_similarity, -1)
+    order by s.rank_priority desc, score desc, s.document_id, s.idx
     limit least(greatest(knowledge_search.k, 1), 100)
   ) r;
   if knowledge_search.ef_search is not null then
@@ -3038,8 +3261,8 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) from public, anon;
-grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer, text[], double precision, integer, double precision) from public, anon;
+grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer, text[], double precision, integer, double precision) to authenticated, service_role;
 
 -- How much of the true result the approximate index finds: takes a random
 -- sample of stored chunks as queries, runs the vector part of
@@ -3185,6 +3408,8 @@ grant execute on function "better_supabase"."probe_knowledge_recall"(uuid, integ
 
 -- The chunks of a document still waiting for an embedding, for the worker,
 -- with the md5 of each content it passes back to set_knowledge_embeddings.
+-- content is what the worker embeds: the chunk's context, a blank line and
+-- its content, or the content alone.
 create or replace function "better_supabase"."pending_knowledge_chunks"(document_id uuid, batch integer default 64)
 returns jsonb
 language sql
@@ -3192,7 +3417,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('idx', x."idx", 'content', x."content", 'hash', md5(x."content")) order by x."idx"), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('idx', x."idx", 'content', case when x."context" is null then x."content" else x."context" || E'\n\n' || x."content" end, 'hash', md5(case when x."context" is null then x."content" else x."context" || E'\n\n' || x."content" end)) order by x."idx"), '[]')
   from (
     select * from "better_supabase"."knowledge_chunks" y
     where y."document_id" = pending_knowledge_chunks.document_id and y."embedding" is null
@@ -3240,7 +3465,7 @@ begin
     "embedding_hash" = e.value ->> 'hash'
   from jsonb_array_elements(coalesce(v_items, '[]')) e
   where t."document_id" = set_knowledge_embeddings.document_id and t."idx" = (e.value ->> 'idx')::integer
-    and md5(t."content") = e.value ->> 'hash';
+    and md5(case when t."context" is null then t."content" else t."context" || E'\n\n' || t."content" end) = e.value ->> 'hash';
   select count(*)::integer into v_remaining from "better_supabase"."knowledge_chunks" t
   where t."document_id" = set_knowledge_embeddings.document_id and t."embedding" is null;
   update "better_supabase"."knowledge_documents" x set
@@ -3747,27 +3972,46 @@ create trigger bsb_updated_at before update on "better_supabase"."knowledge_coll
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What knowledge declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_knowledge"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"knowledge","level":3,"operations":{"read":"knowledge.read","write":"knowledge.write","manage":"knowledge.manage"},"tables":[
+  {"name":"better_supabase.knowledge_documents","table":"\"better_supabase\".\"knowledge_documents\"","user":"owner_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.knowledge_document_reviews","table":"\"better_supabase\".\"knowledge_document_reviews\"","tenant":"tenant_id"},
+  {"name":"better_supabase.knowledge_feedback","table":"\"better_supabase\".\"knowledge_feedback\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.knowledge_collections","table":"\"better_supabase\".\"knowledge_collections\"","tenant":"tenant_id"},
+  {"name":"better_supabase.knowledge_collection_grants","table":"\"better_supabase\".\"knowledge_collection_grants\"","user":"user_id","tenant":"tenant_id","restore":false}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_knowledge"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_knowledge"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.knowledge_documents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"knowledge_document","event_prefix":"knowledge_document"}');
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block-data knowledge
--- @bsb-hash sha256:d15776928dc40e5fa4fa7206de46d5979d6ac7d3c20ffd448ca6e15aede3975d
+-- @bsb-hash sha256:d9171447297f9e6ed108a4d70cedd38a4799e0559afcbd52a1956c99df13dd84
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('knowledge', 10, 'managed')
+values ('knowledge', 11, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
--- @bsb-block knowledge@10 managed
--- @bsb-hash sha256:3328215e036af814a6718622ddbba840f72c8116273f3274f62318aabc031535
+-- @bsb-block knowledge@11 managed
+-- @bsb-hash sha256:d339e13b06adb6852e6e660b4cf49d004a3eb62ffaf6d3e63545aae437e8eaa0
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3780,12 +4024,15 @@ alter default privileges for role postgres in schema "app_private" revoke all on
 -- Collections group documents. automatic ones show up in every search of
 -- their tenant, restricted ones only for their grants and admins, disabled
 -- ones in no search. A collection without a tenant is a system collection.
+-- audience says who its documents may be quoted to: a search names the
+-- audiences it answers for and reads no other collection.
 create table "app_private"."knowledge_collections" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid,
   "name" text not null constraint bsb_knowledge_collections_name_check check (length("name") >= 1 and length("name") <= 200),
   "description" text,
   "visibility" text not null default 'automatic' constraint bsb_knowledge_collections_visibility_check check ("visibility" in ('automatic', 'restricted', 'disabled')),
+  "audience" text not null default 'internal' constraint bsb_knowledge_collections_audience_check check ("audience" ~ '^[a-z0-9][a-z0-9_-]{0,49}$'),
   "priority" integer not null default 0,
   "created_by" uuid references auth.users (id) on delete set null,
   "created_at" timestamptz not null default now(),
@@ -3842,12 +4089,14 @@ create policy bsb_knowledge_collections_read on "app_private"."knowledge_collect
 
 -- Creates a collection. A tenant's admins create its collections; only the
 -- service role creates a system collection (tenant null).
+
 create or replace function "app_private"."create_knowledge_collection"(
   tenant uuid,
   name text,
   description text default null,
   visibility text default 'automatic',
-  priority integer default 0
+  priority integer default 0,
+  audience text default 'internal'
 )
 returns jsonb
 language plpgsql
@@ -3866,16 +4115,19 @@ begin
   if create_knowledge_collection.visibility is null or create_knowledge_collection.visibility not in ('automatic', 'restricted', 'disabled') then
     raise exception 'visibility % is not automatic, restricted or disabled', create_knowledge_collection.visibility using errcode = '22023', hint = 'KNOWLEDGE_VISIBILITY';
   end if;
-  insert into "app_private"."knowledge_collections" ("tenant_id", "name", "description", "visibility", "priority", "created_by")
-  values (create_knowledge_collection.tenant, create_knowledge_collection.name, create_knowledge_collection.description, create_knowledge_collection.visibility, coalesce(create_knowledge_collection.priority, 0), auth.uid())
+  if create_knowledge_collection.audience is null or create_knowledge_collection.audience !~ '^[a-z0-9][a-z0-9_-]{0,49}$' then
+    raise exception 'audience % is not a lowercase slug of at most 50 characters', create_knowledge_collection.audience using errcode = '22023', hint = 'KNOWLEDGE_AUDIENCE';
+  end if;
+  insert into "app_private"."knowledge_collections" ("tenant_id", "name", "description", "visibility", "audience", "priority", "created_by")
+  values (create_knowledge_collection.tenant, create_knowledge_collection.name, create_knowledge_collection.description, create_knowledge_collection.visibility, create_knowledge_collection.audience, coalesce(create_knowledge_collection.priority, 0), auth.uid())
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'priority', v_row."priority", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'audience', v_row."audience", 'priority', v_row."priority", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "app_private"."create_knowledge_collection"(uuid, text, text, text, integer) from public, anon;
-grant execute on function "app_private"."create_knowledge_collection"(uuid, text, text, text, integer) to authenticated, service_role;
+revoke execute on function "app_private"."create_knowledge_collection"(uuid, text, text, text, integer, text) from public, anon;
+grant execute on function "app_private"."create_knowledge_collection"(uuid, text, text, text, integer, text) to authenticated, service_role;
 
--- Changes the name, description, visibility or priority a patch names.
+-- Changes the name, description, visibility, audience or priority a patch names.
 create or replace function "app_private"."update_knowledge_collection"(collection_id uuid, patch jsonb)
 returns jsonb
 language plpgsql
@@ -3885,6 +4137,7 @@ as $$
 declare
   v_row "app_private"."knowledge_collections"%rowtype;
   v_visibility text := coalesce(update_knowledge_collection.patch ->> 'visibility', 'automatic');
+  v_audience text := update_knowledge_collection.patch ->> 'audience';
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -3898,15 +4151,21 @@ begin
     raise exception 'visibility % is not automatic, restricted or disabled', v_visibility using errcode = '22023', hint = 'KNOWLEDGE_VISIBILITY';
   end if;
   end if;
+  if update_knowledge_collection.patch ? 'audience' then
+  if v_audience is null or v_audience !~ '^[a-z0-9][a-z0-9_-]{0,49}$' then
+    raise exception 'audience % is not a lowercase slug of at most 50 characters', v_audience using errcode = '22023', hint = 'KNOWLEDGE_AUDIENCE';
+  end if;
+  end if;
   update "app_private"."knowledge_collections" x set
     "name" = coalesce(update_knowledge_collection.patch ->> 'name', x."name"),
     "description" = case when update_knowledge_collection.patch ? 'description' then update_knowledge_collection.patch ->> 'description' else x."description" end,
     "visibility" = case when update_knowledge_collection.patch ? 'visibility' then v_visibility else x."visibility" end,
+    "audience" = case when update_knowledge_collection.patch ? 'audience' then v_audience else x."audience" end,
     "priority" = coalesce((update_knowledge_collection.patch ->> 'priority')::integer, x."priority"),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'priority', v_row."priority", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'audience', v_row."audience", 'priority', v_row."priority", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
 revoke execute on function "app_private"."update_knowledge_collection"(uuid, jsonb) from public, anon;
@@ -3945,7 +4204,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."priority" desc, x."name"), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."priority" desc, x."name"), '[]')
   from "app_private"."knowledge_collections" x
   where x."tenant_id" = list_knowledge_collections.tenant or x."tenant_id" is null
 $$;
@@ -3956,7 +4215,7 @@ grant execute on function "app_private"."list_knowledge_collections"(uuid) to au
 -- system ones included, highest priority first. filters is { visibility (a
 -- value or a list), search (name, description), sort (priority, name,
 -- createdAt), direction, facet, count, limit, after, paged, total,
--- totalCap }.
+-- totalCap }. audience filters like visibility.
 create or replace function "app_private"."page_knowledge_collections"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -3987,14 +4246,15 @@ begin
     raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
   end if;
   if v_facet is not null then
-    if v_facet not in ('visibility') then
-      raise exception 'facet is one of visibility' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
+    if v_facet not in ('visibility', 'audience') then
+      raise exception 'facet is one of visibility, audience' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
     end if;
     with s as (
-      select (case v_facet when 'visibility' then (x."visibility")::text end) as v
+      select (case v_facet when 'visibility' then (x."visibility")::text when 'audience' then (x."audience")::text end) as v
       from "app_private"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -4011,6 +4271,7 @@ begin
       select 1 from "app_private"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -4031,11 +4292,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "app_private"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
@@ -4051,11 +4313,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "app_private"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
@@ -4071,11 +4334,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "app_private"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
@@ -4091,11 +4355,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "app_private"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
@@ -4111,11 +4376,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "app_private"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -4131,11 +4397,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "app_private"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
@@ -4151,11 +4418,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "app_private"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -4171,11 +4439,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "app_private"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
@@ -4191,6 +4460,7 @@ begin
       select 1 from "app_private"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -4211,7 +4481,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") from "app_private"."knowledge_collections" x where x."id" = get_knowledge_collection.collection_id
+  select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") from "app_private"."knowledge_collections" x where x."id" = get_knowledge_collection.collection_id
 $$;
 revoke execute on function "app_private"."get_knowledge_collection"(uuid) from public, anon;
 grant execute on function "app_private"."get_knowledge_collection"(uuid) to authenticated, service_role;
@@ -4321,16 +4591,22 @@ create policy bsb_knowledge_documents_read on "app_private"."knowledge_documents
   using (("tenant_id" is null or case when "scope" = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.read')))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.manage'))) or ("scope" = 'chat' and false)) end) and ("collection_id" is null or "app_private"."knowledge_collection_readable"("collection_id")));
 
 -- A chunk is visible when its document is, so search inherits the scopes.
+-- context is a prefix that places the chunk in its document (a title, a
+-- heading path, a sentence a model wrote): the embedding and the full-text
+-- index cover it with the content, and a hit returns it apart. language is the
+-- text search configuration of the chunk, one of options.languages.
 create table "app_private"."knowledge_chunks" (
   "document_id" uuid not null references "app_private"."knowledge_documents" ("id") on delete cascade,
   "idx" integer not null constraint bsb_knowledge_chunks_idx_check check ("idx" >= 0),
   "content" text not null constraint bsb_knowledge_chunks_content_check check (length("content") > 0),
+  "context" text constraint bsb_knowledge_chunks_context_check check (length("context") <= 4000),
+  "language" text not null default 'simple' constraint bsb_knowledge_chunks_language_check check ("language" in ('simple')),
   "token_count" integer,
   "embedding" extensions.vector(1536),
   "embedding_model" text,
   "embedding_hash" text,
   "metadata" jsonb not null default '{}',
-  "tsv" tsvector generated always as (to_tsvector('simple'::regconfig, "content")) stored,
+  "tsv" tsvector generated always as (to_tsvector('simple'::regconfig, case when "context" is null then "content" else "context" || ' ' || "content" end)) stored,
   primary key ("document_id", "idx")
 );
 create index knowledge_chunks_embedding_idx on "app_private"."knowledge_chunks" using hnsw ("embedding" extensions.vector_cosine_ops);
@@ -4423,7 +4699,9 @@ grant execute on function "app_private"."create_knowledge_document"(uuid, text, 
 
 -- Replaces a document's chunks. A chunk whose text is unchanged keeps its
 -- embedding unless the model changed; the rest wait for the embed job.
--- chunks is a list of {content, tokens, metadata}, or {"items": list}.
+-- chunks is a list of {content, context, language, tokens, metadata}, or
+-- {"items": list}. A chunk whose context changed is embedded again, since its
+-- vector covers the context.
 create or replace function "app_private"."write_knowledge_chunks"(document_id uuid, chunks jsonb, model text default null)
 returns jsonb
 language plpgsql
@@ -4447,18 +4725,26 @@ begin
   if coalesce(jsonb_typeof(v_items), '') <> 'array' or jsonb_array_length(v_items) > 10000 then
     raise exception 'chunks must be an array of at most 10000 chunks' using errcode = '22023', hint = 'KNOWLEDGE_CHUNKS';
   end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_items) e
+    where e.value ->> 'language' is not null and e.value ->> 'language' not in ('simple')
+  ) then
+    raise exception 'a chunk names a language outside options.languages' using errcode = '22023', hint = 'KNOWLEDGE_LANGUAGE';
+  end if;
   v_count := jsonb_array_length(v_items);
   v_keep := write_knowledge_chunks.model is not distinct from v_row."embedding_model" or write_knowledge_chunks.model is null;
-  insert into "app_private"."knowledge_chunks" as t ("document_id", "idx", "content", "token_count", "metadata")
-  select v_row."id", (e.ord - 1)::integer, e.value ->> 'content', (e.value ->> 'tokens')::integer, coalesce(e.value -> 'metadata', '{}')
+  insert into "app_private"."knowledge_chunks" as t ("document_id", "idx", "content", "context", "language", "token_count", "metadata")
+  select v_row."id", (e.ord - 1)::integer, e.value ->> 'content', nullif(e.value ->> 'context', ''), coalesce(e.value ->> 'language', 'simple'), (e.value ->> 'tokens')::integer, coalesce(e.value -> 'metadata', '{}')
   from jsonb_array_elements(v_items) with ordinality e(value, ord)
   on conflict ("document_id", "idx") do update set
     "content" = excluded."content",
+    "context" = excluded."context",
+    "language" = excluded."language",
     "token_count" = excluded."token_count",
     "metadata" = excluded."metadata",
-    "embedding" = case when v_keep and t."embedding_hash" = md5(excluded."content") and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding" end,
-    "embedding_model" = case when v_keep and t."embedding_hash" = md5(excluded."content") and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding_model" end,
-    "embedding_hash" = case when v_keep and t."embedding_hash" = md5(excluded."content") and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding_hash" end;
+    "embedding" = case when v_keep and t."embedding_hash" = md5(case when excluded."context" is null then excluded."content" else excluded."context" || E'\n\n' || excluded."content" end) and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding" end,
+    "embedding_model" = case when v_keep and t."embedding_hash" = md5(case when excluded."context" is null then excluded."content" else excluded."context" || E'\n\n' || excluded."content" end) and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding_model" end,
+    "embedding_hash" = case when v_keep and t."embedding_hash" = md5(case when excluded."context" is null then excluded."content" else excluded."context" || E'\n\n' || excluded."content" end) and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding_hash" end;
   delete from "app_private"."knowledge_chunks" x where x."document_id" = v_row."id" and x."idx" >= v_count;
   update "app_private"."knowledge_documents" x set
     "status" = case when exists (select 1 from "app_private"."knowledge_chunks" p where p."document_id" = x."id" and p."embedding" is null) then 'pending' else 'ready' end,
@@ -4811,7 +5097,8 @@ revoke execute on function "app_private"."delete_knowledge_document"(uuid) from 
 grant execute on function "app_private"."delete_knowledge_document"(uuid) to authenticated, service_role;
 
 -- Hybrid search over the chunks the caller can read: the vector and the
--- full-text rankings fused with reciprocal rank fusion (k = 60). Up to
+-- full-text rankings fused with reciprocal rank fusion (k = 60), or their
+-- scores with text_weight. Up to
 -- 10000 searched chunks are all compared. More go through the index, whose
 -- iterative scan gives up after hnsw.max_scan_tuples rows of every tenant, so
 -- they are compared as well when it finds too few. scopes is a
@@ -4819,10 +5106,30 @@ grant execute on function "app_private"."delete_knowledge_document"(uuid) to aut
 -- record), or {"items": list}; null searches every scope. collections limits it to those collections. System documents count
 -- in every tenant, disabled collections in none, and a collection with a
 -- higher priority ranks its chunks first, or ranks them by score alone when
--- priority_order is false. Returns a JSON array of {document_id, idx,
--- chunk_id, organization_id, content, metadata, title, score}; chunk_id is
--- the document id and idx joined by '#', and organization_id is null for a
--- system document. The custom plan setting lets the planner fold the null
+-- priority_order is false.
+-- audiences names who the answer is for. Only collections with one of those
+-- audiences are read, and a document outside any collection counts as
+-- 'internal'. The filter holds for every caller, the service role
+-- included, and a search that names no audience fails with
+-- KNOWLEDGE_AUDIENCE_REQUIRED.
+-- The text half matches a chunk that holds any term of the query, in the
+-- chunk's own language, and ranks by cover density. With a query embedding a
+-- text hit needs at least half of the terms. Stop words of every configured
+-- language are dropped from the query first.
+-- Returns a JSON array of {document_id, idx, chunk_id, organization_id,
+-- collection_id, content, context, language, metadata, title, source, score,
+-- similarity}; chunk_id is the document id and idx joined by '#', and organization_id is null for a
+-- system document. similarity is the cosine similarity to the query
+-- embedding, or null when the chunk has no vector of the query's model; a hit
+-- whose similarity is known and below min_similarity is dropped. neighbours
+-- adds to each hit the chunks up to that many places before and after it in
+-- its document, as {idx, chunk_id, content}, at most 5 each way.
+-- text_weight fuses scores instead of ranks when the search has a query
+-- embedding: score is the similarity plus text_weight (0 to 1) times the share
+-- of the query's terms the chunk holds. Rank fusion lets the best text hit
+-- pass a closer vector hit; score fusion keeps the vector order unless the
+-- text difference outweighs the similarity difference.
+-- The custom plan setting lets the planner fold the null
 -- collections parameter, so the collection filter can use its index. A
 -- query embedding needs the model that made it: only chunks of documents
 -- embedded by that model are compared, since vectors of two models live in
@@ -4839,7 +5146,11 @@ create or replace function "app_private"."knowledge_search"(
   collections uuid[] default null,
   priority_order boolean default true,
   model text default null,
-  ef_search integer default null
+  ef_search integer default null,
+  audiences text[] default null,
+  min_similarity double precision default null,
+  neighbours integer default 0,
+  text_weight double precision default null
 )
 returns jsonb
 language plpgsql
@@ -4852,9 +5163,14 @@ declare
   previous_scan text := current_setting('hnsw.iterative_scan', true);
   v_candidates integer := least(greatest(knowledge_search.k, 1) * 4, 400);
   v_scopes jsonb := case when jsonb_typeof(knowledge_search.scopes) = 'object' then knowledge_search.scopes -> 'items' else knowledge_search.scopes end;
+  v_neighbours integer := least(greatest(coalesce(knowledge_search.neighbours, 0), 0), 5);
+  v_text_weight double precision := case when knowledge_search.query_embedding is not null and knowledge_search.text_weight is not null then least(greatest(knowledge_search.text_weight, 0), 1) end;
   v_rows jsonb;
   v_ef_search text := current_setting('hnsw.ef_search', true);
 begin
+  if coalesce(cardinality(knowledge_search.audiences), 0) = 0 then
+    raise exception 'a knowledge search names the audiences it answers for' using errcode = '22023', hint = 'KNOWLEDGE_AUDIENCE_REQUIRED';
+  end if;
   if knowledge_search.query_embedding is not null and knowledge_search.model is null then
     raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'KNOWLEDGE_MODEL_REQUIRED';
   end if;
@@ -4863,9 +5179,9 @@ begin
     perform set_config('hnsw.ef_search', least(greatest(knowledge_search.ef_search, 1), 1000)::text, true);
   end if;
   with docs as materialized (
-    select x."id" as id, x."tenant_id" as doc_tenant, x."title" as title, x."embedding_model" as model, x."chunk_count" as chunks, coalesce((select kc."priority" from "app_private"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "app_private"."knowledge_documents" x
+    select x."id" as id, x."tenant_id" as doc_tenant, x."title" as title, x."source" as source, x."collection_id" as collection_id, x."embedding_model" as model, x."chunk_count" as chunks, coalesce((select kc."priority" from "app_private"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "app_private"."knowledge_documents" x
     where (x."tenant_id" = knowledge_search.tenant or x."tenant_id" is null)
-      and (x."collection_id" is null or exists (select 1 from "app_private"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled'))
+      and ((x."collection_id" is null and 'internal' = any(knowledge_search.audiences)) or exists (select 1 from "app_private"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled' and kc."audience" = any(knowledge_search.audiences)))
       and (knowledge_search.collections is null or x."collection_id" = any(knowledge_search.collections))
       and (v_scopes is null or exists (
         select 1 from jsonb_array_elements(v_scopes) s
@@ -4880,7 +5196,7 @@ begin
     from "app_private"."knowledge_chunks" t
     where knowledge_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = knowledge_search.model
       and t."document_id" in (select x."id" from "app_private"."knowledge_documents" x where (x."tenant_id" = knowledge_search.tenant or x."tenant_id" is null)
-      and (x."collection_id" is null or exists (select 1 from "app_private"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled'))
+      and ((x."collection_id" is null and 'internal' = any(knowledge_search.audiences)) or exists (select 1 from "app_private"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled' and kc."audience" = any(knowledge_search.audiences)))
       and (knowledge_search.collections is null or x."collection_id" = any(knowledge_search.collections))
       and (v_scopes is null or exists (
         select 1 from jsonb_array_elements(v_scopes) s
@@ -4906,33 +5222,65 @@ begin
     ) e where (select count(*) from index_hits) < v_candidates
   ),
   vector_ranked as (
-    select h.document_id, h.idx, row_number() over (order by h.distance) as rank from vector_hits h
+    select h.document_id, h.idx, h.distance, row_number() over (order by h.distance, h.document_id, h.idx) as rank from vector_hits h
+  ),
+  terms as materialized (
+    select w.term
+    from unnest(tsvector_to_array(to_tsvector('simple'::regconfig, coalesce(knowledge_search.query_text, '')))) w(term)
+    where w.term !~ '[''\\]'
+      and length(to_tsvector('simple'::regconfig, w.term)) > 0
+  ),
+  queries as materialized (
+    select l.language,
+      to_tsquery(l.config, string_agg('''' || terms.term || '''', ' | ')) as query,
+      array_agg(to_tsquery(l.config, '''' || terms.term || '''')) as term_queries
+    from terms cross join (values ('simple', 'simple'::regconfig)) l(language, config)
+    group by l.language, l.config
   ),
   text_hits as materialized (
-    select t."document_id" as document_id, t."idx" as idx, ts_rank_cd(t."tsv", q) as text_score
-    from "app_private"."knowledge_chunks" t, websearch_to_tsquery('simple'::regconfig, knowledge_search.query_text) q
-    where knowledge_search.query_text is not null and t."tsv" @@ q
+    select t."document_id" as document_id, t."idx" as idx, ts_rank_cd(t."tsv", q.query, 1) as text_score,
+      held.terms::double precision / cardinality(q.term_queries) as coverage
+    from "app_private"."knowledge_chunks" t join queries q on q.language = t."language"
+    cross join lateral (
+      select count(*) as terms from unnest(q.term_queries) term(query) where t."tsv" @@ term.query
+    ) held
+    where t."tsv" @@ q.query
       and t."document_id" in (select docs.id from docs)
-    order by text_score desc
+      and (knowledge_search.query_embedding is null or held.terms * 2 >= cardinality(q.term_queries))
+    order by text_score desc, document_id, idx
     limit v_candidates
   ),
   text_ranked as (
-    select x.document_id, x.idx, row_number() over (order by x.text_score desc) as rank from text_hits x
+    select x.document_id, x.idx, x.coverage, row_number() over (order by x.text_score desc, x.document_id, x.idx) as rank from text_hits x
   ),
   fused as (
-    select coalesce(v.document_id, x.document_id) as document_id, coalesce(v.idx, x.idx) as idx,
-      coalesce(1.0 / (60 + v.rank), 0) + coalesce(1.0 / (60 + x.rank), 0) as score
+    select coalesce(v.document_id, x.document_id) as document_id, coalesce(v.idx, x.idx) as idx, v.distance, coalesce(x.coverage, 0) as coverage,
+      coalesce(1.0 / (60 + v.rank), 0) + coalesce(1.0 / (60 + x.rank), 0) as rank_score
     from vector_ranked v full join text_ranked x on x.document_id = v.document_id and x.idx = v.idx
-  )
-  select coalesce(jsonb_agg(jsonb_build_object('document_id', r.document_id, 'idx', r.idx, 'chunk_id', r.document_id::text || '#' || r.idx::text, 'organization_id', r.doc_tenant, 'content', r.content, 'metadata', r.metadata, 'title', r.title, 'score', r.score) order by r.rank_priority desc, r.score desc, r.document_id, r.idx), '[]')
-  into v_rows
-  from (
-    select f.document_id, f.idx, t."content" as content, t."metadata" as metadata, docs.title, docs.doc_tenant,
-      case when knowledge_search.priority_order then docs.priority else 0 end as rank_priority, f.score
+  ),
+  scored as (
+    select f.document_id, f.idx, f.rank_score, f.coverage, t."document_id"::text || '#' || t."idx"::text as chunk_id, t."content" as content, t."context" as context, t."language" as language,
+      t."metadata" as metadata, docs.title, docs.source, docs.collection_id, docs.doc_tenant,
+      case when knowledge_search.priority_order then docs.priority else 0 end as rank_priority,
+      case when knowledge_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = knowledge_search.model and docs.model = knowledge_search.model
+        then (1 - coalesce(f.distance, t."embedding" operator(extensions.<=>) knowledge_search.query_embedding))::double precision end as similarity
     from fused f
     join "app_private"."knowledge_chunks" t on t."document_id" = f.document_id and t."idx" = f.idx
     join docs on docs.id = f.document_id
-    order by rank_priority desc, f.score desc, f.document_id, f.idx
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('document_id', r.document_id, 'idx', r.idx, 'chunk_id', r.chunk_id, 'organization_id', r.doc_tenant, 'collection_id', r.collection_id, 'content', r.content, 'context', r.context, 'language', r.language, 'metadata', r.metadata, 'title', r.title, 'source', r.source, 'score', r.score, 'similarity', r.similarity)
+    || case when v_neighbours > 0 then jsonb_build_object('neighbours', (
+      select coalesce(jsonb_agg(jsonb_build_object('idx', n."idx", 'chunk_id', n."document_id"::text || '#' || n."idx"::text, 'content', n."content") order by n."idx"), '[]')
+      from "app_private"."knowledge_chunks" n
+      where n."document_id" = r.document_id and n."idx" between r.idx - v_neighbours and r.idx + v_neighbours and n."idx" <> r.idx
+    )) else '{}'::jsonb end
+    order by r.rank_priority desc, r.score desc, r.document_id, r.idx), '[]')
+  into v_rows
+  from (
+    select s.*, (case when v_text_weight is null then s.rank_score else coalesce(s.similarity, 0) + v_text_weight * s.coverage end)::double precision as score
+    from scored s
+    where s.similarity is null or s.similarity >= coalesce(knowledge_search.min_similarity, -1)
+    order by s.rank_priority desc, score desc, s.document_id, s.idx
     limit least(greatest(knowledge_search.k, 1), 100)
   ) r;
   if knowledge_search.ef_search is not null then
@@ -4942,8 +5290,8 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "app_private"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) from public, anon;
-grant execute on function "app_private"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) to authenticated, service_role;
+revoke execute on function "app_private"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer, text[], double precision, integer, double precision) from public, anon;
+grant execute on function "app_private"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer, text[], double precision, integer, double precision) to authenticated, service_role;
 
 -- How much of the true result the approximate index finds: takes a random
 -- sample of stored chunks as queries, runs the vector part of
@@ -5089,6 +5437,8 @@ grant execute on function "app_private"."probe_knowledge_recall"(uuid, integer, 
 
 -- The chunks of a document still waiting for an embedding, for the worker,
 -- with the md5 of each content it passes back to set_knowledge_embeddings.
+-- content is what the worker embeds: the chunk's context, a blank line and
+-- its content, or the content alone.
 create or replace function "app_private"."pending_knowledge_chunks"(document_id uuid, batch integer default 64)
 returns jsonb
 language sql
@@ -5096,7 +5446,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('idx', x."idx", 'content', x."content", 'hash', md5(x."content")) order by x."idx"), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('idx', x."idx", 'content', case when x."context" is null then x."content" else x."context" || E'\n\n' || x."content" end, 'hash', md5(case when x."context" is null then x."content" else x."context" || E'\n\n' || x."content" end)) order by x."idx"), '[]')
   from (
     select * from "app_private"."knowledge_chunks" y
     where y."document_id" = pending_knowledge_chunks.document_id and y."embedding" is null
@@ -5144,7 +5494,7 @@ begin
     "embedding_hash" = e.value ->> 'hash'
   from jsonb_array_elements(coalesce(v_items, '[]')) e
   where t."document_id" = set_knowledge_embeddings.document_id and t."idx" = (e.value ->> 'idx')::integer
-    and md5(t."content") = e.value ->> 'hash';
+    and md5(case when t."context" is null then t."content" else t."context" || E'\n\n' || t."content" end) = e.value ->> 'hash';
   select count(*)::integer into v_remaining from "app_private"."knowledge_chunks" t
   where t."document_id" = set_knowledge_embeddings.document_id and t."embedding" is null;
   update "app_private"."knowledge_documents" x set
@@ -5612,24 +5962,37 @@ create trigger bsb_updated_at before update on "app_private"."knowledge_collecti
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What knowledge declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_knowledge"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"knowledge","level":3,"operations":{"read":"knowledge.read","write":"knowledge.write","manage":"knowledge.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_knowledge"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_knowledge"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block-data knowledge
--- @bsb-hash sha256:d15776928dc40e5fa4fa7206de46d5979d6ac7d3c20ffd448ca6e15aede3975d
+-- @bsb-hash sha256:d9171447297f9e6ed108a4d70cedd38a4799e0559afcbd52a1956c99df13dd84
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('knowledge', 10, 'managed')
+values ('knowledge', 11, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
--- @bsb-block knowledge@10 managed
--- @bsb-hash sha256:5f6c3abec7d4310a3f9336cde0a2a5287055191ba8cf246aa89262388a7422ac
+-- @bsb-block knowledge@11 managed
+-- @bsb-hash sha256:29e948aa6c3665957d17c6b13f579cee9175ea14af14bdb7990901df1e568cce
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5637,12 +6000,15 @@ on conflict (name) do update
 -- Collections group documents. automatic ones show up in every search of
 -- their tenant, restricted ones only for their grants and admins, disabled
 -- ones in no search. A collection without a tenant is a system collection.
+-- audience says who its documents may be quoted to: a search names the
+-- audiences it answers for and reads no other collection.
 create table "better_supabase"."knowledge_collections" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid,
   "name" text not null constraint bsb_knowledge_collections_name_check check (length("name") >= 1 and length("name") <= 200),
   "description" text,
   "visibility" text not null default 'automatic' constraint bsb_knowledge_collections_visibility_check check ("visibility" in ('automatic', 'restricted', 'disabled')),
+  "audience" text not null default 'internal' constraint bsb_knowledge_collections_audience_check check ("audience" ~ '^[a-z0-9][a-z0-9_-]{0,49}$'),
   "priority" integer not null default 0,
   "created_by" uuid references auth.users (id) on delete set null,
   "created_at" timestamptz not null default now(),
@@ -5699,12 +6065,14 @@ create policy bsb_knowledge_collections_read on "better_supabase"."knowledge_col
 
 -- Creates a collection. A tenant's admins create its collections; only the
 -- service role creates a system collection (tenant null).
+
 create or replace function "better_supabase"."create_knowledge_collection"(
   tenant uuid,
   name text,
   description text default null,
   visibility text default 'automatic',
-  priority integer default 0
+  priority integer default 0,
+  audience text default 'internal'
 )
 returns jsonb
 language plpgsql
@@ -5723,16 +6091,19 @@ begin
   if create_knowledge_collection.visibility is null or create_knowledge_collection.visibility not in ('automatic', 'restricted', 'disabled') then
     raise exception 'visibility % is not automatic, restricted or disabled', create_knowledge_collection.visibility using errcode = '22023', hint = 'KNOWLEDGE_VISIBILITY';
   end if;
-  insert into "better_supabase"."knowledge_collections" ("tenant_id", "name", "description", "visibility", "priority", "created_by")
-  values (create_knowledge_collection.tenant, create_knowledge_collection.name, create_knowledge_collection.description, create_knowledge_collection.visibility, coalesce(create_knowledge_collection.priority, 0), auth.uid())
+  if create_knowledge_collection.audience is null or create_knowledge_collection.audience !~ '^[a-z0-9][a-z0-9_-]{0,49}$' then
+    raise exception 'audience % is not a lowercase slug of at most 50 characters', create_knowledge_collection.audience using errcode = '22023', hint = 'KNOWLEDGE_AUDIENCE';
+  end if;
+  insert into "better_supabase"."knowledge_collections" ("tenant_id", "name", "description", "visibility", "audience", "priority", "created_by")
+  values (create_knowledge_collection.tenant, create_knowledge_collection.name, create_knowledge_collection.description, create_knowledge_collection.visibility, create_knowledge_collection.audience, coalesce(create_knowledge_collection.priority, 0), auth.uid())
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'priority', v_row."priority", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'audience', v_row."audience", 'priority', v_row."priority", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_knowledge_collection"(uuid, text, text, text, integer) from public, anon;
-grant execute on function "better_supabase"."create_knowledge_collection"(uuid, text, text, text, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."create_knowledge_collection"(uuid, text, text, text, integer, text) from public, anon;
+grant execute on function "better_supabase"."create_knowledge_collection"(uuid, text, text, text, integer, text) to authenticated, service_role;
 
--- Changes the name, description, visibility or priority a patch names.
+-- Changes the name, description, visibility, audience or priority a patch names.
 create or replace function "better_supabase"."update_knowledge_collection"(collection_id uuid, patch jsonb)
 returns jsonb
 language plpgsql
@@ -5742,6 +6113,7 @@ as $$
 declare
   v_row "better_supabase"."knowledge_collections"%rowtype;
   v_visibility text := coalesce(update_knowledge_collection.patch ->> 'visibility', 'automatic');
+  v_audience text := update_knowledge_collection.patch ->> 'audience';
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -5755,15 +6127,21 @@ begin
     raise exception 'visibility % is not automatic, restricted or disabled', v_visibility using errcode = '22023', hint = 'KNOWLEDGE_VISIBILITY';
   end if;
   end if;
+  if update_knowledge_collection.patch ? 'audience' then
+  if v_audience is null or v_audience !~ '^[a-z0-9][a-z0-9_-]{0,49}$' then
+    raise exception 'audience % is not a lowercase slug of at most 50 characters', v_audience using errcode = '22023', hint = 'KNOWLEDGE_AUDIENCE';
+  end if;
+  end if;
   update "better_supabase"."knowledge_collections" x set
     "name" = coalesce(update_knowledge_collection.patch ->> 'name', x."name"),
     "description" = case when update_knowledge_collection.patch ? 'description' then update_knowledge_collection.patch ->> 'description' else x."description" end,
     "visibility" = case when update_knowledge_collection.patch ? 'visibility' then v_visibility else x."visibility" end,
+    "audience" = case when update_knowledge_collection.patch ? 'audience' then v_audience else x."audience" end,
     "priority" = coalesce((update_knowledge_collection.patch ->> 'priority')::integer, x."priority"),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'priority', v_row."priority", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'audience', v_row."audience", 'priority', v_row."priority", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
 revoke execute on function "better_supabase"."update_knowledge_collection"(uuid, jsonb) from public, anon;
@@ -5802,7 +6180,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."priority" desc, x."name"), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."priority" desc, x."name"), '[]')
   from "better_supabase"."knowledge_collections" x
   where x."tenant_id" = list_knowledge_collections.tenant or x."tenant_id" is null
 $$;
@@ -5813,7 +6191,7 @@ grant execute on function "better_supabase"."list_knowledge_collections"(uuid) t
 -- system ones included, highest priority first. filters is { visibility (a
 -- value or a list), search (name, description), sort (priority, name,
 -- createdAt), direction, facet, count, limit, after, paged, total,
--- totalCap }.
+-- totalCap }. audience filters like visibility.
 create or replace function "better_supabase"."page_knowledge_collections"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -5844,14 +6222,15 @@ begin
     raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
   end if;
   if v_facet is not null then
-    if v_facet not in ('visibility') then
-      raise exception 'facet is one of visibility' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
+    if v_facet not in ('visibility', 'audience') then
+      raise exception 'facet is one of visibility, audience' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
     end if;
     with s as (
-      select (case v_facet when 'visibility' then (x."visibility")::text end) as v
+      select (case v_facet when 'visibility' then (x."visibility")::text when 'audience' then (x."audience")::text end) as v
       from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -5868,6 +6247,7 @@ begin
       select 1 from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -5888,11 +6268,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
@@ -5908,11 +6289,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
@@ -5928,11 +6310,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
@@ -5948,11 +6331,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
@@ -5968,11 +6352,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -5988,11 +6373,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
@@ -6008,11 +6394,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -6028,11 +6415,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
@@ -6048,6 +6436,7 @@ begin
       select 1 from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -6068,7 +6457,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") from "better_supabase"."knowledge_collections" x where x."id" = get_knowledge_collection.collection_id
+  select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") from "better_supabase"."knowledge_collections" x where x."id" = get_knowledge_collection.collection_id
 $$;
 revoke execute on function "better_supabase"."get_knowledge_collection"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_knowledge_collection"(uuid) to authenticated, service_role;
@@ -6178,16 +6567,22 @@ create policy bsb_knowledge_documents_read on "better_supabase"."knowledge_docum
   using (("tenant_id" is null or case when "scope" = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.read')))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.manage'))) or ("scope" = 'chat' and false)) end) and ("collection_id" is null or "better_supabase"."knowledge_collection_readable"("collection_id")));
 
 -- A chunk is visible when its document is, so search inherits the scopes.
+-- context is a prefix that places the chunk in its document (a title, a
+-- heading path, a sentence a model wrote): the embedding and the full-text
+-- index cover it with the content, and a hit returns it apart. language is the
+-- text search configuration of the chunk, one of options.languages.
 create table "better_supabase"."knowledge_chunks" (
   "document_id" uuid not null references "better_supabase"."knowledge_documents" ("id") on delete cascade,
   "idx" integer not null constraint bsb_knowledge_chunks_idx_check check ("idx" >= 0),
   "content" text not null constraint bsb_knowledge_chunks_content_check check (length("content") > 0),
+  "context" text constraint bsb_knowledge_chunks_context_check check (length("context") <= 4000),
+  "language" text not null default 'simple' constraint bsb_knowledge_chunks_language_check check ("language" in ('simple')),
   "token_count" integer,
   "embedding" extensions.vector(1536),
   "embedding_model" text,
   "embedding_hash" text,
   "metadata" jsonb not null default '{}',
-  "tsv" tsvector generated always as (to_tsvector('simple'::regconfig, "content")) stored,
+  "tsv" tsvector generated always as (to_tsvector('simple'::regconfig, case when "context" is null then "content" else "context" || ' ' || "content" end)) stored,
   primary key ("document_id", "idx")
 );
 create index knowledge_chunks_embedding_idx on "better_supabase"."knowledge_chunks" using hnsw ("embedding" extensions.vector_cosine_ops);
@@ -6280,7 +6675,9 @@ grant execute on function "better_supabase"."create_knowledge_document"(uuid, te
 
 -- Replaces a document's chunks. A chunk whose text is unchanged keeps its
 -- embedding unless the model changed; the rest wait for the embed job.
--- chunks is a list of {content, tokens, metadata}, or {"items": list}.
+-- chunks is a list of {content, context, language, tokens, metadata}, or
+-- {"items": list}. A chunk whose context changed is embedded again, since its
+-- vector covers the context.
 create or replace function "better_supabase"."write_knowledge_chunks"(document_id uuid, chunks jsonb, model text default null)
 returns jsonb
 language plpgsql
@@ -6304,18 +6701,26 @@ begin
   if coalesce(jsonb_typeof(v_items), '') <> 'array' or jsonb_array_length(v_items) > 10000 then
     raise exception 'chunks must be an array of at most 10000 chunks' using errcode = '22023', hint = 'KNOWLEDGE_CHUNKS';
   end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_items) e
+    where e.value ->> 'language' is not null and e.value ->> 'language' not in ('simple')
+  ) then
+    raise exception 'a chunk names a language outside options.languages' using errcode = '22023', hint = 'KNOWLEDGE_LANGUAGE';
+  end if;
   v_count := jsonb_array_length(v_items);
   v_keep := write_knowledge_chunks.model is not distinct from v_row."embedding_model" or write_knowledge_chunks.model is null;
-  insert into "better_supabase"."knowledge_chunks" as t ("document_id", "idx", "content", "token_count", "metadata")
-  select v_row."id", (e.ord - 1)::integer, e.value ->> 'content', (e.value ->> 'tokens')::integer, coalesce(e.value -> 'metadata', '{}')
+  insert into "better_supabase"."knowledge_chunks" as t ("document_id", "idx", "content", "context", "language", "token_count", "metadata")
+  select v_row."id", (e.ord - 1)::integer, e.value ->> 'content', nullif(e.value ->> 'context', ''), coalesce(e.value ->> 'language', 'simple'), (e.value ->> 'tokens')::integer, coalesce(e.value -> 'metadata', '{}')
   from jsonb_array_elements(v_items) with ordinality e(value, ord)
   on conflict ("document_id", "idx") do update set
     "content" = excluded."content",
+    "context" = excluded."context",
+    "language" = excluded."language",
     "token_count" = excluded."token_count",
     "metadata" = excluded."metadata",
-    "embedding" = case when v_keep and t."embedding_hash" = md5(excluded."content") and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding" end,
-    "embedding_model" = case when v_keep and t."embedding_hash" = md5(excluded."content") and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding_model" end,
-    "embedding_hash" = case when v_keep and t."embedding_hash" = md5(excluded."content") and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding_hash" end;
+    "embedding" = case when v_keep and t."embedding_hash" = md5(case when excluded."context" is null then excluded."content" else excluded."context" || E'\n\n' || excluded."content" end) and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding" end,
+    "embedding_model" = case when v_keep and t."embedding_hash" = md5(case when excluded."context" is null then excluded."content" else excluded."context" || E'\n\n' || excluded."content" end) and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding_model" end,
+    "embedding_hash" = case when v_keep and t."embedding_hash" = md5(case when excluded."context" is null then excluded."content" else excluded."context" || E'\n\n' || excluded."content" end) and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding_hash" end;
   delete from "better_supabase"."knowledge_chunks" x where x."document_id" = v_row."id" and x."idx" >= v_count;
   update "better_supabase"."knowledge_documents" x set
     "status" = case when exists (select 1 from "better_supabase"."knowledge_chunks" p where p."document_id" = x."id" and p."embedding" is null) then 'pending' else 'ready' end,
@@ -6668,7 +7073,8 @@ revoke execute on function "better_supabase"."delete_knowledge_document"(uuid) f
 grant execute on function "better_supabase"."delete_knowledge_document"(uuid) to authenticated, service_role;
 
 -- Hybrid search over the chunks the caller can read: the vector and the
--- full-text rankings fused with reciprocal rank fusion (k = 60). Up to
+-- full-text rankings fused with reciprocal rank fusion (k = 60), or their
+-- scores with text_weight. Up to
 -- 10000 searched chunks are all compared. More go through the index, whose
 -- iterative scan gives up after hnsw.max_scan_tuples rows of every tenant, so
 -- they are compared as well when it finds too few. scopes is a
@@ -6676,10 +7082,30 @@ grant execute on function "better_supabase"."delete_knowledge_document"(uuid) to
 -- record), or {"items": list}; null searches every scope. collections limits it to those collections. System documents count
 -- in every tenant, disabled collections in none, and a collection with a
 -- higher priority ranks its chunks first, or ranks them by score alone when
--- priority_order is false. Returns a JSON array of {document_id, idx,
--- chunk_id, organization_id, content, metadata, title, score}; chunk_id is
--- the document id and idx joined by '#', and organization_id is null for a
--- system document. The custom plan setting lets the planner fold the null
+-- priority_order is false.
+-- audiences names who the answer is for. Only collections with one of those
+-- audiences are read, and a document outside any collection counts as
+-- 'internal'. The filter holds for every caller, the service role
+-- included, and a search that names no audience fails with
+-- KNOWLEDGE_AUDIENCE_REQUIRED.
+-- The text half matches a chunk that holds any term of the query, in the
+-- chunk's own language, and ranks by cover density. With a query embedding a
+-- text hit needs at least half of the terms. Stop words of every configured
+-- language are dropped from the query first.
+-- Returns a JSON array of {document_id, idx, chunk_id, organization_id,
+-- collection_id, content, context, language, metadata, title, source, score,
+-- similarity}; chunk_id is the document id and idx joined by '#', and organization_id is null for a
+-- system document. similarity is the cosine similarity to the query
+-- embedding, or null when the chunk has no vector of the query's model; a hit
+-- whose similarity is known and below min_similarity is dropped. neighbours
+-- adds to each hit the chunks up to that many places before and after it in
+-- its document, as {idx, chunk_id, content}, at most 5 each way.
+-- text_weight fuses scores instead of ranks when the search has a query
+-- embedding: score is the similarity plus text_weight (0 to 1) times the share
+-- of the query's terms the chunk holds. Rank fusion lets the best text hit
+-- pass a closer vector hit; score fusion keeps the vector order unless the
+-- text difference outweighs the similarity difference.
+-- The custom plan setting lets the planner fold the null
 -- collections parameter, so the collection filter can use its index. A
 -- query embedding needs the model that made it: only chunks of documents
 -- embedded by that model are compared, since vectors of two models live in
@@ -6696,7 +7122,11 @@ create or replace function "better_supabase"."knowledge_search"(
   collections uuid[] default null,
   priority_order boolean default true,
   model text default null,
-  ef_search integer default null
+  ef_search integer default null,
+  audiences text[] default null,
+  min_similarity double precision default null,
+  neighbours integer default 0,
+  text_weight double precision default null
 )
 returns jsonb
 language plpgsql
@@ -6709,9 +7139,14 @@ declare
   previous_scan text := current_setting('hnsw.iterative_scan', true);
   v_candidates integer := least(greatest(knowledge_search.k, 1) * 4, 400);
   v_scopes jsonb := case when jsonb_typeof(knowledge_search.scopes) = 'object' then knowledge_search.scopes -> 'items' else knowledge_search.scopes end;
+  v_neighbours integer := least(greatest(coalesce(knowledge_search.neighbours, 0), 0), 5);
+  v_text_weight double precision := case when knowledge_search.query_embedding is not null and knowledge_search.text_weight is not null then least(greatest(knowledge_search.text_weight, 0), 1) end;
   v_rows jsonb;
   v_ef_search text := current_setting('hnsw.ef_search', true);
 begin
+  if coalesce(cardinality(knowledge_search.audiences), 0) = 0 then
+    raise exception 'a knowledge search names the audiences it answers for' using errcode = '22023', hint = 'KNOWLEDGE_AUDIENCE_REQUIRED';
+  end if;
   if knowledge_search.query_embedding is not null and knowledge_search.model is null then
     raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'KNOWLEDGE_MODEL_REQUIRED';
   end if;
@@ -6720,9 +7155,9 @@ begin
     perform set_config('hnsw.ef_search', least(greatest(knowledge_search.ef_search, 1), 1000)::text, true);
   end if;
   with docs as materialized (
-    select x."id" as id, x."tenant_id" as doc_tenant, x."title" as title, x."embedding_model" as model, x."chunk_count" as chunks, coalesce((select kc."priority" from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "better_supabase"."knowledge_documents" x
+    select x."id" as id, x."tenant_id" as doc_tenant, x."title" as title, x."source" as source, x."collection_id" as collection_id, x."embedding_model" as model, x."chunk_count" as chunks, coalesce((select kc."priority" from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "better_supabase"."knowledge_documents" x
     where (x."tenant_id" = knowledge_search.tenant or x."tenant_id" is null)
-      and (x."collection_id" is null or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled'))
+      and ((x."collection_id" is null and 'internal' = any(knowledge_search.audiences)) or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled' and kc."audience" = any(knowledge_search.audiences)))
       and (knowledge_search.collections is null or x."collection_id" = any(knowledge_search.collections))
       and (v_scopes is null or exists (
         select 1 from jsonb_array_elements(v_scopes) s
@@ -6737,7 +7172,7 @@ begin
     from "better_supabase"."knowledge_chunks" t
     where knowledge_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = knowledge_search.model
       and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = knowledge_search.tenant or x."tenant_id" is null)
-      and (x."collection_id" is null or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled'))
+      and ((x."collection_id" is null and 'internal' = any(knowledge_search.audiences)) or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled' and kc."audience" = any(knowledge_search.audiences)))
       and (knowledge_search.collections is null or x."collection_id" = any(knowledge_search.collections))
       and (v_scopes is null or exists (
         select 1 from jsonb_array_elements(v_scopes) s
@@ -6763,33 +7198,65 @@ begin
     ) e where (select count(*) from index_hits) < v_candidates
   ),
   vector_ranked as (
-    select h.document_id, h.idx, row_number() over (order by h.distance) as rank from vector_hits h
+    select h.document_id, h.idx, h.distance, row_number() over (order by h.distance, h.document_id, h.idx) as rank from vector_hits h
+  ),
+  terms as materialized (
+    select w.term
+    from unnest(tsvector_to_array(to_tsvector('simple'::regconfig, coalesce(knowledge_search.query_text, '')))) w(term)
+    where w.term !~ '[''\\]'
+      and length(to_tsvector('simple'::regconfig, w.term)) > 0
+  ),
+  queries as materialized (
+    select l.language,
+      to_tsquery(l.config, string_agg('''' || terms.term || '''', ' | ')) as query,
+      array_agg(to_tsquery(l.config, '''' || terms.term || '''')) as term_queries
+    from terms cross join (values ('simple', 'simple'::regconfig)) l(language, config)
+    group by l.language, l.config
   ),
   text_hits as materialized (
-    select t."document_id" as document_id, t."idx" as idx, ts_rank_cd(t."tsv", q) as text_score
-    from "better_supabase"."knowledge_chunks" t, websearch_to_tsquery('simple'::regconfig, knowledge_search.query_text) q
-    where knowledge_search.query_text is not null and t."tsv" @@ q
+    select t."document_id" as document_id, t."idx" as idx, ts_rank_cd(t."tsv", q.query, 1) as text_score,
+      held.terms::double precision / cardinality(q.term_queries) as coverage
+    from "better_supabase"."knowledge_chunks" t join queries q on q.language = t."language"
+    cross join lateral (
+      select count(*) as terms from unnest(q.term_queries) term(query) where t."tsv" @@ term.query
+    ) held
+    where t."tsv" @@ q.query
       and t."document_id" in (select docs.id from docs)
-    order by text_score desc
+      and (knowledge_search.query_embedding is null or held.terms * 2 >= cardinality(q.term_queries))
+    order by text_score desc, document_id, idx
     limit v_candidates
   ),
   text_ranked as (
-    select x.document_id, x.idx, row_number() over (order by x.text_score desc) as rank from text_hits x
+    select x.document_id, x.idx, x.coverage, row_number() over (order by x.text_score desc, x.document_id, x.idx) as rank from text_hits x
   ),
   fused as (
-    select coalesce(v.document_id, x.document_id) as document_id, coalesce(v.idx, x.idx) as idx,
-      coalesce(1.0 / (60 + v.rank), 0) + coalesce(1.0 / (60 + x.rank), 0) as score
+    select coalesce(v.document_id, x.document_id) as document_id, coalesce(v.idx, x.idx) as idx, v.distance, coalesce(x.coverage, 0) as coverage,
+      coalesce(1.0 / (60 + v.rank), 0) + coalesce(1.0 / (60 + x.rank), 0) as rank_score
     from vector_ranked v full join text_ranked x on x.document_id = v.document_id and x.idx = v.idx
-  )
-  select coalesce(jsonb_agg(jsonb_build_object('document_id', r.document_id, 'idx', r.idx, 'chunk_id', r.document_id::text || '#' || r.idx::text, 'organization_id', r.doc_tenant, 'content', r.content, 'metadata', r.metadata, 'title', r.title, 'score', r.score) order by r.rank_priority desc, r.score desc, r.document_id, r.idx), '[]')
-  into v_rows
-  from (
-    select f.document_id, f.idx, t."content" as content, t."metadata" as metadata, docs.title, docs.doc_tenant,
-      case when knowledge_search.priority_order then docs.priority else 0 end as rank_priority, f.score
+  ),
+  scored as (
+    select f.document_id, f.idx, f.rank_score, f.coverage, t."document_id"::text || '#' || t."idx"::text as chunk_id, t."content" as content, t."context" as context, t."language" as language,
+      t."metadata" as metadata, docs.title, docs.source, docs.collection_id, docs.doc_tenant,
+      case when knowledge_search.priority_order then docs.priority else 0 end as rank_priority,
+      case when knowledge_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = knowledge_search.model and docs.model = knowledge_search.model
+        then (1 - coalesce(f.distance, t."embedding" operator(extensions.<=>) knowledge_search.query_embedding))::double precision end as similarity
     from fused f
     join "better_supabase"."knowledge_chunks" t on t."document_id" = f.document_id and t."idx" = f.idx
     join docs on docs.id = f.document_id
-    order by rank_priority desc, f.score desc, f.document_id, f.idx
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('document_id', r.document_id, 'idx', r.idx, 'chunk_id', r.chunk_id, 'organization_id', r.doc_tenant, 'collection_id', r.collection_id, 'content', r.content, 'context', r.context, 'language', r.language, 'metadata', r.metadata, 'title', r.title, 'source', r.source, 'score', r.score, 'similarity', r.similarity)
+    || case when v_neighbours > 0 then jsonb_build_object('neighbours', (
+      select coalesce(jsonb_agg(jsonb_build_object('idx', n."idx", 'chunk_id', n."document_id"::text || '#' || n."idx"::text, 'content', n."content") order by n."idx"), '[]')
+      from "better_supabase"."knowledge_chunks" n
+      where n."document_id" = r.document_id and n."idx" between r.idx - v_neighbours and r.idx + v_neighbours and n."idx" <> r.idx
+    )) else '{}'::jsonb end
+    order by r.rank_priority desc, r.score desc, r.document_id, r.idx), '[]')
+  into v_rows
+  from (
+    select s.*, (case when v_text_weight is null then s.rank_score else coalesce(s.similarity, 0) + v_text_weight * s.coverage end)::double precision as score
+    from scored s
+    where s.similarity is null or s.similarity >= coalesce(knowledge_search.min_similarity, -1)
+    order by s.rank_priority desc, score desc, s.document_id, s.idx
     limit least(greatest(knowledge_search.k, 1), 100)
   ) r;
   if knowledge_search.ef_search is not null then
@@ -6799,8 +7266,8 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) from public, anon;
-grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer, text[], double precision, integer, double precision) from public, anon;
+grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer, text[], double precision, integer, double precision) to authenticated, service_role;
 
 -- How much of the true result the approximate index finds: takes a random
 -- sample of stored chunks as queries, runs the vector part of
@@ -6946,6 +7413,8 @@ grant execute on function "better_supabase"."probe_knowledge_recall"(uuid, integ
 
 -- The chunks of a document still waiting for an embedding, for the worker,
 -- with the md5 of each content it passes back to set_knowledge_embeddings.
+-- content is what the worker embeds: the chunk's context, a blank line and
+-- its content, or the content alone.
 create or replace function "better_supabase"."pending_knowledge_chunks"(document_id uuid, batch integer default 64)
 returns jsonb
 language sql
@@ -6953,7 +7422,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('idx', x."idx", 'content', x."content", 'hash', md5(x."content")) order by x."idx"), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('idx', x."idx", 'content', case when x."context" is null then x."content" else x."context" || E'\n\n' || x."content" end, 'hash', md5(case when x."context" is null then x."content" else x."context" || E'\n\n' || x."content" end)) order by x."idx"), '[]')
   from (
     select * from "better_supabase"."knowledge_chunks" y
     where y."document_id" = pending_knowledge_chunks.document_id and y."embedding" is null
@@ -7001,7 +7470,7 @@ begin
     "embedding_hash" = e.value ->> 'hash'
   from jsonb_array_elements(coalesce(v_items, '[]')) e
   where t."document_id" = set_knowledge_embeddings.document_id and t."idx" = (e.value ->> 'idx')::integer
-    and md5(t."content") = e.value ->> 'hash';
+    and md5(case when t."context" is null then t."content" else t."context" || E'\n\n' || t."content" end) = e.value ->> 'hash';
   select count(*)::integer into v_remaining from "better_supabase"."knowledge_chunks" t
   where t."document_id" = set_knowledge_embeddings.document_id and t."embedding" is null;
   update "better_supabase"."knowledge_documents" x set
@@ -7469,6 +7938,19 @@ create trigger bsb_updated_at before update on "better_supabase"."knowledge_coll
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What knowledge declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_knowledge"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"knowledge","level":3,"operations":{"read":"knowledge.read","write":"knowledge.write","manage":"knowledge.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_knowledge"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_knowledge"() to service_role;
+
 -- blocks.knowledge.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -7483,14 +7965,14 @@ as $$ select "better_supabase"."knowledge_collection_readable"($1) $$;
 revoke execute on function "api"."knowledge_collection_readable"(uuid) from public, anon;
 grant execute on function "api"."knowledge_collection_readable"(uuid) to authenticated, service_role;
 
-create or replace function "api"."create_knowledge_collection"(tenant uuid, name text, description text default null, visibility text default 'automatic', priority integer default 0)
+create or replace function "api"."create_knowledge_collection"(tenant uuid, name text, description text default null, visibility text default 'automatic', priority integer default 0, audience text default 'internal')
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."create_knowledge_collection"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."create_knowledge_collection"(uuid, text, text, text, integer) from public, anon;
-grant execute on function "api"."create_knowledge_collection"(uuid, text, text, text, integer) to authenticated, service_role;
+as $$ select "better_supabase"."create_knowledge_collection"($1, $2, $3, $4, $5, $6) $$;
+revoke execute on function "api"."create_knowledge_collection"(uuid, text, text, text, integer, text) from public, anon;
+grant execute on function "api"."create_knowledge_collection"(uuid, text, text, text, integer, text) to authenticated, service_role;
 
 create or replace function "api"."update_knowledge_collection"(collection_id uuid, patch jsonb)
 returns jsonb
@@ -7616,15 +8098,15 @@ as $$ select "better_supabase"."delete_knowledge_document"($1) $$;
 revoke execute on function "api"."delete_knowledge_document"(uuid) from public, anon;
 grant execute on function "api"."delete_knowledge_document"(uuid) to authenticated, service_role;
 
-create or replace function "api"."knowledge_search"(tenant uuid, query_embedding extensions.vector default null, query_text text default null, scopes jsonb default null, k integer default 8, filter jsonb default null, collections uuid[] default null, priority_order boolean default true, model text default null, ef_search integer default null)
+create or replace function "api"."knowledge_search"(tenant uuid, query_embedding extensions.vector default null, query_text text default null, scopes jsonb default null, k integer default 8, filter jsonb default null, collections uuid[] default null, priority_order boolean default true, model text default null, ef_search integer default null, audiences text[] default null, min_similarity double precision default null, neighbours integer default 0, text_weight double precision default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."knowledge_search"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
-revoke execute on function "api"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) from public, anon;
-grant execute on function "api"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) to authenticated, service_role;
+as $$ select "better_supabase"."knowledge_search"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) $$;
+revoke execute on function "api"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer, text[], double precision, integer, double precision) from public, anon;
+grant execute on function "api"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer, text[], double precision, integer, double precision) to authenticated, service_role;
 
 create or replace function "api"."probe_knowledge_recall"(tenant uuid default null, sample integer default 50, k integer default 8, ef_search integer default null)
 returns jsonb
@@ -7742,21 +8224,21 @@ grant execute on function "api"."rate_knowledge_document"(uuid, boolean, text, t
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block-data knowledge
--- @bsb-hash sha256:d15776928dc40e5fa4fa7206de46d5979d6ac7d3c20ffd448ca6e15aede3975d
+-- @bsb-hash sha256:d9171447297f9e6ed108a4d70cedd38a4799e0559afcbd52a1956c99df13dd84
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('knowledge', 10, 'managed')
+values ('knowledge', 11, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
--- @bsb-block knowledge@10 managed
--- @bsb-hash sha256:d4438ebe1f006c1bc179ea7e66a1cb19e4aad364280ec259c6c2fdd9926d6917
+-- @bsb-block knowledge@11 managed
+-- @bsb-hash sha256:1f35d911cd22f787b5701526036c47b82da89a75696d64730e250146464f5ebe
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7764,12 +8246,15 @@ on conflict (name) do update
 -- Collections group documents. automatic ones show up in every search of
 -- their tenant, restricted ones only for their grants and admins, disabled
 -- ones in no search. A collection without a tenant is a system collection.
+-- audience says who its documents may be quoted to: a search names the
+-- audiences it answers for and reads no other collection.
 -- better_supabase.knowledge_collections is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."knowledge_collections" add column if not exists "id" uuid default gen_random_uuid();
 alter table "better_supabase"."knowledge_collections" add column if not exists "tenant_id" uuid;
 alter table "better_supabase"."knowledge_collections" add column if not exists "name" text constraint bsb_knowledge_collections_name_check check (length("name") >= 1 and length("name") <= 200);
 alter table "better_supabase"."knowledge_collections" add column if not exists "description" text;
 alter table "better_supabase"."knowledge_collections" add column if not exists "visibility" text not null default 'automatic' constraint bsb_knowledge_collections_visibility_check check ("visibility" in ('automatic', 'restricted', 'disabled'));
+alter table "better_supabase"."knowledge_collections" add column if not exists "audience" text not null default 'internal' constraint bsb_knowledge_collections_audience_check check ("audience" ~ '^[a-z0-9][a-z0-9_-]{0,49}$');
 alter table "better_supabase"."knowledge_collections" add column if not exists "priority" integer not null default 0;
 alter table "better_supabase"."knowledge_collections" add column if not exists "created_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."knowledge_collections" add column if not exists "created_at" timestamptz not null default now();
@@ -7822,12 +8307,14 @@ create policy bsb_knowledge_collections_select on "better_supabase"."knowledge_c
 
 -- Creates a collection. A tenant's admins create its collections; only the
 -- service role creates a system collection (tenant null).
+
 create or replace function "better_supabase"."create_knowledge_collection"(
   tenant uuid,
   name text,
   description text default null,
   visibility text default 'automatic',
-  priority integer default 0
+  priority integer default 0,
+  audience text default 'internal'
 )
 returns jsonb
 language plpgsql
@@ -7846,16 +8333,19 @@ begin
   if create_knowledge_collection.visibility is null or create_knowledge_collection.visibility not in ('automatic', 'restricted', 'disabled') then
     raise exception 'visibility % is not automatic, restricted or disabled', create_knowledge_collection.visibility using errcode = '22023', hint = 'KNOWLEDGE_VISIBILITY';
   end if;
-  insert into "better_supabase"."knowledge_collections" ("tenant_id", "name", "description", "visibility", "priority", "created_by")
-  values (create_knowledge_collection.tenant, create_knowledge_collection.name, create_knowledge_collection.description, better_supabase.as_column_type(create_knowledge_collection.visibility, (null::"better_supabase"."knowledge_collections")."visibility"), coalesce(create_knowledge_collection.priority, 0), auth.uid())
+  if create_knowledge_collection.audience is null or create_knowledge_collection.audience !~ '^[a-z0-9][a-z0-9_-]{0,49}$' then
+    raise exception 'audience % is not a lowercase slug of at most 50 characters', create_knowledge_collection.audience using errcode = '22023', hint = 'KNOWLEDGE_AUDIENCE';
+  end if;
+  insert into "better_supabase"."knowledge_collections" ("tenant_id", "name", "description", "visibility", "audience", "priority", "created_by")
+  values (create_knowledge_collection.tenant, create_knowledge_collection.name, create_knowledge_collection.description, better_supabase.as_column_type(create_knowledge_collection.visibility, (null::"better_supabase"."knowledge_collections")."visibility"), better_supabase.as_column_type(create_knowledge_collection.audience, (null::"better_supabase"."knowledge_collections")."audience"), coalesce(create_knowledge_collection.priority, 0), auth.uid())
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility"::text, 'priority', v_row."priority", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility"::text, 'audience', v_row."audience"::text, 'priority', v_row."priority", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_knowledge_collection"(uuid, text, text, text, integer) from public, anon;
-grant execute on function "better_supabase"."create_knowledge_collection"(uuid, text, text, text, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."create_knowledge_collection"(uuid, text, text, text, integer, text) from public, anon;
+grant execute on function "better_supabase"."create_knowledge_collection"(uuid, text, text, text, integer, text) to authenticated, service_role;
 
--- Changes the name, description, visibility or priority a patch names.
+-- Changes the name, description, visibility, audience or priority a patch names.
 create or replace function "better_supabase"."update_knowledge_collection"(collection_id uuid, patch jsonb)
 returns jsonb
 language plpgsql
@@ -7865,6 +8355,7 @@ as $$
 declare
   v_row "better_supabase"."knowledge_collections"%rowtype;
   v_visibility text := coalesce(update_knowledge_collection.patch ->> 'visibility', 'automatic');
+  v_audience text := update_knowledge_collection.patch ->> 'audience';
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -7878,15 +8369,21 @@ begin
     raise exception 'visibility % is not automatic, restricted or disabled', v_visibility using errcode = '22023', hint = 'KNOWLEDGE_VISIBILITY';
   end if;
   end if;
+  if update_knowledge_collection.patch ? 'audience' then
+  if v_audience is null or v_audience !~ '^[a-z0-9][a-z0-9_-]{0,49}$' then
+    raise exception 'audience % is not a lowercase slug of at most 50 characters', v_audience using errcode = '22023', hint = 'KNOWLEDGE_AUDIENCE';
+  end if;
+  end if;
   update "better_supabase"."knowledge_collections" x set
     "name" = coalesce(update_knowledge_collection.patch ->> 'name', x."name"),
     "description" = case when update_knowledge_collection.patch ? 'description' then update_knowledge_collection.patch ->> 'description' else x."description" end,
     "visibility" = case when update_knowledge_collection.patch ? 'visibility' then better_supabase.as_column_type(v_visibility, (null::"better_supabase"."knowledge_collections")."visibility") else x."visibility" end,
+    "audience" = case when update_knowledge_collection.patch ? 'audience' then better_supabase.as_column_type(v_audience, (null::"better_supabase"."knowledge_collections")."audience") else x."audience" end,
     "priority" = coalesce((update_knowledge_collection.patch ->> 'priority')::integer, x."priority"),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility"::text, 'priority', v_row."priority", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility"::text, 'audience', v_row."audience"::text, 'priority', v_row."priority", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
 revoke execute on function "better_supabase"."update_knowledge_collection"(uuid, jsonb) from public, anon;
@@ -7925,7 +8422,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility"::text, 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."priority" desc, x."name"), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility"::text, 'audience', x."audience"::text, 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."priority" desc, x."name"), '[]')
   from "better_supabase"."knowledge_collections" x
   where x."tenant_id" = list_knowledge_collections.tenant or x."tenant_id" is null
 $$;
@@ -7936,7 +8433,7 @@ grant execute on function "better_supabase"."list_knowledge_collections"(uuid) t
 -- system ones included, highest priority first. filters is { visibility (a
 -- value or a list), search (name, description), sort (priority, name,
 -- createdAt), direction, facet, count, limit, after, paged, total,
--- totalCap }.
+-- totalCap }. audience filters like visibility.
 create or replace function "better_supabase"."page_knowledge_collections"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -7967,14 +8464,15 @@ begin
     raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
   end if;
   if v_facet is not null then
-    if v_facet not in ('visibility') then
-      raise exception 'facet is one of visibility' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
+    if v_facet not in ('visibility', 'audience') then
+      raise exception 'facet is one of visibility, audience' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
     end if;
     with s as (
-      select (case v_facet when 'visibility' then (x."visibility"::text)::text end) as v
+      select (case v_facet when 'visibility' then (x."visibility"::text)::text when 'audience' then (x."audience"::text)::text end) as v
       from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or x."audience"::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -7991,6 +8489,7 @@ begin
       select 1 from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or x."audience"::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -8011,11 +8510,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility"::text, 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility"::text, 'audience', x."audience"::text, 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or x."audience"::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
@@ -8031,11 +8531,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility"::text, 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility"::text, 'audience', x."audience"::text, 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or x."audience"::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
@@ -8051,11 +8552,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility"::text, 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility"::text, 'audience', x."audience"::text, 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or x."audience"::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
@@ -8071,11 +8573,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility"::text, 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility"::text, 'audience', x."audience"::text, 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or x."audience"::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
@@ -8091,11 +8594,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility"::text, 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility"::text, 'audience', x."audience"::text, 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or x."audience"::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -8111,11 +8615,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility"::text, 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility"::text, 'audience', x."audience"::text, 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or x."audience"::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
@@ -8131,11 +8636,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility"::text, 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility"::text, 'audience', x."audience"::text, 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or x."audience"::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -8151,11 +8657,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility"::text, 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility"::text, 'audience', x."audience"::text, 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or x."audience"::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
@@ -8171,6 +8678,7 @@ begin
       select 1 from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or x."audience"::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -8191,7 +8699,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility"::text, 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") from "better_supabase"."knowledge_collections" x where x."id" = get_knowledge_collection.collection_id
+  select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility"::text, 'audience', x."audience"::text, 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") from "better_supabase"."knowledge_collections" x where x."id" = get_knowledge_collection.collection_id
 $$;
 revoke execute on function "better_supabase"."get_knowledge_collection"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_knowledge_collection"(uuid) to authenticated, service_role;
@@ -8293,16 +8801,22 @@ create policy bsb_knowledge_documents_select on "better_supabase"."knowledge_doc
   using (("tenant_id" is null or case when "scope"::text = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.read')))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.manage'))) or ("scope" = 'chat' and false)) end) and ("collection_id" is null or "better_supabase"."knowledge_collection_readable"("collection_id")));
 
 -- A chunk is visible when its document is, so search inherits the scopes.
+-- context is a prefix that places the chunk in its document (a title, a
+-- heading path, a sentence a model wrote): the embedding and the full-text
+-- index cover it with the content, and a hit returns it apart. language is the
+-- text search configuration of the chunk, one of options.languages.
 -- better_supabase.knowledge_chunks is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."knowledge_chunks" add column if not exists "document_id" uuid references "better_supabase"."knowledge_documents" ("id") on delete cascade;
 alter table "better_supabase"."knowledge_chunks" add column if not exists "idx" integer constraint bsb_knowledge_chunks_idx_check check ("idx" >= 0);
 alter table "better_supabase"."knowledge_chunks" add column if not exists "content" text constraint bsb_knowledge_chunks_content_check check (length("content") > 0);
+alter table "better_supabase"."knowledge_chunks" add column if not exists "context" text constraint bsb_knowledge_chunks_context_check check (length("context") <= 4000);
+alter table "better_supabase"."knowledge_chunks" add column if not exists "language" text not null default 'simple' constraint bsb_knowledge_chunks_language_check check ("language" in ('simple'));
 alter table "better_supabase"."knowledge_chunks" add column if not exists "token_count" integer;
 alter table "better_supabase"."knowledge_chunks" add column if not exists "embedding" extensions.vector(1536);
 alter table "better_supabase"."knowledge_chunks" add column if not exists "embedding_model" text;
 alter table "better_supabase"."knowledge_chunks" add column if not exists "embedding_hash" text;
 alter table "better_supabase"."knowledge_chunks" add column if not exists "metadata" jsonb not null default '{}';
-alter table "better_supabase"."knowledge_chunks" add column if not exists "tsv" tsvector generated always as (to_tsvector('simple'::regconfig, "content")) stored;
+alter table "better_supabase"."knowledge_chunks" add column if not exists "tsv" tsvector generated always as (to_tsvector('simple'::regconfig, case when "context" is null then "content" else "context" || ' ' || "content" end)) stored;
 create unique index if not exists "bsb_knowledge_chunks_index_key" on "better_supabase"."knowledge_chunks" ("document_id", "idx");
 create index if not exists knowledge_chunks_embedding_idx on "better_supabase"."knowledge_chunks" using hnsw ("embedding" extensions.vector_cosine_ops);
 create index if not exists knowledge_chunks_tsv_idx on "better_supabase"."knowledge_chunks" using gin ("tsv");
@@ -8393,7 +8907,9 @@ grant execute on function "better_supabase"."create_knowledge_document"(uuid, te
 
 -- Replaces a document's chunks. A chunk whose text is unchanged keeps its
 -- embedding unless the model changed; the rest wait for the embed job.
--- chunks is a list of {content, tokens, metadata}, or {"items": list}.
+-- chunks is a list of {content, context, language, tokens, metadata}, or
+-- {"items": list}. A chunk whose context changed is embedded again, since its
+-- vector covers the context.
 create or replace function "better_supabase"."write_knowledge_chunks"(document_id uuid, chunks jsonb, model text default null)
 returns jsonb
 language plpgsql
@@ -8417,18 +8933,26 @@ begin
   if coalesce(jsonb_typeof(v_items), '') <> 'array' or jsonb_array_length(v_items) > 10000 then
     raise exception 'chunks must be an array of at most 10000 chunks' using errcode = '22023', hint = 'KNOWLEDGE_CHUNKS';
   end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_items) e
+    where e.value ->> 'language' is not null and e.value ->> 'language' not in ('simple')
+  ) then
+    raise exception 'a chunk names a language outside options.languages' using errcode = '22023', hint = 'KNOWLEDGE_LANGUAGE';
+  end if;
   v_count := jsonb_array_length(v_items);
   v_keep := write_knowledge_chunks.model is not distinct from v_row."embedding_model" or write_knowledge_chunks.model is null;
-  insert into "better_supabase"."knowledge_chunks" as t ("document_id", "idx", "content", "token_count", "metadata")
-  select v_row."id", (e.ord - 1)::integer, e.value ->> 'content', (e.value ->> 'tokens')::integer, coalesce(e.value -> 'metadata', '{}')
+  insert into "better_supabase"."knowledge_chunks" as t ("document_id", "idx", "content", "context", "language", "token_count", "metadata")
+  select v_row."id", (e.ord - 1)::integer, e.value ->> 'content', nullif(e.value ->> 'context', ''), better_supabase.as_column_type(coalesce(e.value ->> 'language', 'simple'), (null::"better_supabase"."knowledge_chunks")."language"), (e.value ->> 'tokens')::integer, coalesce(e.value -> 'metadata', '{}')
   from jsonb_array_elements(v_items) with ordinality e(value, ord)
   on conflict ("document_id", "idx") do update set
     "content" = excluded."content",
+    "context" = excluded."context",
+    "language" = excluded."language",
     "token_count" = excluded."token_count",
     "metadata" = excluded."metadata",
-    "embedding" = case when v_keep and t."embedding_hash" = md5(excluded."content") and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding" end,
-    "embedding_model" = case when v_keep and t."embedding_hash" = md5(excluded."content") and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding_model" end,
-    "embedding_hash" = case when v_keep and t."embedding_hash" = md5(excluded."content") and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding_hash" end;
+    "embedding" = case when v_keep and t."embedding_hash" = md5(case when excluded."context" is null then excluded."content" else excluded."context" || E'\n\n' || excluded."content" end) and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding" end,
+    "embedding_model" = case when v_keep and t."embedding_hash" = md5(case when excluded."context" is null then excluded."content" else excluded."context" || E'\n\n' || excluded."content" end) and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding_model" end,
+    "embedding_hash" = case when v_keep and t."embedding_hash" = md5(case when excluded."context" is null then excluded."content" else excluded."context" || E'\n\n' || excluded."content" end) and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding_hash" end;
   delete from "better_supabase"."knowledge_chunks" x where x."document_id" = v_row."id" and x."idx" >= v_count;
   update "better_supabase"."knowledge_documents" x set
     "status" = better_supabase.as_column_type(case when exists (select 1 from "better_supabase"."knowledge_chunks" p where p."document_id" = x."id" and p."embedding" is null) then 'pending' else 'ready' end, (null::"better_supabase"."knowledge_documents")."status"),
@@ -8781,7 +9305,8 @@ revoke execute on function "better_supabase"."delete_knowledge_document"(uuid) f
 grant execute on function "better_supabase"."delete_knowledge_document"(uuid) to authenticated, service_role;
 
 -- Hybrid search over the chunks the caller can read: the vector and the
--- full-text rankings fused with reciprocal rank fusion (k = 60). Up to
+-- full-text rankings fused with reciprocal rank fusion (k = 60), or their
+-- scores with text_weight. Up to
 -- 10000 searched chunks are all compared. More go through the index, whose
 -- iterative scan gives up after hnsw.max_scan_tuples rows of every tenant, so
 -- they are compared as well when it finds too few. scopes is a
@@ -8789,10 +9314,30 @@ grant execute on function "better_supabase"."delete_knowledge_document"(uuid) to
 -- record), or {"items": list}; null searches every scope. collections limits it to those collections. System documents count
 -- in every tenant, disabled collections in none, and a collection with a
 -- higher priority ranks its chunks first, or ranks them by score alone when
--- priority_order is false. Returns a JSON array of {document_id, idx,
--- chunk_id, organization_id, content, metadata, title, score}; chunk_id is
--- the document id and idx joined by '#', and organization_id is null for a
--- system document. The custom plan setting lets the planner fold the null
+-- priority_order is false.
+-- audiences names who the answer is for. Only collections with one of those
+-- audiences are read, and a document outside any collection counts as
+-- 'internal'. The filter holds for every caller, the service role
+-- included, and a search that names no audience fails with
+-- KNOWLEDGE_AUDIENCE_REQUIRED.
+-- The text half matches a chunk that holds any term of the query, in the
+-- chunk's own language, and ranks by cover density. With a query embedding a
+-- text hit needs at least half of the terms. Stop words of every configured
+-- language are dropped from the query first.
+-- Returns a JSON array of {document_id, idx, chunk_id, organization_id,
+-- collection_id, content, context, language, metadata, title, source, score,
+-- similarity}; chunk_id is the document id and idx joined by '#', and organization_id is null for a
+-- system document. similarity is the cosine similarity to the query
+-- embedding, or null when the chunk has no vector of the query's model; a hit
+-- whose similarity is known and below min_similarity is dropped. neighbours
+-- adds to each hit the chunks up to that many places before and after it in
+-- its document, as {idx, chunk_id, content}, at most 5 each way.
+-- text_weight fuses scores instead of ranks when the search has a query
+-- embedding: score is the similarity plus text_weight (0 to 1) times the share
+-- of the query's terms the chunk holds. Rank fusion lets the best text hit
+-- pass a closer vector hit; score fusion keeps the vector order unless the
+-- text difference outweighs the similarity difference.
+-- The custom plan setting lets the planner fold the null
 -- collections parameter, so the collection filter can use its index. A
 -- query embedding needs the model that made it: only chunks of documents
 -- embedded by that model are compared, since vectors of two models live in
@@ -8809,7 +9354,11 @@ create or replace function "better_supabase"."knowledge_search"(
   collections uuid[] default null,
   priority_order boolean default true,
   model text default null,
-  ef_search integer default null
+  ef_search integer default null,
+  audiences text[] default null,
+  min_similarity double precision default null,
+  neighbours integer default 0,
+  text_weight double precision default null
 )
 returns jsonb
 language plpgsql
@@ -8822,9 +9371,14 @@ declare
   previous_scan text := current_setting('hnsw.iterative_scan', true);
   v_candidates integer := least(greatest(knowledge_search.k, 1) * 4, 400);
   v_scopes jsonb := case when jsonb_typeof(knowledge_search.scopes) = 'object' then knowledge_search.scopes -> 'items' else knowledge_search.scopes end;
+  v_neighbours integer := least(greatest(coalesce(knowledge_search.neighbours, 0), 0), 5);
+  v_text_weight double precision := case when knowledge_search.query_embedding is not null and knowledge_search.text_weight is not null then least(greatest(knowledge_search.text_weight, 0), 1) end;
   v_rows jsonb;
   v_ef_search text := current_setting('hnsw.ef_search', true);
 begin
+  if coalesce(cardinality(knowledge_search.audiences), 0) = 0 then
+    raise exception 'a knowledge search names the audiences it answers for' using errcode = '22023', hint = 'KNOWLEDGE_AUDIENCE_REQUIRED';
+  end if;
   if knowledge_search.query_embedding is not null and knowledge_search.model is null then
     raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'KNOWLEDGE_MODEL_REQUIRED';
   end if;
@@ -8833,9 +9387,9 @@ begin
     perform set_config('hnsw.ef_search', least(greatest(knowledge_search.ef_search, 1), 1000)::text, true);
   end if;
   with docs as materialized (
-    select x."id" as id, x."tenant_id" as doc_tenant, x."title" as title, x."embedding_model" as model, x."chunk_count" as chunks, coalesce((select kc."priority" from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "better_supabase"."knowledge_documents" x
+    select x."id" as id, x."tenant_id" as doc_tenant, x."title" as title, x."source" as source, x."collection_id" as collection_id, x."embedding_model" as model, x."chunk_count" as chunks, coalesce((select kc."priority" from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "better_supabase"."knowledge_documents" x
     where (x."tenant_id" = knowledge_search.tenant or x."tenant_id" is null)
-      and (x."collection_id" is null or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility"::text <> 'disabled'))
+      and ((x."collection_id" is null and 'internal' = any(knowledge_search.audiences)) or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility"::text <> 'disabled' and kc."audience"::text = any(knowledge_search.audiences)))
       and (knowledge_search.collections is null or x."collection_id" = any(knowledge_search.collections))
       and (v_scopes is null or exists (
         select 1 from jsonb_array_elements(v_scopes) s
@@ -8850,7 +9404,7 @@ begin
     from "better_supabase"."knowledge_chunks" t
     where knowledge_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = knowledge_search.model
       and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = knowledge_search.tenant or x."tenant_id" is null)
-      and (x."collection_id" is null or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility"::text <> 'disabled'))
+      and ((x."collection_id" is null and 'internal' = any(knowledge_search.audiences)) or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility"::text <> 'disabled' and kc."audience"::text = any(knowledge_search.audiences)))
       and (knowledge_search.collections is null or x."collection_id" = any(knowledge_search.collections))
       and (v_scopes is null or exists (
         select 1 from jsonb_array_elements(v_scopes) s
@@ -8876,33 +9430,65 @@ begin
     ) e where (select count(*) from index_hits) < v_candidates
   ),
   vector_ranked as (
-    select h.document_id, h.idx, row_number() over (order by h.distance) as rank from vector_hits h
+    select h.document_id, h.idx, h.distance, row_number() over (order by h.distance, h.document_id, h.idx) as rank from vector_hits h
+  ),
+  terms as materialized (
+    select w.term
+    from unnest(tsvector_to_array(to_tsvector('simple'::regconfig, coalesce(knowledge_search.query_text, '')))) w(term)
+    where w.term !~ '[''\\]'
+      and length(to_tsvector('simple'::regconfig, w.term)) > 0
+  ),
+  queries as materialized (
+    select l.language,
+      to_tsquery(l.config, string_agg('''' || terms.term || '''', ' | ')) as query,
+      array_agg(to_tsquery(l.config, '''' || terms.term || '''')) as term_queries
+    from terms cross join (values ('simple', 'simple'::regconfig)) l(language, config)
+    group by l.language, l.config
   ),
   text_hits as materialized (
-    select t."document_id" as document_id, t."idx" as idx, ts_rank_cd(t."tsv", q) as text_score
-    from "better_supabase"."knowledge_chunks" t, websearch_to_tsquery('simple'::regconfig, knowledge_search.query_text) q
-    where knowledge_search.query_text is not null and t."tsv" @@ q
+    select t."document_id" as document_id, t."idx" as idx, ts_rank_cd(t."tsv", q.query, 1) as text_score,
+      held.terms::double precision / cardinality(q.term_queries) as coverage
+    from "better_supabase"."knowledge_chunks" t join queries q on q.language = t."language"::text
+    cross join lateral (
+      select count(*) as terms from unnest(q.term_queries) term(query) where t."tsv" @@ term.query
+    ) held
+    where t."tsv" @@ q.query
       and t."document_id" in (select docs.id from docs)
-    order by text_score desc
+      and (knowledge_search.query_embedding is null or held.terms * 2 >= cardinality(q.term_queries))
+    order by text_score desc, document_id, idx
     limit v_candidates
   ),
   text_ranked as (
-    select x.document_id, x.idx, row_number() over (order by x.text_score desc) as rank from text_hits x
+    select x.document_id, x.idx, x.coverage, row_number() over (order by x.text_score desc, x.document_id, x.idx) as rank from text_hits x
   ),
   fused as (
-    select coalesce(v.document_id, x.document_id) as document_id, coalesce(v.idx, x.idx) as idx,
-      coalesce(1.0 / (60 + v.rank), 0) + coalesce(1.0 / (60 + x.rank), 0) as score
+    select coalesce(v.document_id, x.document_id) as document_id, coalesce(v.idx, x.idx) as idx, v.distance, coalesce(x.coverage, 0) as coverage,
+      coalesce(1.0 / (60 + v.rank), 0) + coalesce(1.0 / (60 + x.rank), 0) as rank_score
     from vector_ranked v full join text_ranked x on x.document_id = v.document_id and x.idx = v.idx
-  )
-  select coalesce(jsonb_agg(jsonb_build_object('document_id', r.document_id, 'idx', r.idx, 'chunk_id', r.document_id::text || '#' || r.idx::text, 'organization_id', r.doc_tenant, 'content', r.content, 'metadata', r.metadata, 'title', r.title, 'score', r.score) order by r.rank_priority desc, r.score desc, r.document_id, r.idx), '[]')
-  into v_rows
-  from (
-    select f.document_id, f.idx, t."content" as content, t."metadata" as metadata, docs.title, docs.doc_tenant,
-      case when knowledge_search.priority_order then docs.priority else 0 end as rank_priority, f.score
+  ),
+  scored as (
+    select f.document_id, f.idx, f.rank_score, f.coverage, t."document_id"::text || '#' || t."idx"::text as chunk_id, t."content" as content, t."context" as context, t."language"::text as language,
+      t."metadata" as metadata, docs.title, docs.source, docs.collection_id, docs.doc_tenant,
+      case when knowledge_search.priority_order then docs.priority else 0 end as rank_priority,
+      case when knowledge_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = knowledge_search.model and docs.model = knowledge_search.model
+        then (1 - coalesce(f.distance, t."embedding" operator(extensions.<=>) knowledge_search.query_embedding))::double precision end as similarity
     from fused f
     join "better_supabase"."knowledge_chunks" t on t."document_id" = f.document_id and t."idx" = f.idx
     join docs on docs.id = f.document_id
-    order by rank_priority desc, f.score desc, f.document_id, f.idx
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('document_id', r.document_id, 'idx', r.idx, 'chunk_id', r.chunk_id, 'organization_id', r.doc_tenant, 'collection_id', r.collection_id, 'content', r.content, 'context', r.context, 'language', r.language, 'metadata', r.metadata, 'title', r.title, 'source', r.source, 'score', r.score, 'similarity', r.similarity)
+    || case when v_neighbours > 0 then jsonb_build_object('neighbours', (
+      select coalesce(jsonb_agg(jsonb_build_object('idx', n."idx", 'chunk_id', n."document_id"::text || '#' || n."idx"::text, 'content', n."content") order by n."idx"), '[]')
+      from "better_supabase"."knowledge_chunks" n
+      where n."document_id" = r.document_id and n."idx" between r.idx - v_neighbours and r.idx + v_neighbours and n."idx" <> r.idx
+    )) else '{}'::jsonb end
+    order by r.rank_priority desc, r.score desc, r.document_id, r.idx), '[]')
+  into v_rows
+  from (
+    select s.*, (case when v_text_weight is null then s.rank_score else coalesce(s.similarity, 0) + v_text_weight * s.coverage end)::double precision as score
+    from scored s
+    where s.similarity is null or s.similarity >= coalesce(knowledge_search.min_similarity, -1)
+    order by s.rank_priority desc, score desc, s.document_id, s.idx
     limit least(greatest(knowledge_search.k, 1), 100)
   ) r;
   if knowledge_search.ef_search is not null then
@@ -8912,8 +9498,8 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) from public, anon;
-grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer, text[], double precision, integer, double precision) from public, anon;
+grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer, text[], double precision, integer, double precision) to authenticated, service_role;
 
 -- How much of the true result the approximate index finds: takes a random
 -- sample of stored chunks as queries, runs the vector part of
@@ -9059,6 +9645,8 @@ grant execute on function "better_supabase"."probe_knowledge_recall"(uuid, integ
 
 -- The chunks of a document still waiting for an embedding, for the worker,
 -- with the md5 of each content it passes back to set_knowledge_embeddings.
+-- content is what the worker embeds: the chunk's context, a blank line and
+-- its content, or the content alone.
 create or replace function "better_supabase"."pending_knowledge_chunks"(document_id uuid, batch integer default 64)
 returns jsonb
 language sql
@@ -9066,7 +9654,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('idx', x."idx", 'content', x."content", 'hash', md5(x."content")) order by x."idx"), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('idx', x."idx", 'content', case when x."context" is null then x."content" else x."context" || E'\n\n' || x."content" end, 'hash', md5(case when x."context" is null then x."content" else x."context" || E'\n\n' || x."content" end)) order by x."idx"), '[]')
   from (
     select * from "better_supabase"."knowledge_chunks" y
     where y."document_id" = pending_knowledge_chunks.document_id and y."embedding" is null
@@ -9114,7 +9702,7 @@ begin
     "embedding_hash" = e.value ->> 'hash'
   from jsonb_array_elements(coalesce(v_items, '[]')) e
   where t."document_id" = set_knowledge_embeddings.document_id and t."idx" = (e.value ->> 'idx')::integer
-    and md5(t."content") = e.value ->> 'hash';
+    and md5(case when t."context" is null then t."content" else t."context" || E'\n\n' || t."content" end) = e.value ->> 'hash';
   select count(*)::integer into v_remaining from "better_supabase"."knowledge_chunks" t
   where t."document_id" = set_knowledge_embeddings.document_id and t."embedding" is null;
   update "better_supabase"."knowledge_documents" x set
@@ -9578,24 +10166,37 @@ create trigger bsb_updated_at before update on "better_supabase"."knowledge_coll
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What knowledge declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_knowledge"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"knowledge","level":3,"operations":{"read":"knowledge.read","write":"knowledge.write","manage":"knowledge.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_knowledge"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_knowledge"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block-data knowledge
--- @bsb-hash sha256:d15776928dc40e5fa4fa7206de46d5979d6ac7d3c20ffd448ca6e15aede3975d
+-- @bsb-hash sha256:d9171447297f9e6ed108a4d70cedd38a4799e0559afcbd52a1956c99df13dd84
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('knowledge', 10, 'managed')
+values ('knowledge', 11, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
--- @bsb-block knowledge@10 managed
--- @bsb-hash sha256:680e05b456073e437166b43b6694f596293a1c7404bcff7f23683ffe693c20f9
+-- @bsb-block knowledge@11 managed
+-- @bsb-hash sha256:a24226393b1547b0d21a414b3b9cc966f2b269695ab72f23bd9a82b05f7da4e1
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9603,12 +10204,15 @@ on conflict (name) do update
 -- Collections group documents. automatic ones show up in every search of
 -- their tenant, restricted ones only for their grants and admins, disabled
 -- ones in no search. A collection without a tenant is a system collection.
+-- audience says who its documents may be quoted to: a search names the
+-- audiences it answers for and reads no other collection.
 create table "better_supabase"."knowledge_collections" (
   "id" uuid primary key default gen_random_uuid(),
   "org_id" uuid,
   "name" text not null constraint bsb_knowledge_collections_name_check check (length("name") >= 1 and length("name") <= 200),
   "description" text,
   "visibility" text not null default 'automatic' constraint bsb_knowledge_collections_visibility_check check ("visibility" in ('automatic', 'restricted', 'disabled')),
+  "audience" text not null default 'internal' constraint bsb_knowledge_collections_audience_check check ("audience" ~ '^[a-z0-9][a-z0-9_-]{0,49}$'),
   "priority" integer not null default 0,
   "created_by" uuid references auth.users (id) on delete set null,
   "created_at" timestamptz not null default now(),
@@ -9665,12 +10269,14 @@ create policy bsb_knowledge_collections_read on "better_supabase"."knowledge_col
 
 -- Creates a collection. A tenant's admins create its collections; only the
 -- service role creates a system collection (tenant null).
+
 create or replace function "better_supabase"."create_knowledge_collection"(
   tenant uuid,
   name text,
   description text default null,
   visibility text default 'automatic',
-  priority integer default 0
+  priority integer default 0,
+  audience text default 'internal'
 )
 returns jsonb
 language plpgsql
@@ -9689,16 +10295,19 @@ begin
   if create_knowledge_collection.visibility is null or create_knowledge_collection.visibility not in ('automatic', 'restricted', 'disabled') then
     raise exception 'visibility % is not automatic, restricted or disabled', create_knowledge_collection.visibility using errcode = '22023', hint = 'KNOWLEDGE_VISIBILITY';
   end if;
-  insert into "better_supabase"."knowledge_collections" ("org_id", "name", "description", "visibility", "priority", "created_by")
-  values (create_knowledge_collection.tenant, create_knowledge_collection.name, create_knowledge_collection.description, create_knowledge_collection.visibility, coalesce(create_knowledge_collection.priority, 0), auth.uid())
+  if create_knowledge_collection.audience is null or create_knowledge_collection.audience !~ '^[a-z0-9][a-z0-9_-]{0,49}$' then
+    raise exception 'audience % is not a lowercase slug of at most 50 characters', create_knowledge_collection.audience using errcode = '22023', hint = 'KNOWLEDGE_AUDIENCE';
+  end if;
+  insert into "better_supabase"."knowledge_collections" ("org_id", "name", "description", "visibility", "audience", "priority", "created_by")
+  values (create_knowledge_collection.tenant, create_knowledge_collection.name, create_knowledge_collection.description, create_knowledge_collection.visibility, create_knowledge_collection.audience, coalesce(create_knowledge_collection.priority, 0), auth.uid())
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."org_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'priority', v_row."priority", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."org_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'audience', v_row."audience", 'priority', v_row."priority", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_knowledge_collection"(uuid, text, text, text, integer) from public, anon;
-grant execute on function "better_supabase"."create_knowledge_collection"(uuid, text, text, text, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."create_knowledge_collection"(uuid, text, text, text, integer, text) from public, anon;
+grant execute on function "better_supabase"."create_knowledge_collection"(uuid, text, text, text, integer, text) to authenticated, service_role;
 
--- Changes the name, description, visibility or priority a patch names.
+-- Changes the name, description, visibility, audience or priority a patch names.
 create or replace function "better_supabase"."update_knowledge_collection"(collection_id uuid, patch jsonb)
 returns jsonb
 language plpgsql
@@ -9708,6 +10317,7 @@ as $$
 declare
   v_row "better_supabase"."knowledge_collections"%rowtype;
   v_visibility text := coalesce(update_knowledge_collection.patch ->> 'visibility', 'automatic');
+  v_audience text := update_knowledge_collection.patch ->> 'audience';
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -9721,15 +10331,21 @@ begin
     raise exception 'visibility % is not automatic, restricted or disabled', v_visibility using errcode = '22023', hint = 'KNOWLEDGE_VISIBILITY';
   end if;
   end if;
+  if update_knowledge_collection.patch ? 'audience' then
+  if v_audience is null or v_audience !~ '^[a-z0-9][a-z0-9_-]{0,49}$' then
+    raise exception 'audience % is not a lowercase slug of at most 50 characters', v_audience using errcode = '22023', hint = 'KNOWLEDGE_AUDIENCE';
+  end if;
+  end if;
   update "better_supabase"."knowledge_collections" x set
     "name" = coalesce(update_knowledge_collection.patch ->> 'name', x."name"),
     "description" = case when update_knowledge_collection.patch ? 'description' then update_knowledge_collection.patch ->> 'description' else x."description" end,
     "visibility" = case when update_knowledge_collection.patch ? 'visibility' then v_visibility else x."visibility" end,
+    "audience" = case when update_knowledge_collection.patch ? 'audience' then v_audience else x."audience" end,
     "priority" = coalesce((update_knowledge_collection.patch ->> 'priority')::integer, x."priority"),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."org_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'priority', v_row."priority", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."org_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'audience', v_row."audience", 'priority', v_row."priority", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
 revoke execute on function "better_supabase"."update_knowledge_collection"(uuid, jsonb) from public, anon;
@@ -9768,7 +10384,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."priority" desc, x."name"), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."priority" desc, x."name"), '[]')
   from "better_supabase"."knowledge_collections" x
   where x."org_id" = list_knowledge_collections.tenant or x."org_id" is null
 $$;
@@ -9779,7 +10395,7 @@ grant execute on function "better_supabase"."list_knowledge_collections"(uuid) t
 -- system ones included, highest priority first. filters is { visibility (a
 -- value or a list), search (name, description), sort (priority, name,
 -- createdAt), direction, facet, count, limit, after, paged, total,
--- totalCap }.
+-- totalCap }. audience filters like visibility.
 create or replace function "better_supabase"."page_knowledge_collections"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -9810,14 +10426,15 @@ begin
     raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
   end if;
   if v_facet is not null then
-    if v_facet not in ('visibility') then
-      raise exception 'facet is one of visibility' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
+    if v_facet not in ('visibility', 'audience') then
+      raise exception 'facet is one of visibility, audience' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
     end if;
     with s as (
-      select (case v_facet when 'visibility' then (x."visibility")::text end) as v
+      select (case v_facet when 'visibility' then (x."visibility")::text when 'audience' then (x."audience")::text end) as v
       from "better_supabase"."knowledge_collections" x
       where (x."org_id" = page_knowledge_collections.tenant or x."org_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -9834,6 +10451,7 @@ begin
       select 1 from "better_supabase"."knowledge_collections" x
       where (x."org_id" = page_knowledge_collections.tenant or x."org_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -9854,11 +10472,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."org_id" = page_knowledge_collections.tenant or x."org_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
@@ -9874,11 +10493,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."org_id" = page_knowledge_collections.tenant or x."org_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
@@ -9894,11 +10514,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."org_id" = page_knowledge_collections.tenant or x."org_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
@@ -9914,11 +10535,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."priority")::text, (lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."org_id" = page_knowledge_collections.tenant or x."org_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
@@ -9934,11 +10556,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."org_id" = page_knowledge_collections.tenant or x."org_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -9954,11 +10577,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."org_id" = page_knowledge_collections.tenant or x."org_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
@@ -9974,11 +10598,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."org_id" = page_knowledge_collections.tenant or x."org_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -9994,11 +10619,12 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."org_id" = page_knowledge_collections.tenant or x."org_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
@@ -10014,6 +10640,7 @@ begin
       select 1 from "better_supabase"."knowledge_collections" x
       where (x."org_id" = page_knowledge_collections.tenant or x."org_id" is null)
         and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -10034,7 +10661,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") from "better_supabase"."knowledge_collections" x where x."id" = get_knowledge_collection.collection_id
+  select jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'name', x."name", 'description', x."description", 'visibility', x."visibility", 'audience', x."audience", 'priority', x."priority", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") from "better_supabase"."knowledge_collections" x where x."id" = get_knowledge_collection.collection_id
 $$;
 revoke execute on function "better_supabase"."get_knowledge_collection"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_knowledge_collection"(uuid) to authenticated, service_role;
@@ -10144,16 +10771,22 @@ create policy bsb_knowledge_documents_read on "better_supabase"."knowledge_docum
   using (("org_id" is null or case when "scope" = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "org_id" = any(array(select better_supabase.tenant_ids_with('knowledge.read')))) or "org_id" = any(array(select better_supabase.tenant_ids_with('knowledge.manage'))) or ("scope" = 'chat' and false)) end) and ("collection_id" is null or "better_supabase"."knowledge_collection_readable"("collection_id")));
 
 -- A chunk is visible when its document is, so search inherits the scopes.
+-- context is a prefix that places the chunk in its document (a title, a
+-- heading path, a sentence a model wrote): the embedding and the full-text
+-- index cover it with the content, and a hit returns it apart. language is the
+-- text search configuration of the chunk, one of options.languages.
 create table "better_supabase"."knowledge_chunks" (
   "document_id" uuid not null references "better_supabase"."knowledge_documents" ("id") on delete cascade,
   "idx" integer not null constraint bsb_knowledge_chunks_idx_check check ("idx" >= 0),
   "content" text not null constraint bsb_knowledge_chunks_content_check check (length("content") > 0),
+  "context" text constraint bsb_knowledge_chunks_context_check check (length("context") <= 4000),
+  "language" text not null default 'simple' constraint bsb_knowledge_chunks_language_check check ("language" in ('simple')),
   "token_count" integer,
   "embedding" extensions.vector(1536),
   "embedding_model" text,
   "embedding_hash" text,
   "metadata" jsonb not null default '{}',
-  "tsv" tsvector generated always as (to_tsvector('simple'::regconfig, "content")) stored,
+  "tsv" tsvector generated always as (to_tsvector('simple'::regconfig, case when "context" is null then "content" else "context" || ' ' || "content" end)) stored,
   primary key ("document_id", "idx")
 );
 create index knowledge_chunks_embedding_idx on "better_supabase"."knowledge_chunks" using hnsw ("embedding" extensions.vector_cosine_ops);
@@ -10246,7 +10879,9 @@ grant execute on function "better_supabase"."create_knowledge_document"(uuid, te
 
 -- Replaces a document's chunks. A chunk whose text is unchanged keeps its
 -- embedding unless the model changed; the rest wait for the embed job.
--- chunks is a list of {content, tokens, metadata}, or {"items": list}.
+-- chunks is a list of {content, context, language, tokens, metadata}, or
+-- {"items": list}. A chunk whose context changed is embedded again, since its
+-- vector covers the context.
 create or replace function "better_supabase"."write_knowledge_chunks"(document_id uuid, chunks jsonb, model text default null)
 returns jsonb
 language plpgsql
@@ -10270,18 +10905,26 @@ begin
   if coalesce(jsonb_typeof(v_items), '') <> 'array' or jsonb_array_length(v_items) > 10000 then
     raise exception 'chunks must be an array of at most 10000 chunks' using errcode = '22023', hint = 'KNOWLEDGE_CHUNKS';
   end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_items) e
+    where e.value ->> 'language' is not null and e.value ->> 'language' not in ('simple')
+  ) then
+    raise exception 'a chunk names a language outside options.languages' using errcode = '22023', hint = 'KNOWLEDGE_LANGUAGE';
+  end if;
   v_count := jsonb_array_length(v_items);
   v_keep := write_knowledge_chunks.model is not distinct from v_row."embedding_model" or write_knowledge_chunks.model is null;
-  insert into "better_supabase"."knowledge_chunks" as t ("document_id", "idx", "content", "token_count", "metadata")
-  select v_row."id", (e.ord - 1)::integer, e.value ->> 'content', (e.value ->> 'tokens')::integer, coalesce(e.value -> 'metadata', '{}')
+  insert into "better_supabase"."knowledge_chunks" as t ("document_id", "idx", "content", "context", "language", "token_count", "metadata")
+  select v_row."id", (e.ord - 1)::integer, e.value ->> 'content', nullif(e.value ->> 'context', ''), coalesce(e.value ->> 'language', 'simple'), (e.value ->> 'tokens')::integer, coalesce(e.value -> 'metadata', '{}')
   from jsonb_array_elements(v_items) with ordinality e(value, ord)
   on conflict ("document_id", "idx") do update set
     "content" = excluded."content",
+    "context" = excluded."context",
+    "language" = excluded."language",
     "token_count" = excluded."token_count",
     "metadata" = excluded."metadata",
-    "embedding" = case when v_keep and t."embedding_hash" = md5(excluded."content") and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding" end,
-    "embedding_model" = case when v_keep and t."embedding_hash" = md5(excluded."content") and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding_model" end,
-    "embedding_hash" = case when v_keep and t."embedding_hash" = md5(excluded."content") and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding_hash" end;
+    "embedding" = case when v_keep and t."embedding_hash" = md5(case when excluded."context" is null then excluded."content" else excluded."context" || E'\n\n' || excluded."content" end) and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding" end,
+    "embedding_model" = case when v_keep and t."embedding_hash" = md5(case when excluded."context" is null then excluded."content" else excluded."context" || E'\n\n' || excluded."content" end) and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding_model" end,
+    "embedding_hash" = case when v_keep and t."embedding_hash" = md5(case when excluded."context" is null then excluded."content" else excluded."context" || E'\n\n' || excluded."content" end) and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding_hash" end;
   delete from "better_supabase"."knowledge_chunks" x where x."document_id" = v_row."id" and x."idx" >= v_count;
   update "better_supabase"."knowledge_documents" x set
     "status" = case when exists (select 1 from "better_supabase"."knowledge_chunks" p where p."document_id" = x."id" and p."embedding" is null) then 'pending' else 'ready' end,
@@ -10634,7 +11277,8 @@ revoke execute on function "better_supabase"."delete_knowledge_document"(uuid) f
 grant execute on function "better_supabase"."delete_knowledge_document"(uuid) to authenticated, service_role;
 
 -- Hybrid search over the chunks the caller can read: the vector and the
--- full-text rankings fused with reciprocal rank fusion (k = 60). Up to
+-- full-text rankings fused with reciprocal rank fusion (k = 60), or their
+-- scores with text_weight. Up to
 -- 10000 searched chunks are all compared. More go through the index, whose
 -- iterative scan gives up after hnsw.max_scan_tuples rows of every tenant, so
 -- they are compared as well when it finds too few. scopes is a
@@ -10642,10 +11286,30 @@ grant execute on function "better_supabase"."delete_knowledge_document"(uuid) to
 -- record), or {"items": list}; null searches every scope. collections limits it to those collections. System documents count
 -- in every tenant, disabled collections in none, and a collection with a
 -- higher priority ranks its chunks first, or ranks them by score alone when
--- priority_order is false. Returns a JSON array of {document_id, idx,
--- chunk_id, organization_id, content, metadata, title, score}; chunk_id is
--- the document id and idx joined by '#', and organization_id is null for a
--- system document. The custom plan setting lets the planner fold the null
+-- priority_order is false.
+-- audiences names who the answer is for. Only collections with one of those
+-- audiences are read, and a document outside any collection counts as
+-- 'internal'. The filter holds for every caller, the service role
+-- included, and a search that names no audience fails with
+-- KNOWLEDGE_AUDIENCE_REQUIRED.
+-- The text half matches a chunk that holds any term of the query, in the
+-- chunk's own language, and ranks by cover density. With a query embedding a
+-- text hit needs at least half of the terms. Stop words of every configured
+-- language are dropped from the query first.
+-- Returns a JSON array of {document_id, idx, chunk_id, organization_id,
+-- collection_id, content, context, language, metadata, title, source, score,
+-- similarity}; chunk_id is the document id and idx joined by '#', and organization_id is null for a
+-- system document. similarity is the cosine similarity to the query
+-- embedding, or null when the chunk has no vector of the query's model; a hit
+-- whose similarity is known and below min_similarity is dropped. neighbours
+-- adds to each hit the chunks up to that many places before and after it in
+-- its document, as {idx, chunk_id, content}, at most 5 each way.
+-- text_weight fuses scores instead of ranks when the search has a query
+-- embedding: score is the similarity plus text_weight (0 to 1) times the share
+-- of the query's terms the chunk holds. Rank fusion lets the best text hit
+-- pass a closer vector hit; score fusion keeps the vector order unless the
+-- text difference outweighs the similarity difference.
+-- The custom plan setting lets the planner fold the null
 -- collections parameter, so the collection filter can use its index. A
 -- query embedding needs the model that made it: only chunks of documents
 -- embedded by that model are compared, since vectors of two models live in
@@ -10662,7 +11326,11 @@ create or replace function "better_supabase"."knowledge_search"(
   collections uuid[] default null,
   priority_order boolean default true,
   model text default null,
-  ef_search integer default null
+  ef_search integer default null,
+  audiences text[] default null,
+  min_similarity double precision default null,
+  neighbours integer default 0,
+  text_weight double precision default null
 )
 returns jsonb
 language plpgsql
@@ -10675,9 +11343,14 @@ declare
   previous_scan text := current_setting('hnsw.iterative_scan', true);
   v_candidates integer := least(greatest(knowledge_search.k, 1) * 4, 400);
   v_scopes jsonb := case when jsonb_typeof(knowledge_search.scopes) = 'object' then knowledge_search.scopes -> 'items' else knowledge_search.scopes end;
+  v_neighbours integer := least(greatest(coalesce(knowledge_search.neighbours, 0), 0), 5);
+  v_text_weight double precision := case when knowledge_search.query_embedding is not null and knowledge_search.text_weight is not null then least(greatest(knowledge_search.text_weight, 0), 1) end;
   v_rows jsonb;
   v_ef_search text := current_setting('hnsw.ef_search', true);
 begin
+  if coalesce(cardinality(knowledge_search.audiences), 0) = 0 then
+    raise exception 'a knowledge search names the audiences it answers for' using errcode = '22023', hint = 'KNOWLEDGE_AUDIENCE_REQUIRED';
+  end if;
   if knowledge_search.query_embedding is not null and knowledge_search.model is null then
     raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'KNOWLEDGE_MODEL_REQUIRED';
   end if;
@@ -10686,9 +11359,9 @@ begin
     perform set_config('hnsw.ef_search', least(greatest(knowledge_search.ef_search, 1), 1000)::text, true);
   end if;
   with docs as materialized (
-    select x."id" as id, x."org_id" as doc_tenant, x."title" as title, x."embedding_model" as model, x."chunk_count" as chunks, coalesce((select kc."priority" from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "better_supabase"."knowledge_documents" x
+    select x."id" as id, x."org_id" as doc_tenant, x."title" as title, x."source" as source, x."collection_id" as collection_id, x."embedding_model" as model, x."chunk_count" as chunks, coalesce((select kc."priority" from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "better_supabase"."knowledge_documents" x
     where (x."org_id" = knowledge_search.tenant or x."org_id" is null)
-      and (x."collection_id" is null or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled'))
+      and ((x."collection_id" is null and 'internal' = any(knowledge_search.audiences)) or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled' and kc."audience" = any(knowledge_search.audiences)))
       and (knowledge_search.collections is null or x."collection_id" = any(knowledge_search.collections))
       and (v_scopes is null or exists (
         select 1 from jsonb_array_elements(v_scopes) s
@@ -10703,7 +11376,7 @@ begin
     from "better_supabase"."knowledge_chunks" t
     where knowledge_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = knowledge_search.model
       and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."org_id" = knowledge_search.tenant or x."org_id" is null)
-      and (x."collection_id" is null or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled'))
+      and ((x."collection_id" is null and 'internal' = any(knowledge_search.audiences)) or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled' and kc."audience" = any(knowledge_search.audiences)))
       and (knowledge_search.collections is null or x."collection_id" = any(knowledge_search.collections))
       and (v_scopes is null or exists (
         select 1 from jsonb_array_elements(v_scopes) s
@@ -10729,33 +11402,65 @@ begin
     ) e where (select count(*) from index_hits) < v_candidates
   ),
   vector_ranked as (
-    select h.document_id, h.idx, row_number() over (order by h.distance) as rank from vector_hits h
+    select h.document_id, h.idx, h.distance, row_number() over (order by h.distance, h.document_id, h.idx) as rank from vector_hits h
+  ),
+  terms as materialized (
+    select w.term
+    from unnest(tsvector_to_array(to_tsvector('simple'::regconfig, coalesce(knowledge_search.query_text, '')))) w(term)
+    where w.term !~ '[''\\]'
+      and length(to_tsvector('simple'::regconfig, w.term)) > 0
+  ),
+  queries as materialized (
+    select l.language,
+      to_tsquery(l.config, string_agg('''' || terms.term || '''', ' | ')) as query,
+      array_agg(to_tsquery(l.config, '''' || terms.term || '''')) as term_queries
+    from terms cross join (values ('simple', 'simple'::regconfig)) l(language, config)
+    group by l.language, l.config
   ),
   text_hits as materialized (
-    select t."document_id" as document_id, t."idx" as idx, ts_rank_cd(t."tsv", q) as text_score
-    from "better_supabase"."knowledge_chunks" t, websearch_to_tsquery('simple'::regconfig, knowledge_search.query_text) q
-    where knowledge_search.query_text is not null and t."tsv" @@ q
+    select t."document_id" as document_id, t."idx" as idx, ts_rank_cd(t."tsv", q.query, 1) as text_score,
+      held.terms::double precision / cardinality(q.term_queries) as coverage
+    from "better_supabase"."knowledge_chunks" t join queries q on q.language = t."language"
+    cross join lateral (
+      select count(*) as terms from unnest(q.term_queries) term(query) where t."tsv" @@ term.query
+    ) held
+    where t."tsv" @@ q.query
       and t."document_id" in (select docs.id from docs)
-    order by text_score desc
+      and (knowledge_search.query_embedding is null or held.terms * 2 >= cardinality(q.term_queries))
+    order by text_score desc, document_id, idx
     limit v_candidates
   ),
   text_ranked as (
-    select x.document_id, x.idx, row_number() over (order by x.text_score desc) as rank from text_hits x
+    select x.document_id, x.idx, x.coverage, row_number() over (order by x.text_score desc, x.document_id, x.idx) as rank from text_hits x
   ),
   fused as (
-    select coalesce(v.document_id, x.document_id) as document_id, coalesce(v.idx, x.idx) as idx,
-      coalesce(1.0 / (60 + v.rank), 0) + coalesce(1.0 / (60 + x.rank), 0) as score
+    select coalesce(v.document_id, x.document_id) as document_id, coalesce(v.idx, x.idx) as idx, v.distance, coalesce(x.coverage, 0) as coverage,
+      coalesce(1.0 / (60 + v.rank), 0) + coalesce(1.0 / (60 + x.rank), 0) as rank_score
     from vector_ranked v full join text_ranked x on x.document_id = v.document_id and x.idx = v.idx
-  )
-  select coalesce(jsonb_agg(jsonb_build_object('document_id', r.document_id, 'idx', r.idx, 'chunk_id', r.document_id::text || '#' || r.idx::text, 'organization_id', r.doc_tenant, 'content', r.content, 'metadata', r.metadata, 'title', r.title, 'score', r.score) order by r.rank_priority desc, r.score desc, r.document_id, r.idx), '[]')
-  into v_rows
-  from (
-    select f.document_id, f.idx, t."content" as content, t."metadata" as metadata, docs.title, docs.doc_tenant,
-      case when knowledge_search.priority_order then docs.priority else 0 end as rank_priority, f.score
+  ),
+  scored as (
+    select f.document_id, f.idx, f.rank_score, f.coverage, t."document_id"::text || '#' || t."idx"::text as chunk_id, t."content" as content, t."context" as context, t."language" as language,
+      t."metadata" as metadata, docs.title, docs.source, docs.collection_id, docs.doc_tenant,
+      case when knowledge_search.priority_order then docs.priority else 0 end as rank_priority,
+      case when knowledge_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = knowledge_search.model and docs.model = knowledge_search.model
+        then (1 - coalesce(f.distance, t."embedding" operator(extensions.<=>) knowledge_search.query_embedding))::double precision end as similarity
     from fused f
     join "better_supabase"."knowledge_chunks" t on t."document_id" = f.document_id and t."idx" = f.idx
     join docs on docs.id = f.document_id
-    order by rank_priority desc, f.score desc, f.document_id, f.idx
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('document_id', r.document_id, 'idx', r.idx, 'chunk_id', r.chunk_id, 'organization_id', r.doc_tenant, 'collection_id', r.collection_id, 'content', r.content, 'context', r.context, 'language', r.language, 'metadata', r.metadata, 'title', r.title, 'source', r.source, 'score', r.score, 'similarity', r.similarity)
+    || case when v_neighbours > 0 then jsonb_build_object('neighbours', (
+      select coalesce(jsonb_agg(jsonb_build_object('idx', n."idx", 'chunk_id', n."document_id"::text || '#' || n."idx"::text, 'content', n."content") order by n."idx"), '[]')
+      from "better_supabase"."knowledge_chunks" n
+      where n."document_id" = r.document_id and n."idx" between r.idx - v_neighbours and r.idx + v_neighbours and n."idx" <> r.idx
+    )) else '{}'::jsonb end
+    order by r.rank_priority desc, r.score desc, r.document_id, r.idx), '[]')
+  into v_rows
+  from (
+    select s.*, (case when v_text_weight is null then s.rank_score else coalesce(s.similarity, 0) + v_text_weight * s.coverage end)::double precision as score
+    from scored s
+    where s.similarity is null or s.similarity >= coalesce(knowledge_search.min_similarity, -1)
+    order by s.rank_priority desc, score desc, s.document_id, s.idx
     limit least(greatest(knowledge_search.k, 1), 100)
   ) r;
   if knowledge_search.ef_search is not null then
@@ -10765,8 +11470,8 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) from public, anon;
-grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer, text[], double precision, integer, double precision) from public, anon;
+grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer, text[], double precision, integer, double precision) to authenticated, service_role;
 
 -- How much of the true result the approximate index finds: takes a random
 -- sample of stored chunks as queries, runs the vector part of
@@ -10912,6 +11617,8 @@ grant execute on function "better_supabase"."probe_knowledge_recall"(uuid, integ
 
 -- The chunks of a document still waiting for an embedding, for the worker,
 -- with the md5 of each content it passes back to set_knowledge_embeddings.
+-- content is what the worker embeds: the chunk's context, a blank line and
+-- its content, or the content alone.
 create or replace function "better_supabase"."pending_knowledge_chunks"(document_id uuid, batch integer default 64)
 returns jsonb
 language sql
@@ -10919,7 +11626,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('idx', x."idx", 'content', x."content", 'hash', md5(x."content")) order by x."idx"), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('idx', x."idx", 'content', case when x."context" is null then x."content" else x."context" || E'\n\n' || x."content" end, 'hash', md5(case when x."context" is null then x."content" else x."context" || E'\n\n' || x."content" end)) order by x."idx"), '[]')
   from (
     select * from "better_supabase"."knowledge_chunks" y
     where y."document_id" = pending_knowledge_chunks.document_id and y."embedding" is null
@@ -10967,7 +11674,7 @@ begin
     "embedding_hash" = e.value ->> 'hash'
   from jsonb_array_elements(coalesce(v_items, '[]')) e
   where t."document_id" = set_knowledge_embeddings.document_id and t."idx" = (e.value ->> 'idx')::integer
-    and md5(t."content") = e.value ->> 'hash';
+    and md5(case when t."context" is null then t."content" else t."context" || E'\n\n' || t."content" end) = e.value ->> 'hash';
   select count(*)::integer into v_remaining from "better_supabase"."knowledge_chunks" t
   where t."document_id" = set_knowledge_embeddings.document_id and t."embedding" is null;
   update "better_supabase"."knowledge_documents" x set
@@ -11435,16 +12142,29 @@ create trigger bsb_updated_at before update on "better_supabase"."knowledge_coll
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What knowledge declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_knowledge"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"knowledge","level":3,"operations":{"read":"knowledge.read","write":"knowledge.write","manage":"knowledge.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_knowledge"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_knowledge"() to service_role;
+
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block-data knowledge
--- @bsb-hash sha256:d15776928dc40e5fa4fa7206de46d5979d6ac7d3c20ffd448ca6e15aede3975d
+-- @bsb-hash sha256:d9171447297f9e6ed108a4d70cedd38a4799e0559afcbd52a1956c99df13dd84
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('knowledge', 10, 'managed')
+values ('knowledge', 11, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

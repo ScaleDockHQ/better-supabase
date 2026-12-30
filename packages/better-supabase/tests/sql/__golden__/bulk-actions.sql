@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions
 -- @bsb-block bulk-actions@1 managed
--- @bsb-hash sha256:d4b01cd88eb9f919611f0a743c44f2508ed2aec7bad5c0c8c2c74b770ce71980
+-- @bsb-hash sha256:1316c108906c23be4d8580730e869a88e9180d0715b3bc63e1d51d25e68e0459
 -- One action over many rows: up to a limit in one call with a result per row, and larger sets as a background run on the jobs queue that runs as the user who started it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -237,6 +237,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."bulk_runs" as restri
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What bulk-actions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_bulk_actions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"bulk-actions","level":3,"operations":{"run":"bulk_actions.run"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_bulk_actions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_bulk_actions"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions
 -- @bsb-block-data bulk-actions
@@ -254,7 +267,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions
 -- @bsb-block bulk-actions@1 managed
--- @bsb-hash sha256:0032457e79bfa44cfc109db3c53050272d99f7b504b295b1479397be528f159e
+-- @bsb-hash sha256:4a3e9e307a650eae37801a0f3ea499922d02db35a3bb51d16ee960f4c5fd1c7b
 -- One action over many rows: up to a limit in one call with a result per row, and larger sets as a background run on the jobs queue that runs as the user who started it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -510,6 +523,21 @@ create policy bsb_tenant_scope_delete on "better_supabase"."bulk_runs" as restri
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What bulk-actions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_bulk_actions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"bulk-actions","level":3,"operations":{"run":"bulk_actions.run"},"tables":[
+  {"name":"better_supabase.bulk_runs","table":"\"better_supabase\".\"bulk_runs\"","user":"created_by","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_bulk_actions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_bulk_actions"() to service_role;
+
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions
 -- @bsb-block-data bulk-actions
@@ -527,7 +555,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions
 -- @bsb-block bulk-actions@1 managed
--- @bsb-hash sha256:366a610e7e6097f256a23fda07fb5e5ae942951397de4ec570938a4e796364a4
+-- @bsb-hash sha256:84cc98af994a65ef3371f0a0df33705e5ba68cbe3700f9db4c01ca42aa4caa75
 -- One action over many rows: up to a limit in one call with a result per row, and larger sets as a background run on the jobs queue that runs as the user who started it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -768,6 +796,19 @@ create policy bsb_tenant_scope_delete on "app_private"."bulk_runs" as restrictiv
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What bulk-actions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_bulk_actions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"bulk-actions","level":3,"operations":{"run":"bulk_actions.run"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_bulk_actions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_bulk_actions"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions
 -- @bsb-block-data bulk-actions
@@ -785,7 +826,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions
 -- @bsb-block bulk-actions@1 managed
--- @bsb-hash sha256:7508488712dc00ff403e958ca98fb89a2cfec5f6da302b87e08f8b352a9b4cc9
+-- @bsb-hash sha256:024c99926f0c22aba47261fefd076376a37c3b0fe582614ec4d0dc3f7dfa1bbd
 -- One action over many rows: up to a limit in one call with a result per row, and larger sets as a background run on the jobs queue that runs as the user who started it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1021,6 +1062,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."bulk_runs" as restri
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What bulk-actions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_bulk_actions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"bulk-actions","level":3,"operations":{"run":"bulk_actions.run"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_bulk_actions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_bulk_actions"() to service_role;
+
 -- blocks.bulk-actions.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -1088,7 +1142,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions
 -- @bsb-block bulk-actions@1 managed
--- @bsb-hash sha256:b0f177907c162c7e343f89e90e3877737570e8c35c591d12aed383e09e52a6c6
+-- @bsb-hash sha256:8b689afd947a23f919b1cfa8349099ed2b70d812cc119ae7d81ea9805699fc39
 -- One action over many rows: up to a limit in one call with a result per row, and larger sets as a background run on the jobs queue that runs as the user who started it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1323,6 +1377,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."bulk_runs" as restri
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What bulk-actions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_bulk_actions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"bulk-actions","level":3,"operations":{"run":"bulk_actions.run"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_bulk_actions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_bulk_actions"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions
 -- @bsb-block-data bulk-actions
@@ -1340,7 +1407,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions
 -- @bsb-block bulk-actions@1 managed
--- @bsb-hash sha256:4a1ca76e610f0d3bf5611d8307f25957ac3ee288c2139f9bbef879c84a4b3628
+-- @bsb-hash sha256:517214584fa4f2a9e83341718926ba533ecd27520102337af46ba5d4a187d7a2
 -- One action over many rows: up to a limit in one call with a result per row, and larger sets as a background run on the jobs queue that runs as the user who started it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1575,6 +1642,19 @@ create policy bsb_tenant_scope_update on "better_supabase"."bulk_runs" as restri
 create policy bsb_tenant_scope_delete on "better_supabase"."bulk_runs" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What bulk-actions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_bulk_actions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"bulk-actions","level":3,"operations":{"run":"bulk_actions.run"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_bulk_actions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_bulk_actions"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions

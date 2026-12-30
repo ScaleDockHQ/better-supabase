@@ -213,16 +213,18 @@ export type AgentUntrustedCheck = (
 ) => boolean | PromiseLike<boolean>;
 
 /** The id `authorizeModel` gets: the string itself, or the model's `modelId`. */
-function modelIdOf(model: LanguageModel): string {
+export function modelIdOf(model: LanguageModel): string {
   return typeof model === "string" ? model : model.modelId;
 }
 
-const refused = (modelId: string): DbException =>
-  new DbException(
+/** The forbidden error of a model the app's check refused. */
+export function modelNotAllowed(modelId: string): DbException {
+  return new DbException(
     dbError("forbidden", `The model ${modelId} is not allowed.`, {
       code: "AI_MODEL_NOT_ALLOWED",
     }),
   );
+}
 
 /**
  * Throws a forbidden `DbException` unless `authorize` allows the model; a throw
@@ -239,11 +241,11 @@ export async function assertModelAllowed(
   try {
     allowed = await authorize(modelId, context);
   } catch {
-    throw refused(modelId);
+    throw modelNotAllowed(modelId);
   }
 
   if (allowed !== true) {
-    throw refused(modelId);
+    throw modelNotAllowed(modelId);
   }
 }
 

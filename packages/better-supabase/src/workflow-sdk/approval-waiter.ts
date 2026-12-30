@@ -5,6 +5,7 @@ import { HookNotFoundError } from "workflow/errors";
 
 import type { ApprovalWaiter, ApprovalWakeOptions } from "./approval-wait.ts";
 
+import { sleep } from "../core/sleep.ts";
 import {
   approvalWaiter as workflowApprovalWaiter,
   checkDecision,
@@ -32,6 +33,28 @@ export class ApprovalDecisionInvalidError extends TypeError {
     super("better-supabase: the approval decision does not pass its schema");
     this.name = "ApprovalDecisionInvalidError";
     this.issues = issues;
+  }
+}
+
+/**
+ * Thrown by `wakeOnApproval` when no hook exists yet for a decision made within
+ * `retryMissedForMs`. Let it reach your outbox consumer: the failed attempt
+ * redelivers the event, and the next delivery wakes the run once its hook
+ * exists.
+ */
+export class ApprovalWakeMissedError extends Error {
+  readonly code = "APPROVAL_WAKE_MISSED";
+  readonly requestId: string;
+  readonly token: string;
+
+  constructor(requestId: string, token: string, cause: unknown) {
+    super(
+      `better-supabase: no workflow run waits on approval request ${requestId} yet; deliver the event again`,
+      { cause },
+    );
+    this.name = "ApprovalWakeMissedError";
+    this.requestId = requestId;
+    this.token = token;
   }
 }
 
@@ -75,9 +98,7 @@ export const approvalWaiter: ApprovalWaiter = Object.freeze({
           throw cause;
         }
 
-        await new Promise<void>((resolve) => {
-          setTimeout(resolve, WAKE_RETRY_MS * attempt);
-        });
+        await sleep(WAKE_RETRY_MS * attempt);
       }
     }
   },
@@ -120,13 +141,25 @@ export interface WakeOnApprovalOptions {
   readonly token?: (
     outcome: ApprovalOutcome,
   ) => string | undefined | PromiseLike<string | undefined>;
+  /**
+   * How long after the decision a wake that finds no hook throws
+   * `ApprovalWakeMissedError` instead of being acknowledged, in milliseconds.
+   * Defaults to 30 seconds, which the outbox consumer's backoff covers in five
+   * attempts. `0` acknowledges every missed wake, for a caller nothing
+   * redelivers to.
+   */
+  readonly retryMissedForMs?: number;
 }
 
 /** The part of an outbox event `wakeOnApproval` reads. */
 export interface ApprovalOutcomeEvent {
   readonly type: string;
   readonly payload: unknown;
+  /** When the request was decided: the outbox event's `createdAt`. */
+  readonly createdAt: Temporal.Instant;
 }
+
+const RETRY_MISSED_FOR_MS = 30_000;
 
 /**
  * Wakes the run waiting on an approval request once the approvals module
@@ -135,7 +168,12 @@ export interface ApprovalOutcomeEvent {
  * `approval.cancelled` it calls `waiter.wake(<request id>, outcome)` and
  * returns `true`; other events return `false`. The request id is a random uuid,
  * so only `decide_approval` (and with it the approver check) can end the wait.
- * A wake for a request no run waits on is ignored.
+ *
+ * A wake that finds no hook has two causes: no run waits on the request, or the
+ * run has not reached its hook yet. For a decision younger than
+ * `retryMissedForMs` it throws `ApprovalWakeMissedError`, so the consumer
+ * delivers the event again; after that it is acknowledged. `approval.expired`
+ * is always acknowledged, because the run's own `expiresAt` ends that wait.
  */
 export async function wakeOnApproval(
   event: ApprovalOutcomeEvent,
@@ -177,9 +215,24 @@ export async function wakeOnApproval(
     if (!HookNotFoundError.is(cause)) {
       throw cause;
     }
+
+    if (status !== "expired" && isRecent(event.createdAt, options)) {
+      throw new ApprovalWakeMissedError(requestId, token, cause);
+    }
   }
 
   return true;
+}
+
+// `createdAt` is the database's clock and `Date.now()` the consumer's, so
+// skew between the two moves the window by that much.
+function isRecent(
+  createdAt: Temporal.Instant,
+  options: WakeOnApprovalOptions,
+): boolean {
+  const window = options.retryMissedForMs ?? RETRY_MISSED_FOR_MS;
+
+  return Date.now() - createdAt.epochMilliseconds < window;
 }
 
 /** The fields of an approval event's payload that `wakeOnApproval` reads. */

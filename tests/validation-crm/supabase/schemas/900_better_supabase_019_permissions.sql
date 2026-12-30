@@ -1,6 +1,6 @@
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:84937ca1227f5b70c68fef034d893e85312ecddbdbbbc3c6840adc86101d9b44
+-- @bsb-hash sha256:08cd4acc968372cff7dcbeb6f781a89bf555b06cdb1f88b363fcae8e9c1171cc
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -187,29 +187,33 @@ $$;
 
 -- The permission key an operation (<module>.<action>, or a name in
 -- authorization.operations) checks, after renames and the provider's table.
--- Null for an operation nobody declared, which callers refuse.
+-- Each block's own manifest (block_manifest_<block>) holds its keys. Null for an
+-- operation nobody declared, which callers refuse.
 create or replace function better_supabase.operation_permission (
   op text
 )
   returns text
-  language sql
-  immutable
+  language plpgsql
+  stable
+  security definer
   set search_path = ''
   as $$
-  select case op
-    when 'organizations.delete' then 'organization.delete'
-    when 'organizations.listMembers' then 'members.read'
-    when 'organizations.removeMember' then 'members.remove'
-    when 'organizations.suspendMember' then 'members.remove'
-    when 'organizations.transferOwnership' then 'organization.transfer_ownership'
-    when 'organizations.update' then 'organization.update'
-    when 'organizations.updateRole' then 'members.update_role'
-    when 'permissions.explain' then 'members.read'
-    when 'permissions.listRoles' then 'members.read'
-    when 'permissions.setOverride' then 'roles.manage'
-    when 'teams.manage' then 'teams.manage'
-    when 'teams.read' then 'teams.read'
-  end
+declare
+  v_name text;
+  v_key text;
+begin
+  v_name := 'block_manifest_' || replace(split_part(op, '.', 1), '-', '_');
+  if not exists (
+    select 1 from pg_catalog.pg_proc p
+    where p.pronamespace = 'better_supabase'::regnamespace and p.proname = v_name and p.pronargs = 0
+      and p.proowner = (select o.proowner from pg_catalog.pg_proc o where o.oid = to_regprocedure('better_supabase.operation_permission(text)'))
+  ) then
+    return null;
+  end if;
+  execute pg_catalog.format('select better_supabase.%I() -> ''operations'' ->> $1', v_name)
+    into v_key using substr(op, strpos(op, '.') + 1);
+  return v_key;
+end;
 $$;
 
 -- The roles model (blocks.permissions.roles): each role's permission keys.
@@ -844,3 +848,20 @@ grant execute
 --       keys := '{}'::jsonb;
 --     end if;
 --     return jsonb_set(event, '{claims,permissions}', keys);
+
+-- What permissions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_permissions"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"permissions","level":2,"operations":{"listRoles":"members.read","setOverride":"roles.manage","explain":"members.read"}}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_permissions"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_permissions"() to service_role;

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
--- @bsb-hash sha256:ab7eec35512c2b8b7883be2e9733dc04203ec1cbc3f791f6932a39f6e7172ed8
+-- @bsb-hash sha256:95c8e4c78dc4e3e6202d539edc48d2dcbe4e33b16600162a2c35b30900066584
 -- Typed, versioned templates (system starters and tenant forks) that create records, with merge fields and workflows started on each record they create.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1361,6 +1361,19 @@ create trigger bsb_updated_at before update on "better_supabase"."templates"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What templates declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_templates"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"templates","level":3,"operations":{"read":"templates.read","apply":"templates.apply","manage":"templates.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_templates"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_templates"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block-data templates
@@ -1380,7 +1393,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
--- @bsb-hash sha256:c7aba595987890d71b500a2eee2ac9c6042b144588f4928d4b26bc024b05608a
+-- @bsb-hash sha256:61f100074dba83652e2b68241522d4cdec53139ec5d8a15c54e10ace9770d2bb
 -- Typed, versioned templates (system starters and tenant forks) that create records, with merge fields and workflows started on each record they create.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3319,6 +3332,24 @@ create trigger bsb_updated_at before update on "better_supabase"."template_sched
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What templates declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_templates"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"templates","level":3,"operations":{"read":"templates.read","apply":"templates.apply","manage":"templates.manage"},"tables":[
+  {"name":"better_supabase.templates","table":"\"better_supabase\".\"templates\"","tenant":"tenant_id"},
+  {"name":"better_supabase.template_applications","table":"\"better_supabase\".\"template_applications\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.template_schedules","table":"\"better_supabase\".\"template_schedules\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.template_schedule_runs","table":"\"better_supabase\".\"template_schedule_runs\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_templates"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_templates"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.templates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"template","event_prefix":"template"}');
 
@@ -3341,7 +3372,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
--- @bsb-hash sha256:6d31a04d7ae01269e81cf23501df11218c73d772eaf888f542c19708367c367d
+-- @bsb-hash sha256:41e63662c7d5a2a40761ef7fca080b2ad686a41a173bdf3305cfdde8bbadbe65
 -- Typed, versioned templates (system starters and tenant forks) that create records, with merge fields and workflows started on each record they create.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4706,6 +4737,19 @@ create trigger bsb_updated_at before update on "app_private"."templates"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What templates declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_templates"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"templates","level":3,"operations":{"read":"templates.read","apply":"templates.apply","manage":"templates.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_templates"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_templates"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block-data templates
@@ -4725,7 +4769,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
--- @bsb-hash sha256:61ee077ae7714dfa71081b50faa85f1411e63038519d3af602d83ec64405db79
+-- @bsb-hash sha256:dca16378f839f240b86ed4321ed965e3260f0c94608cd964c99df1203af92b16
 -- Typed, versioned templates (system starters and tenant forks) that create records, with merge fields and workflows started on each record they create.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6085,6 +6129,19 @@ create trigger bsb_updated_at before update on "better_supabase"."templates"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What templates declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_templates"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"templates","level":3,"operations":{"read":"templates.read","apply":"templates.apply","manage":"templates.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_templates"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_templates"() to service_role;
+
 -- blocks.templates.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -6268,7 +6325,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
--- @bsb-hash sha256:70c313e4671ab0cc5a1690ef4426bb3ef877f8f08d523e240b1fbd04cfd26b97
+-- @bsb-hash sha256:f79dd94ebaa3133f523c48c215859acd9f90ab423f3ee7851d68fffd47f64200
 -- Typed, versioned templates (system starters and tenant forks) that create records, with merge fields and workflows started on each record they create.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7623,6 +7680,19 @@ create trigger bsb_updated_at before update on "better_supabase"."templates"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What templates declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_templates"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"templates","level":3,"operations":{"read":"templates.read","apply":"templates.apply","manage":"templates.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_templates"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_templates"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block-data templates
@@ -7642,7 +7712,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
--- @bsb-hash sha256:879261f61f046c349c8c3c5692bb8858fdf12013edba4b8d7126a7177aaa9d4e
+-- @bsb-hash sha256:86349b4c629f775c268673fe41a61b1ff9e4fbb774022a269590c3cf2c6a4b3e
 -- Typed, versioned templates (system starters and tenant forks) that create records, with merge fields and workflows started on each record they create.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9001,6 +9071,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."template_application
 create trigger bsb_updated_at before update on "better_supabase"."templates"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What templates declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_templates"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"templates","level":3,"operations":{"read":"templates.read","apply":"templates.apply","manage":"templates.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_templates"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_templates"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_091_templates.sql
 -- better-supabase module: templates

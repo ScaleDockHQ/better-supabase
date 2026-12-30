@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { StarterWorkflow } from "../../../src/blocks/workflow-editor/starters.ts";
 import type { BlockTransport } from "../../../src/core/block-transport.ts";
 
-import { validateGraph } from "../../../src/blocks/workflow-editor/graph.ts";
+import { validateGraph } from "../../../src/blocks/workflow-editor/graph-validate.ts";
 import {
   DEFAULT_STARTER_WORKFLOWS,
   starterGraph,

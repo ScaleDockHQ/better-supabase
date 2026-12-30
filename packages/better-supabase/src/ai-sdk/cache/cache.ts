@@ -51,7 +51,10 @@ export type CacheMiddlewareOptions = CacheScope & {
   readonly ttl: number;
   /**
    * What the key covers. Defaults to the provider, the model id and the call
-   * options without the abort signal and headers.
+   * options without the abort signal, the headers and the gateway options that
+   * name the caller (`user`, `tags`, `quotaEntityId`, `sessionId`,
+   * `sessionAffinity`, `caching`). The gateway options that choose the model,
+   * the provider or the region stay in the key.
    */
   readonly key?: (call: CacheCall) => unknown;
   /**
@@ -155,18 +158,96 @@ function decode(value: unknown): unknown {
   return out;
 }
 
+/**
+ * The gateway options that name who asked or how the prompt is cached, not what
+ * may answer. Every other option stays in the key, one the gateway adds later
+ * too: `models`, `only`, `order` and `inferenceRegion` choose the model, the
+ * provider and the region, and an answer is shared only under the same choice.
+ */
+const ATTRIBUTION_OPTIONS: ReadonlySet<string> = new Set([
+  "caching",
+  "quotaEntityId",
+  "sessionAffinity",
+  "sessionId",
+  "tags",
+  "user",
+]);
+
 const defaultKey = (call: CacheCall): unknown => {
   const { abortSignal: _signal, headers: _headers, ...params } = call.params;
+  const gateway = params.providerOptions?.["gateway"];
 
-  return { provider: call.model.provider, model: call.model.modelId, params };
+  if (params.providerOptions === undefined || gateway === undefined) {
+    return { provider: call.model.provider, model: call.model.modelId, params };
+  }
+
+  const { gateway: _gateway, ...providerOptions } = params.providerOptions;
+
+  const routing = Object.fromEntries(
+    Object.entries(gateway).filter(([name]) => !ATTRIBUTION_OPTIONS.has(name)),
+  );
+
+  return {
+    provider: call.model.provider,
+    model: call.model.modelId,
+    params: {
+      ...params,
+      // Without a routing option the key is the one of a call with no gateway
+      // options at all.
+      providerOptions:
+        Object.keys(routing).length === 0
+          ? providerOptions
+          : { ...providerOptions, gateway: routing },
+    },
+  };
 };
+
+/** The usage of an answer no model was called for. */
+const NO_USAGE: GenerateResult["usage"] = {
+  inputTokens: { total: 0, noCache: 0, cacheRead: 0, cacheWrite: 0 },
+  outputTokens: { total: 0, text: 0, reasoning: 0 },
+};
+
+type Metadata = GenerateResult["providerMetadata"];
+
+/**
+ * The provider metadata of a replayed answer: the gateway's part names the
+ * first call's generation and cost, which a replay did not cause.
+ */
+function withoutGateway(metadata: Metadata): Metadata {
+  if (metadata?.["gateway"] === undefined) {
+    return metadata;
+  }
+
+  const { gateway: _gateway, ...rest } = metadata;
+
+  return rest;
+}
+
+/**
+ * A cached answer as a replay: no tokens, no cost and no generation id, so a
+ * hit is not metered or billed as a model call.
+ */
+function replayed<T extends { usage?: unknown; providerMetadata?: Metadata }>(
+  value: T,
+): T {
+  return {
+    ...value,
+    ...("usage" in value ? { usage: NO_USAGE } : {}),
+    ...("providerMetadata" in value
+      ? { providerMetadata: withoutGateway(value.providerMetadata) }
+      : {}),
+  };
+}
 
 /**
  * A `wrapLanguageModel` middleware that answers repeated calls from the AI
- * cache block. A cached generation is returned as is, and a cached stream is
- * replayed through `simulateReadableStream`. Calls that end in an error are
- * never cached, and a cache that fails to answer only costs the lookup. It
- * throws a `TypeError` when the options name neither a tenant nor `shared`.
+ * cache block. A cached generation is returned with its content, and a cached
+ * stream is replayed through `simulateReadableStream`. A replay reports no
+ * tokens and no gateway cost or generation id, so a hit is not metered as a
+ * model call. Calls that end in an error are never cached, and a cache that
+ * fails to answer only costs the lookup. It throws a `TypeError` when the
+ * options name neither a tenant nor `shared`.
  */
 export function cacheMiddleware(
   options: CacheMiddlewareOptions,
@@ -241,7 +322,7 @@ export function cacheMiddleware(
 
       if (isRecord(cached)) {
         // SAFETY: the entry was written below from a GenerateResult of this key.
-        return decode(cached) as GenerateResult;
+        return replayed(decode(cached) as GenerateResult);
       }
 
       const result = await call.doGenerate();
@@ -273,7 +354,9 @@ export function cacheMiddleware(
 
         return {
           stream: simulateReadableStream({
-            chunks: parts,
+            chunks: parts.map((part) =>
+              part.type === "finish" ? replayed(part) : part,
+            ),
             initialDelayInMs: options.replay?.initialDelayInMs ?? null,
             chunkDelayInMs: options.replay?.chunkDelayInMs ?? null,
           }),

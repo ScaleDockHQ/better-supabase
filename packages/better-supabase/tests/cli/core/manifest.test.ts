@@ -2,7 +2,7 @@ import { globSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import type { CommandEffect } from "../../../src/cli/core/manifest.ts";
+import type { CommandEffect } from "../../../src/cli/core/command-spec.ts";
 
 import { builtinCommands } from "../../../src/cli/builtin-commands.ts";
 import {

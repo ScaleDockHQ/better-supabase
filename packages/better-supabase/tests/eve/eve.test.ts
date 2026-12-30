@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
-import type { Inbox } from "../../src/blocks/inbox/inbox.ts";
+import type { Inbox } from "../../src/blocks/inbox/contract.ts";
 import type { Knowledge } from "../../src/blocks/knowledge/knowledge.ts";
 import type { Memory } from "../../src/blocks/memory/memory.ts";
 import type { CredentialProvider } from "../../src/credentials/provider.ts";
@@ -559,6 +559,13 @@ function memoryCtx(
 }
 
 describe("supabaseMemory", () => {
+  it("refuses knowledge without the audience its answers are for", () => {
+    // SAFETY: stubs, no method is called.
+    const stub = { memory: {} as Memory, knowledge: {} as Knowledge };
+
+    expect(() => supabaseMemory(stub)).toThrow(/knowledgeAudience/);
+  });
+
   const knowledgeSearch = vi.fn(() =>
     AsyncResult.ok([
       { documentId: "d1", index: 0, title: "Handbook", content: "tea policy" },
@@ -574,6 +581,7 @@ describe("supabaseMemory", () => {
     const provider = supabaseMemory({
       memory: memory as unknown as Memory,
       knowledge,
+      knowledgeAudience: "internal",
       tools: false,
     });
 
@@ -608,6 +616,7 @@ describe("supabaseMemory", () => {
     expect(knowledgeSearch).toHaveBeenCalledWith({
       organizationId: ORG,
       query: "what do I like?",
+      audience: "internal",
       k: 5,
       scopes: [{ scope: "organization" }],
     });
@@ -672,6 +681,7 @@ describe("supabaseMemory", () => {
     const provider = supabaseMemory({
       memory: memory as unknown as Memory,
       knowledge,
+      knowledgeAudience: "internal",
     });
 
     const ctx = { ...memoryCtx(user, "op5"), turn: null };
@@ -959,10 +969,10 @@ describe("eve on the Supabase World", () => {
   it("runs a Workflow spec version the World supports", async () => {
     const require = createRequire(import.meta.url);
     const root = dirname(require.resolve("eve/package.json"));
-    const chunks = join(root, "dist/src/compiled/_chunks");
+    const chunks = join(root, "dist/vendor/_chunks");
     const versions = new Set<number>();
 
-    // eve 1.2 splits the compiled chunks into node and client folders.
+    // eve keeps the Workflow core it bundles in its vendored chunks.
     for (const file of await readdir(chunks, { recursive: true })) {
       if (!file.endsWith(".js")) {
         continue;

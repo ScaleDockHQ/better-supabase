@@ -64,17 +64,6 @@ function list(value: string | true | undefined): string[] {
     : [];
 }
 
-/** A `column=value` argument map of a tag, without bare flags. */
-function textArgs(
-  args: Readonly<Record<string, string | true>>,
-): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(args).flatMap(([key, value]) =>
-      typeof value === "string" ? [[key, value]] : [],
-    ),
-  );
-}
-
 /** A tag that doesn't parse is ignored here, and doctor reports it (BS703). */
 function safely<T>(read: () => T): T | undefined {
   try {
@@ -123,14 +112,22 @@ function withLifecycleTable(
   };
 }
 
-/** The `on` object of block `name` with `entry` for `type`, unless it has one. */
+/**
+ * The `on` object of block `name` with `entry` for `type`, unless it has one or
+ * the block has no default instance. A block the config lists by name has no
+ * entry in `blocks`, so its instance says whether it is installed.
+ */
 function bindOn(
-  blocks: AnyBlocksConfig,
+  { blocks, instances }: Pick<ResolvedConfig, "blocks" | "instances">,
   name: string,
   type: string,
   entry: Record<string, unknown>,
 ): AnyBlocksConfig {
-  const current = blocks[name];
+  const instance = instances[name];
+
+  const current =
+    blocks[name] ?? (instance?.block === name ? instance.config : undefined);
+
   const on = current?.on;
 
   const bound: Record<string, Record<string, unknown>> = Array.isArray(on)
@@ -318,7 +315,7 @@ export function withTableTags(
           .split(",")
           .map((item) => item.trim())
           .filter((item) => item !== "")) {
-          const next = bindOn(blocks, name, type, {});
+          const next = bindOn({ blocks, instances }, name, type, {});
           changed ||= next !== blocks;
           blocks = next;
         }
@@ -488,11 +485,7 @@ export function withTableTags(
 
           changed = true;
         }
-      } else if (
-        tag.name === "audit-reads" ||
-        tag.name === "history" ||
-        tag.name === "lifecycle"
-      ) {
+      } else if (tag.name === "audit-reads" || tag.name === "history") {
         pending.push({
           table: names.has(short) ? short : qualified,
           tag: tag.name,
@@ -593,18 +586,13 @@ export function withTableTags(
       changed = true;
     } else if (tag === "history") {
       const fields = Object.keys(args).filter((key) => args[key] === true);
-      const next = bindOn(blocks, "field-history", type, { fields });
+
+      const next = bindOn({ blocks, instances }, "field-history", type, {
+        fields,
+      });
 
       changed ||= next !== blocks && fields.length > 0;
       blocks = fields.length > 0 ? next : blocks;
-    } else if (tag === "lifecycle") {
-      const entry = textArgs(args);
-
-      if (entry["stage"] !== undefined && entry["pipeline"] !== undefined) {
-        const next = bindOn(blocks, "pipelines", type, entry);
-        changed ||= next !== blocks;
-        blocks = next;
-      }
     }
   }
 
