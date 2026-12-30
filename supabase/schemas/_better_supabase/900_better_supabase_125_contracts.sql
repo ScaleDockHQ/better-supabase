@@ -1,6 +1,6 @@
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:a4ca1cb474de87a7f5ceb8ebb3902e6946f87e8f9e4ef017f9295191c8bdd34f
+-- @bsb-hash sha256:adc923ccf9379df52e4e20d4730ad3252a0bf8d6920e0b0b720bf89fa894a0d1
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2490,6 +2490,12 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', decide_coverage.tenant, 'contracts.manage'), false)) then
     raise exception 'not allowed to decide coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
   end if;
+  if decide_coverage.coverage_id is not null and not exists (
+    select 1 from "better_supabase"."contract_coverages" x
+    where x."id" = decide_coverage.coverage_id and x."tenant_id" = decide_coverage.tenant
+  ) then
+    raise exception 'no such coverage' using errcode = 'P0002', hint = 'COVERAGE_NOT_FOUND';
+  end if;
   insert into "better_supabase"."coverage_decisions" (
     "tenant_id", work_line_type, work_line_id, coverage_id,
     payer_type, payer_id, amount, currency
@@ -2510,6 +2516,8 @@ grant execute
   on function "better_supabase"."decide_coverage"(uuid, text, uuid, uuid, text, text, numeric, text)
   to authenticated, service_role;
 
+-- Changes who pays and how much, so a person does it, as in decide_coverage.
+-- @bsb-human-only
 create or replace function "better_supabase"."redecide_coverage" (
   decision       uuid,
   reason         text,
@@ -2525,6 +2533,9 @@ create or replace function "better_supabase"."redecide_coverage" (
 declare
   _row "better_supabase"."coverage_decisions"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
