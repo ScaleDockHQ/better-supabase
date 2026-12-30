@@ -22,6 +22,7 @@ export function contractsCoverageDecisionsSql(ctx: BlockSqlContext): string {
   const contractAssets = ctx.table("contractAssets");
   const manage = ctx.permission("manage", OPERATIONS["contracts.manage"]);
   const read = ctx.permission("read", OPERATIONS["contracts.read"]);
+  const v = (name: string): string => ctx.col("coverages", name);
 
   const missingDecision = fail(
     "CONTRACT_NOT_FOUND",
@@ -94,6 +95,12 @@ begin
   if not (${SERVICE_CALLER} or ${ctx.scope.can("decide_coverage.tenant", manage)}) then
     ${forbidden("not allowed to decide coverage")}
   end if;
+  if decide_coverage.coverage_id is not null and not exists (
+    select 1 from ${coverages} x
+    where x.${v("id")} = decide_coverage.coverage_id and x.${v("tenant")} = decide_coverage.tenant
+  ) then
+    ${fail("COVERAGE_NOT_FOUND", "no such coverage", "P0002")}
+  end if;
   insert into ${decisions} (
     ${tc}, work_line_type, work_line_id, coverage_id,
     payer_type, payer_id, amount, currency
@@ -107,6 +114,8 @@ end;
 $$;
 ${userGrant(`${ctx.fn("decide_coverage")}(uuid, text, uuid, uuid, text, text, numeric, text)`)}
 
+-- Changes who pays and how much, so a person does it, as in decide_coverage.
+-- @bsb-human-only
 create or replace function ${ctx.fn("redecide_coverage")}(
   decision uuid,
   reason text,
