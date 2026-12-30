@@ -99,4 +99,18 @@ describe("agentTurnOptions", () => {
       gateway: {},
     });
   });
+
+  it("forwards allowFallbackFromFast and handles omitted tools and instructions", () => {
+    const options = agentTurnOptions({
+      gateway: { speed: "fast", allowFallbackFromFast: true },
+    });
+
+    expect(options.tools).toBeUndefined();
+    expect(options.toolOrder).toBeUndefined();
+    expect(options.instructions).toEqual([]);
+    expect(options.providerOptions.gateway).toEqual({
+      speed: "fast",
+      allowFallbackFromFast: true,
+    });
+  });
 });
