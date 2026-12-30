@@ -1,5 +1,82 @@
 # better-supabase
 
+## 0.131.0
+
+### Minor Changes
+
+- [#1601](https://github.com/ScaleDockHQ/better-supabase/pull/1601) [`85c8ce1`](https://github.com/ScaleDockHQ/better-supabase/commit/85c8ce1c861899e94d141cea71dab778fda4fd9f) Thanks [@martijn00](https://github.com/martijn00)! - Speed up AI chat and durable workflow turns and export gateway, message stability, and turn-settings helpers:
+  
+  - Overlap `chats.get` with `models.allowed` and `summarizedHistory` with `options.tools` in `createAssistant`, wire `promptCache.markers` onto `args.tools` and `args.promptCache`, and apply `settleInterruptedToolCalls` and `withStableToolInputs` during history conversion.
+  - Cache `authorizeModel` checks once per model id in `createAgentRuntime` (while still checking models swapped in by `prepareStep`).
+  - Add `record_ai_tool_approvals` in `ai-chat` SQL module version 12 (`approvals.requestAll`) so `aiChatTurnStore` records multiple waiting tool calls in one database round trip with automatic fallback on version 11 schemas.
+  - Export `getStreamFromCursor`, `collectExtrasFromParts`, and `collectStreamSnapshot`, support `extras`, `parts`, and `streams.cursors` on `settleTurn` and `aiChatTurnStore.save`, support `alreadyClaimed` on `claimTurn`, `durableTurn`, and `durableChat`, and let `durableTurn` accept a custom `TurnStore`.
+  - Export `toGatewayInferenceRegion`, `speed`, `allowFallbackFromFast`, and standalone `sessionId` on `gatewayOptions`, plus `settleInterruptedToolCalls`, `withStableToolInputs`, and `agentTurnOptions`.
+
+- [#1591](https://github.com/ScaleDockHQ/better-supabase/pull/1591) [`7189c3c`](https://github.com/ScaleDockHQ/better-supabase/commit/7189c3c876e1e42acd10ab02e6d9886aacbff38f) Thanks [@martijn00](https://github.com/martijn00)! - The invoices block has operations. `better-supabase config operations` and `blockOperations(config)` return `invoices.issue`, `invoices.record_payment`, `invoices.reverse_payment`, `invoices.credit`, `invoices.void` and `invoices.write_off` when the block is installed, and `invoicesOperations()` from `better-supabase/operations` returns them on their own. Issuing, recording a payment and crediting check `invoices.write`; reversing a payment, voiding and writing off check `invoices.manage`. An `idempotencyKey` works when the operation context has `claims`.
+
+- [#1597](https://github.com/ScaleDockHQ/better-supabase/pull/1597) [`1cc21c5`](https://github.com/ScaleDockHQ/better-supabase/commit/1cc21c5a0f80bac64630cdcee92214f1abfab059) Thanks [@martijn00](https://github.com/martijn00)! - An `on=pipelines` table tag now holds a pipelines binding: `@bsb on=pipelines stage=stage_id pipeline=pipeline_id categories.qualified=open categories.won=success`. It takes `stage`, `pipeline`, `entered-at`, `amount`, `currency`, `probability`, `owner`, `scope`, `variant` and `categories.<name>`. It was ignored before when it had any of these keys. An entry with `status`, `stages` or `brands` stays in the config.
+  
+  Breaking: the `@bsb lifecycle` table tag is retired, and `TABLE_FEATURES` and `TableFeature` no longer list `lifecycle`. The tag couldn't hold the categories the `pipelines` block requires, so `better-supabase upgrade` stopped with "categories must map each category to open, success or failure". Write an `on=pipelines` tag instead. Nothing reads a `lifecycle` tag that is left, and doctor BS703 reports it with the replacement.
+
+### Patch Changes
+
+- [#1600](https://github.com/ScaleDockHQ/better-supabase/pull/1600) [`de690c0`](https://github.com/ScaleDockHQ/better-supabase/commit/de690c0d02f7b6542ff54185084b0be2ae246f80) Thanks [@martijn00](https://github.com/martijn00)! - Signed-in users and the service role can run `decide_coverage`, `redecide_coverage` and `change_subscription_quantity` through an `api` schema. The three functions had no grants, so `blocks.contracts.api` and `blocks.subscriptions.api` rendered no wrapper for them, and `contracts.decide_coverage`, `contracts.redecide_coverage` and `subscriptions.change_quantity` failed with "Could not find the function".
+  
+  With the grants they also follow the rules of every other function users can run:
+  
+  - The `anon` role can't run them. The caller still needs `contracts.manage` or `subscriptions.manage`.
+  - A read-only session is refused with `ACTOR_READ_ONLY`.
+  - An agent or OAuth client acting for a user can't run `decide_coverage` and gets `ACTOR_APPROVAL_FORBIDDEN`, as with every function whose name starts with `decide_`.
+  
+  Run `better-supabase upgrade` and generate a migration to get the grants.
+
+- The permission, events and errors that each block operation declares now match its SQL function:
+  
+  - `inventory.receive` checks `inventory.purchase`, `bookings.reserve` checks `bookings.create`, and `assets.transfer`, `assets.assign`, `assets.hold` and `assets.release_hold` check `assets.assign`. They checked the `manage` key of their block. If you grant your own keys to people or agents that run these operations, grant them these keys. The database already asked for the inventory and asset keys. For `bookings.reserve` it also accepts `bookings.manage`, so a role with that key and without `bookings.create` could book before and is now refused when you pass an `authorizer`.
+  - `rentals.check_out` emits `rental.started`, `leases.post_rent` emits `lease.charged` and `contracts.grant_warranty` emits `contract_coverage.activated`. `inventory.count_post`, `contracts.decide_coverage`, `contracts.redecide_coverage` and `subscriptions.change_quantity` list no events, and the subscription operations no longer list `subscription.access_granted` or `subscription.access_revoked`, because their functions record none of these.
+  - `errors` lists hint codes the function raises, such as `RENTAL_STATUS_INVALID` for `rentals.check_out`.
+  
+  `assets.transfer` no longer reports `expectedVersion`, and a call with one no longer fails with "Could not find the function". `transfer_asset` can't check a version, so the value is ignored.
+
+- [#1594](https://github.com/ScaleDockHQ/better-supabase/pull/1594) [`eb5b63f`](https://github.com/ScaleDockHQ/better-supabase/commit/eb5b63f811889b2d6ed4c803bde9909c4ea45a40) Thanks [@martijn00](https://github.com/martijn00)! - Block operations accept an `idempotencyKey`, and `bookings.reserve` works. A call with an `idempotencyKey` failed with "Could not find the function" for every block operation except `inventory.adjust`, because the key was sent to SQL functions without an `idempotency_key` argument. The key now goes to `adjust_stock` only, and works for the other operations when the operation context has `claims`. Without `claims` they ignore the key, so pass `claims` where a retry must not run twice. `bookings.reserve` called `reserve_booking`, which doesn't exist, and now calls `hold_booking`: its input is `service`, `resource`, `starts_at` and `customer`, with `confirm` and `party` optional.
+
+- [#1598](https://github.com/ScaleDockHQ/better-supabase/pull/1598) [`f5fb746`](https://github.com/ScaleDockHQ/better-supabase/commit/f5fb746d635c3b0e3d0d3b32baca8ad0ce92cbc1) Thanks [@martijn00](https://github.com/martijn00)! - A composite block such as `governance` now works in every form of `blocks`. Listed as an object (`{ "block": "governance" }`), next to any other object, or as a key, it made `upgrade`, `add`, `remove` and `config operations` fail with `there is no SQL module "governance"`. A setting on a composite without SQL of its own, such as `schema`, now fails with an error that names the parts to set it on.
+
+- [#1590](https://github.com/ScaleDockHQ/better-supabase/pull/1590) [`20ca69e`](https://github.com/ScaleDockHQ/better-supabase/commit/20ca69e5e9ecc6d74fb011fa1900c5d01702a1f2) Thanks [@martijn00](https://github.com/martijn00)! - `@bsb` table tags that configure a block now work when the config lists every block by name, such as `blocks: ["contacts", "approvals"]`. They were ignored for that form unless `sql` set a default such as `sql.schema`:
+  
+  - `block-table` and `column`: the block's SQL used its own table, `better_supabase.companies` for example, instead of the tagged app table, and doctor didn't check the tagged table.
+  - `subject blocks=tags` and `history`: the block's `on` didn't get the table's record type, so `field-history` kept no history for a table tagged `history`.
+  
+  If your config lists its blocks by name and your schema files hold these tags, run `better-supabase upgrade`, then generate a migration and read it before you apply it. With `block-table`, the block's functions and policies move to the tagged table. Rows the block already wrote to its own table are not copied.
+
+- [#1586](https://github.com/ScaleDockHQ/better-supabase/pull/1586) [`d83f9fa`](https://github.com/ScaleDockHQ/better-supabase/commit/d83f9faec906a0e399f26029ba964844554e7f9d) Thanks [@martijn00](https://github.com/martijn00)! - Purging an organization and exporting its data now cover tables that were left out. **The next purge of an organization deletes its rows in these tables, and an export contains them.** Until now those rows stayed in your database after a purge.
+  
+  - Every table of a second or renamed instance of a block, such as `maintenance_requests` when you install `tasks` again as `facilities`.
+  - Four tables behind an option: `asset_custody` (`custody`) and `asset_holds` (`holds`) of the assets block, `catalog_listings` (`listings`) of the catalog block and `stored_value_products` (`products`) of the stored-value block.
+  
+  A person's own data export now also contains the rows they created or were assigned in a second instance.
+  
+  An organization you purged before this release can still have rows in these tables. Find them by looking for tenant ids that are no longer in your organizations table, and delete them yourself.
+  
+  The four tables grant `service_role` `select` and `delete`, and nothing to `anon` or `authenticated`. `asset_custody`, `asset_holds` and `catalog_listings` now also have row level security enabled. Their functions read and write as before, but a query of your own that reads one of these tables as `authenticated` needs its own grant and policy.
+  
+  Run `better-supabase upgrade`, then generate and apply a migration. If you must keep some of these rows after a purge, copy them before you purge.
+
+- [#1595](https://github.com/ScaleDockHQ/better-supabase/pull/1595) [`e73d713`](https://github.com/ScaleDockHQ/better-supabase/commit/e73d71393299a46a5f0cd3fa2ba2aa90095d332d) Thanks [@martijn00](https://github.com/martijn00)! - Purging an organization and exporting its data now cover six more tables. **The next purge of an organization deletes its rows in these tables, and an export contains them.** Until now those rows stayed in your database after a purge.
+  
+  - `organization_profiles` and `organization_payment_accounts` of the organizations block, which hold the VAT number, the default rate and the IBANs.
+  - `import_refs` and `import_run_issues` of the imports block.
+  - `subject_views` of the share-links block. An export of one record now also contains its views: how often, when and by what kind of viewer. Exports leave out the `viewer` column, so they do not say who looked at the record.
+  - `order_kitchen_stations` of the orders block, with `kitchen` on. A purge that deletes a station no longer needs to ping the kitchen display, so it doesn't.
+  
+  An organization you purged before this release can still have rows in these tables. Find them by looking for tenant ids that are no longer in your organizations table, and delete them yourself.
+  
+  `organization_profiles`, `organization_payment_accounts` and `order_kitchen_stations` also get the restrictive `bsb_tenant_scope_*` policies that other tenant tables have. Members read them as before. If you added a policy of your own that shows these rows to people outside the organization, such as a public page with a VAT number, it stops working: read them through a `security definer` function instead.
+  
+  `blocks.orders.tables.kitchenStations` now needs `options.kitchen`, and mapping it to `null` turns the kitchen off.
+  
+  Run `better-supabase upgrade`, then generate and apply a migration. If you must keep some of these rows after a purge, copy them before you purge.
+
 ## 0.130.0
 
 ### Minor Changes
