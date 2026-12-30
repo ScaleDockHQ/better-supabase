@@ -78,12 +78,42 @@ export interface TurnClaim {
   readonly stopRequested?: boolean;
 }
 
+/** A custom `data-*` UI part collected from a turn's stream. */
+export interface TurnStreamDataPart {
+  readonly type: "data";
+  readonly name: string;
+  readonly id?: string;
+  readonly data: unknown;
+}
+
+/** An unfinished text or reasoning part collected from an interrupted stream. */
+export interface TurnStreamTextPart {
+  readonly type: "text" | "reasoning";
+  readonly text: string;
+}
+
+/**
+ * Stream-only parts collected from UI chunks (`data-*`, `message-metadata`, and
+ * unfinished text/reasoning from a failed pass). Passing `extras` to `save`
+ * lets the store merge them without rereading earlier streams from index 0.
+ */
+export interface TurnStreamExtras {
+  readonly data: readonly TurnStreamDataPart[];
+  readonly metadata: Readonly<Record<string, unknown>>;
+  readonly unfinished: readonly TurnStreamTextPart[];
+}
+
 /** Where the engine keeps the UI chunks of a turn, for what only they carry. */
 export interface TurnStreams {
   /** The engine run that wrote the streams. */
   readonly workflowRunId: string;
   /** The stream namespaces of the turn's passes, in order. */
   readonly streamIds: readonly string[];
+  /**
+   * Optional per-namespace starting stream indices. When set for a namespace,
+   * the store reads from that index instead of rereading from index 0.
+   */
+  readonly cursors?: Readonly<Record<string, number>>;
 }
 
 export interface TurnSaveInput<MESSAGE = unknown> {
@@ -99,6 +129,19 @@ export interface TurnSaveInput<MESSAGE = unknown> {
   /** The store's run id from the claim. */
   readonly runId?: string;
   readonly streams?: TurnStreams;
+  /**
+   * Pre-collected stream extras (`data-*`, `message-metadata`, unfinished
+   * text/reasoning). When passed without `streams`, the store merges them
+   * directly without opening any World stream; when passed with `streams` and
+   * `cursors`, it seeds the accumulator before reading only new chunks.
+   */
+  readonly extras?: TurnStreamExtras;
+  /**
+   * Pre-collected stream parts (`ModelCallStreamPart[]`) for the current pass.
+   * When passed, the store extracts extras from these parts in memory instead
+   * of reading World streams from index 0.
+   */
+  readonly parts?: readonly unknown[];
   /**
    * The stream of a pass that did not finish. The store may read the text of
    * its open step from there.

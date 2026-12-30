@@ -81,11 +81,14 @@ export {
   parseGatewayPolicy,
 } from "./gateway-policy.ts";
 
-export type {
-  GatewayGeoRegion,
-  GatewayHas,
-  GatewayInferenceRegion,
-  GatewayProviderOptions,
+export {
+  type GatewayGeoRegion,
+  type GatewayHas,
+  type GatewayInferenceRegion,
+  type GatewayProviderOptions,
+  type GatewayRegion,
+  type GatewaySpeed,
+  toGatewayInferenceRegion,
 } from "./gateway-provider-options.ts";
 
 export {
@@ -129,9 +132,19 @@ export {
   type TurnStepName,
   type TurnStepOutput,
   type TurnStore,
+  type TurnStreamDataPart,
+  type TurnStreamExtras,
   type TurnStreams,
+  type TurnStreamTextPart,
   type TurnUsage,
 } from "./turn-store.ts";
+
+export {
+  type AgentReasoningEffort,
+  agentTurnSettings,
+  type AgentTurnSettings,
+  type AgentTurnSettingsInput,
+} from "./turn-settings.ts";
 
 export {
   isVirtualModel,
@@ -171,10 +184,13 @@ export {
   DENIED_TOOL_OUTPUT,
   fromUIMessage,
   isUIMessage,
+  settleInterruptedToolCalls,
+  type SettleInterruptedToolCallsOptions,
   toUIMessage,
   toUIMessages,
   type UIMessageSchemas,
   validUIMessages,
+  withStableToolInputs,
 } from "./messages.ts";
 
 export {

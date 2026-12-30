@@ -4,12 +4,37 @@ import type { JSONValue } from "ai";
 export type GatewayGeoRegion = "us" | "eu" | "au" | "jp";
 
 /**
+ * A shorthand region accepted by `toGatewayInferenceRegion` and
+ * `gatewayOptions`.
+ */
+export type GatewayRegion = GatewayGeoRegion | "global";
+
+/**
  * Where the provider runs inference and stores data. `zone` needs a
  * `geoRegion`; `global` (or leaving the option out) lets the gateway pick.
  */
 export type GatewayInferenceRegion =
   | { readonly scope: "zone"; readonly geoRegion: GatewayGeoRegion }
   | { readonly scope: "global" };
+
+/** Speed setting accepted by `gatewayOptions`; `"normal"` omits `speed`. */
+export type GatewaySpeed = "normal" | "fast";
+
+/**
+ * Maps a shorthand region (`"eu"`, `"us"`, `"au"`, `"jp"`, `"global"`) or a
+ * structured inference region to the AI Gateway's `inferenceRegion` object.
+ */
+export function toGatewayInferenceRegion(
+  region: GatewayRegion | GatewayInferenceRegion,
+): GatewayInferenceRegion {
+  if (typeof region !== "string") {
+    return region;
+  }
+
+  return region === "global"
+    ? { scope: "global" }
+    : { scope: "zone", geoRegion: region };
+}
 
 /** A capability or weight-format condition for `has`. */
 export type GatewayHas =
@@ -60,8 +85,12 @@ export interface GatewayProviderOptions {
   };
   /** The entity a quota is tracked against. */
   readonly quotaEntityId?: string;
-  readonly serviceTier?: "flex" | "priority";
+  readonly serviceTier?: "flex" | "priority" | "fast";
   readonly sort?: "cost" | "tps" | "ttft";
+  /** Inference speed tier. */
+  readonly speed?: "fast";
+  /** Whether the gateway may fall back from `speed: "fast"` to standard speed. */
+  readonly allowFallbackFromFast?: boolean;
   /** Tags for reporting and filtering usage. */
   readonly tags?: string[];
   /** The end user spend is attributed to. */
