@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import type { BlockSqlLayout } from "../../src/sql/module-types.ts";
 
+import { moduleContext } from "../../src/sql/module-context.ts";
 import { SQL_MODULES } from "../../src/sql/registry.ts";
-import { renderBlocks } from "../../src/sql/render.ts";
 
 /**
  * Tenant tables that declare no `lifecycle` yet, so the data-lifecycle module
@@ -56,64 +56,48 @@ describe("tenant table lifecycle", () => {
 });
 
 /**
- * `data_lifecycle_tables()` lists a table by name, so a listed table that no
- * migration creates would match an app's own table of that name.
+ * `data_lifecycle_tables()` lists every declared table `hasTable` accepts, by
+ * name, so a table no migration creates would match an app's own table of that
+ * name.
  */
 describe("tables an option creates", () => {
   const CASES = [
     {
       block: "activities",
       option: "recordings",
-      installs: ["organizations", "ai-files", "tasks", "activities"],
-      tables: [
-        "activity_note_actions",
-        "activity_notes",
-        "activity_recordings",
-        "activity_transcript_segments",
-      ],
+      tables: ["recordings", "segments", "notes", "actions"],
       parent: "recordings",
     },
     {
       block: "bookings",
       option: "recurring",
-      installs: ["organizations", "bookings"],
-      tables: ["booking_series"],
+      tables: ["series"],
       parent: "series",
     },
     {
       block: "orders",
       option: "kitchen",
-      installs: ["organizations", "orders"],
-      tables: [
-        "order_kitchen_routes",
-        "order_kitchen_stations",
-        "order_line_preparations",
-      ],
+      tables: ["kitchenStations", "kitchenRoutes", "preparations"],
       parent: "kitchenStations",
     },
   ] as const;
 
-  const listed = (
-    { block, installs, tables }: (typeof CASES)[number],
+  const present = (
+    { block, tables }: (typeof CASES)[number],
     entry: NonNullable<BlockSqlLayout["modules"]>[string],
   ): string[] => {
-    const sql = renderBlocks([...installs, "data-lifecycle"], {
-      modules: { [block]: entry },
-    })
-      .filter((file) => file.module === "data-lifecycle")
-      .map((file) => file.contents)
-      .join("\n");
+    const ctx = moduleContext(block, { modules: { [block]: entry } });
 
-    return tables.filter((table) => sql.includes(`'better_supabase.${table}'`));
+    return tables.filter((table) => ctx.hasTable(table));
   };
 
-  it.each(CASES)("$block lists them only with $option on", (each) => {
-    const on = { [each.option]: true };
+  it.each(CASES)("$block has them only with $option on", (each) => {
+    const options = { [each.option]: true };
 
-    expect(listed(each, { options: on })).toEqual(each.tables);
-    expect(listed(each, {})).toEqual([]);
-    expect(
-      listed(each, { options: on, tables: { [each.parent]: null } }),
-    ).toEqual([]);
+    expect(present(each, { options })).toEqual(each.tables);
+    expect(present(each, {})).toEqual([]);
+    expect(present(each, { options, tables: { [each.parent]: null } })).toEqual(
+      [],
+    );
   });
 });
