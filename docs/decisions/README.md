@@ -813,6 +813,7 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1469](1469-one-prompt-cache-option-and-composable-turn-blocks.md) | `promptCache` is one option on the gateway builder, the assistant, the durable chat and the agent runtimes, backed by byte-stable history; `durableTurn` and `durableChat` are compositions of turn blocks that write through a `TurnStore` contract | accepted | 2026-12-28 |
 | [1470](1470-scope-the-supabase-worlds-run-keys-to-the-tenant.md) | A start key on the Supabase World belongs to the tenant of the start; `workflow_run_keys` is keyed on the tenant and the key | accepted | 2026-12-28 |
 | [1471](1471-name-the-audience-of-a-knowledge-search-and-match-any-term.md) | A knowledge search names the audiences it answers for and SQL enforces them for every caller; text search matches any term per chunk language, hits carry the similarity with an optional floor, text weight, neighbours and chunk context; memory searches a list of namespaces; audit rows leave vectors out | accepted | 2026-12-29 |
+| [1472](1472-faster-ai-turns-and-cache-stable-helpers.md) | Overlap assistant turn reads and tool loading, cache agent model checks per model, batch tool approval writes in ai-chat SQL module version 12, add cursor-based workflow stream snapshots and alreadyClaimed support, and export gateway speed/region, message stability and agentTurnSettings helpers | accepted | 2026-12-30 |
 
 ## Archive
 
