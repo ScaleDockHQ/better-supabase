@@ -359,6 +359,12 @@ export interface McpOptions<
    */
   readonly traceTool?: ToolTracer;
   /**
+   * Observes each JSON-RPC request (`initialize`, `tools/list`, `tools/call`)
+   * with its duration in milliseconds and serialized response byte size. It
+   * only observes; a throw is dropped.
+   */
+  readonly onTiming?: McpTimingHook;
+  /**
    * Whether the caller sees a tool in `tools/list`. A hidden tool is called
    * like an unknown one. Lists are cached per token (`cacheScope: 'private'`).
    */
@@ -367,6 +373,18 @@ export interface McpOptions<
     tool: ToolRef,
   ) => boolean | Promise<boolean>;
 }
+
+/** One latency and payload-size observation from `createMcp`. */
+export interface McpTimingEvent {
+  readonly method: string;
+  readonly tool?: string;
+  readonly durationMs: number;
+  readonly ok: boolean;
+  readonly responseBytes?: number;
+}
+
+/** Observer called after an MCP request finishes; throws are ignored. */
+export type McpTimingHook = (event: McpTimingEvent) => void;
 
 export interface BetterMcp<
   M extends AnyModels,

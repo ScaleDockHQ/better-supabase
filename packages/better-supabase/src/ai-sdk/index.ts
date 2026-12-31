@@ -259,3 +259,11 @@ export type {
   OperationToolsProjection,
   OperationToolsReport,
 } from "./operation.ts";
+
+export type {
+  TurnTimingEvent,
+  TurnTimingHook,
+  TurnTimingPhase,
+} from "./turn-timing.ts";
+
+export type { RunTurnStepOptions } from "./turn-store.ts";

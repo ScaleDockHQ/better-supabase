@@ -43,6 +43,8 @@ export type { ProtocolServer, ServerDescription } from "./protocol.ts";
 export type {
   BetterMcp,
   McpOptions,
+  McpTimingEvent,
+  McpTimingHook,
   McpTool,
   TableOperations,
   ToolAnnotations,

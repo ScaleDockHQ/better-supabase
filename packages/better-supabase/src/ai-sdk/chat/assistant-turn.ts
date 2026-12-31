@@ -22,6 +22,8 @@ import { dbError } from "../../core/errors.ts";
 import { problemResponse } from "../../core/problem.ts";
 import { badRequest } from "../http.ts";
 import { fromUIMessage, toUIMessage } from "../messages.ts";
+import { emitTurnTiming, roundTimingMs } from "../turn-timing.ts";
+import { runRelease } from "../usage.ts";
 import {
   affordable,
   historyOf,
@@ -35,7 +37,6 @@ import {
   buildAssistantTurn,
   chatOf,
   claimAssistantRun,
-  releaseAssistantClaim,
   releaseAssistantRun,
 } from "./assistant-claim.ts";
 import { decide, settle } from "./continuation.ts";
@@ -96,13 +97,36 @@ export function assistantTurns<UI_MESSAGE extends UIMessage = UIMessage>(
     }
   };
 
-  const releaseRun = (
+  const releaseRun = async (
     context: AssistantContext,
     chatId: string,
     streamId: string,
     release: AiRunRelease,
-  ): Promise<void> =>
-    releaseAssistantRun(context, chatId, streamId, release, reportStoreError);
+  ): Promise<void> => {
+    const startedAt = performance.now();
+    let ok = true;
+
+    try {
+      await releaseAssistantRun(
+        context,
+        chatId,
+        streamId,
+        release,
+        (error, write) => {
+          ok = false;
+          reportStoreError(error, write);
+        },
+      );
+    } finally {
+      emitTurnTiming(options.onTurnTiming, {
+        phase: "release",
+        durationMs: roundTimingMs(performance.now() - startedAt),
+        ok,
+        chatId,
+        streamId,
+      });
+    }
+  };
 
   const releaseClaim = (
     context: AssistantContext,
@@ -111,23 +135,18 @@ export function assistantTurns<UI_MESSAGE extends UIMessage = UIMessage>(
     status: AiRunStatus,
     error?: string,
   ): Promise<void> =>
-    releaseAssistantClaim(
-      context,
-      chatId,
-      streamId,
-      status,
-      reportStoreError,
-      error,
-    );
+    releaseRun(context, chatId, streamId, runRelease(status, undefined, error));
 
-  const claimRun = (
+  const claimRun = async (
     context: AssistantContext,
     chat: AiChatRecord,
     model: string,
     continuationOf: string | undefined,
     engine: string | undefined,
-  ): Promise<RunClaim | Response> =>
-    claimAssistantRun(
+  ): Promise<RunClaim | Response> => {
+    const startedAt = performance.now();
+
+    const result = await claimAssistantRun(
       context,
       chat,
       model,
@@ -136,6 +155,23 @@ export function assistantTurns<UI_MESSAGE extends UIMessage = UIMessage>(
       newId,
       reportStoreError,
     );
+
+    emitTurnTiming(options.onTurnTiming, {
+      phase: "claim",
+      durationMs: roundTimingMs(performance.now() - startedAt),
+      ok: !(result instanceof Response),
+      chatId: chat.id,
+      ...(result instanceof Response
+        ? {}
+        : {
+            streamId: result.streamId,
+            ...(result.runId === undefined ? {} : { runId: result.runId }),
+          }),
+      ...(engine === undefined ? {} : { engine }),
+    });
+
+    return result;
+  };
 
   /**
    * Continues the stored answer `messageId` with what `apply` changes on it: an
@@ -233,7 +269,7 @@ export function assistantTurns<UI_MESSAGE extends UIMessage = UIMessage>(
     );
   }
 
-  async function prepare(
+  async function prepareInner(
     value: unknown,
     context: AssistantContext,
     start: AssistantStartOptions = {},
@@ -411,6 +447,33 @@ export function assistantTurns<UI_MESSAGE extends UIMessage = UIMessage>(
       historyOf<UI_MESSAGE>(path.data),
       reportStoreError,
     );
+  }
+
+  async function prepare(
+    value: unknown,
+    context: AssistantContext,
+    start: AssistantStartOptions = {},
+    prepareOptions: AssistantPrepareOptions = {},
+  ): Promise<AssistantTurn<UI_MESSAGE> | Response> {
+    const startedAt = performance.now();
+    const result = await prepareInner(value, context, start, prepareOptions);
+    const engine = prepareOptions.engine;
+
+    emitTurnTiming(options.onTurnTiming, {
+      phase: "prepare",
+      durationMs: roundTimingMs(performance.now() - startedAt),
+      ok: !(result instanceof Response),
+      ...(result instanceof Response
+        ? {}
+        : {
+            chatId: result.chat.id,
+            streamId: result.streamId,
+            ...(result.runId === undefined ? {} : { runId: result.runId }),
+          }),
+      ...(engine === undefined ? {} : { engine }),
+    });
+
+    return result;
   }
 
   return { prepare, releaseRun, releaseClaim };

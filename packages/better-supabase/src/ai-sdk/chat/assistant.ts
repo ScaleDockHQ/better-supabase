@@ -31,6 +31,7 @@ import { resumeFromStore, writeToStore } from "../../streams/tee.ts";
 import { aiErrorMessage, aiErrorToDbError } from "../errors.ts";
 import { getJson, sse } from "../http.ts";
 import { AI_SDK_UI_FORMAT, fromUIMessage } from "../messages.ts";
+import { emitTurnTiming, roundTimingMs } from "../turn-timing.ts";
 import { runRelease, usageOf } from "../usage.ts";
 import { assistantTurns, tenantOf } from "./assistant-turn.ts";
 
@@ -230,6 +231,8 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
             ? "failed"
             : "completed";
 
+        const saveStartedAt = performance.now();
+
         const saved = await context.chats.messages.saveAssistant({
           chatId: chat.id,
           message: fromUIMessage(responseMessage),
@@ -241,6 +244,15 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
             native: responseMessage,
             runId,
           },
+        });
+
+        emitTurnTiming(options.onTurnTiming, {
+          phase: "save",
+          durationMs: roundTimingMs(performance.now() - saveStartedAt),
+          ok: saved.ok,
+          chatId: chat.id,
+          streamId,
+          ...(runId === undefined ? {} : { runId }),
         });
 
         const usage = usageOf({
