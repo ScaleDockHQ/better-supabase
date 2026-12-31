@@ -1,6 +1,6 @@
 -- better-supabase module: orders
 -- @bsb-block orders@7 managed
--- @bsb-hash sha256:1a889f803c11dbe51db857ea8781d834b0d1ff0774c1f0d782698ab956647c4d
+-- @bsb-hash sha256:eb471234eefd92e6d588103b80b3d6b4ab260d908b06bb17b6eed99c8ae6d238
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5136,6 +5136,66 @@ create policy bsb_tenant_scope_delete on "better_supabase"."order_kitchen_statio
   to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create policy bsb_tenant_scope_select on "better_supabase"."order_kitchen_routes"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or
+      "tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.prepare'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."order_kitchen_routes"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."order_kitchen_routes"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."order_kitchen_routes"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."order_line_preparations"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or
+      "tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.prepare'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."order_line_preparations"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."order_line_preparations"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."order_line_preparations"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "carts_tenant_idx" on "better_supabase"."carts" ("tenant_id");
@@ -5218,7 +5278,9 @@ create or replace function better_supabase."block_manifest_orders"()
   {"name":"better_supabase.order_returns","table":"\"better_supabase\".\"order_returns\"","tenant":"tenant_id"},
   {"name":"better_supabase.order_return_lines","table":"\"better_supabase\".\"order_return_lines\"","tenant":"tenant_id"},
   {"name":"better_supabase.order_refunds","table":"\"better_supabase\".\"order_refunds\"","tenant":"tenant_id"},
-  {"name":"better_supabase.order_kitchen_stations","table":"\"better_supabase\".\"order_kitchen_stations\"","tenant":"tenant_id"}
+  {"name":"better_supabase.order_kitchen_stations","table":"\"better_supabase\".\"order_kitchen_stations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.order_kitchen_routes","table":"\"better_supabase\".\"order_kitchen_routes\"","tenant":"tenant_id"},
+  {"name":"better_supabase.order_line_preparations","table":"\"better_supabase\".\"order_line_preparations\"","tenant":"tenant_id"}
 ]}'::jsonb
 $$;
 

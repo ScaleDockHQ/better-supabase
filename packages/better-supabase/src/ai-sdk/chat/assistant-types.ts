@@ -30,6 +30,7 @@ import type {
 } from "../gateway-budget.ts";
 import type { GatewayOptions } from "../gateway-options.ts";
 import type { PromptCache, ResolvedPromptCache } from "../prompt-cache.ts";
+import type { TurnTimingHook } from "../turn-timing.ts";
 import type { AiUsage, UsageStep } from "../usage.ts";
 import type { AssistantContinuation } from "./continuation.ts";
 import type { AssistantSummaryOptions } from "./history.ts";
@@ -298,6 +299,11 @@ export interface AssistantOptions<UI_MESSAGE extends UIMessage = UIMessage> {
    * observes; a throw is dropped.
    */
   readonly onStoreError?: (error: DbError, write: AssistantStoreWrite) => void;
+  /**
+   * Observes the duration of each turn storage phase (`prepare`, `claim`,
+   * `save`, `release`). It only observes; a throw is dropped.
+   */
+  readonly onTurnTiming?: TurnTimingHook;
   /**
    * What the stream is kept for: seconds or a Postgres interval. Defaults to
    * one day.

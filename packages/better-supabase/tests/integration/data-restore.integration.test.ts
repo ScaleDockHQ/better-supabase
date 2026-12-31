@@ -234,6 +234,78 @@ describe.skipIf(!live)("data restore", () => {
     }
   });
 
+  it("restores meter readings in any order", async () => {
+    const s = await BlockSession.open(pool);
+
+    try {
+      await s.install([
+        "organizations",
+        "outbox",
+        "queue",
+        "imports",
+        "assets",
+        "data-lifecycle",
+      ]);
+      const owner = await s.user("owner");
+      const target = await s.organization(owner);
+
+      await s.as(owner);
+
+      const asset = await s.value<{ id: string }>(
+        "better_supabase.create_asset($1, 'vehicle', 'Van 1')",
+        [target],
+      );
+
+      await s.service();
+
+      const table = "better_supabase.asset_meter_readings";
+
+      // The meter was replaced on 2 January. The reading of 3 January comes
+      // before the one that explains it, in the file and by id.
+      const readings = [
+        { value: 100, read_at: "2026-01-01T00:00:00Z", reason: null },
+        { value: 60, read_at: "2026-01-03T00:00:00Z", reason: null },
+        { value: 50, read_at: "2026-01-02T00:00:00Z", reason: "replaced" },
+      ].map((reading, index) => ({
+        id: `00000000-0000-4000-8000-0000000fe${String(index).padStart(3, "0")}`,
+        tenant_id: target,
+        asset_id: asset.id,
+        unit: "km",
+        ...reading,
+      }));
+
+      const report = await createDataImporter({
+        transport: sqlTransport(s.sql),
+      })
+        .restore({
+          organizationId: target,
+          files: [
+            {
+              name: `${table}.ndjson`,
+              text: () =>
+                Promise.resolve(
+                  readings.map((row) => JSON.stringify(row)).join("\n"),
+                ),
+            },
+          ],
+        })
+        .orThrow();
+
+      expect(report.tables.flatMap(({ errors }) => errors)).toEqual([]);
+      expect(report.written).toBe(3);
+
+      await expect(
+        s.rows(
+          `insert into ${table} (tenant_id, asset_id, unit, value, read_at)
+           values ($1, $2, 'km', 10, '2026-01-04')`,
+          [target, asset.id],
+        ),
+      ).rejects.toMatchObject({ hint: "ASSET_METER_DECREASE_REASON" });
+    } finally {
+      await s.close();
+    }
+  });
+
   it("does not overwrite a row that belongs to another organization", async () => {
     const s = await BlockSession.open(pool);
 

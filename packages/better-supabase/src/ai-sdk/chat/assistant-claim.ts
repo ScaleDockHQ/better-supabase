@@ -85,7 +85,7 @@ export async function releaseAssistantRun(
   }
 }
 
-export function releaseAssistantClaim(
+function releaseAssistantClaim(
   context: AssistantContext,
   chatId: string,
   streamId: string,

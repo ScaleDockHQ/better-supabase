@@ -1,0 +1,44 @@
+{
+  "node": "v26.13.1",
+  "platform": "darwin-arm64",
+  "recordedAt": "2026-12-31T00:34:55.955Z",
+  "mode": "in-process",
+  "iterations": 25,
+  "aiTurn": {
+    "roundTripsPerTurn": 7,
+    "totalP50Ms": 0.35,
+    "totalP95Ms": 0.8,
+    "phases": {
+      "prepare": {
+        "p50Ms": 0.04,
+        "p95Ms": 0.1
+      },
+      "claim": {
+        "p50Ms": 0,
+        "p95Ms": 0.01
+      },
+      "save": {
+        "p50Ms": 0.01,
+        "p95Ms": 0.03
+      },
+      "release": {
+        "p50Ms": 0,
+        "p95Ms": 0.01
+      }
+    }
+  },
+  "mcp": {
+    "initialize": {
+      "p50Ms": 0.01,
+      "responseBytes": 167
+    },
+    "toolsList": {
+      "p50Ms": 0.03,
+      "responseBytes": 164
+    },
+    "toolsCall": {
+      "p50Ms": 0.05,
+      "responseBytes": 540
+    }
+  }
+}

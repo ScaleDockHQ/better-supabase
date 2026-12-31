@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@4 managed
--- @bsb-hash sha256:e11dc3cf5447a9623f1c1d89039cd6b61a29e373db54962d76406f23eb80a6b4
+-- @bsb-hash sha256:e3c9a5d19b3c52517f754984d40629051fe9b3fb58b5a8bbc6bb427adfe9e087
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1542,6 +1542,11 @@ as $$
 declare
   v_previous numeric;
 begin
+  -- An import gives a decrease its reason itself, and a restore writes the
+  -- readings of an export in any order.
+  if better_supabase.import_run() is not null then
+    return new;
+  end if;
   select r."value" into v_previous
   from "better_supabase".asset_meter_readings r
   where r."tenant_id" = new."tenant_id" and r."asset_id" = new."asset_id" and r."unit" = new."unit"
@@ -2365,6 +2370,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."asset_assignments" a
 create policy bsb_tenant_scope_delete on "better_supabase"."asset_assignments" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."asset_due_checks" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."asset_due_checks" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."asset_due_checks" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."asset_due_checks" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."asset_vehicles" as restrictive
   for select to public
   using (
@@ -2467,7 +2488,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@4 managed
--- @bsb-hash sha256:bc491e98aff43ead6295b4d4d4d2ea6cc13d13949fb22b1221c6768d7373d76a
+-- @bsb-hash sha256:293329a4c342f537eea4bdcdcfbb86358cad62046e06452b3c86b9bf7072d06b
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4183,6 +4204,11 @@ as $$
 declare
   v_previous numeric;
 begin
+  -- An import gives a decrease its reason itself, and a restore writes the
+  -- readings of an export in any order.
+  if better_supabase.import_run() is not null then
+    return new;
+  end if;
   select r."value" into v_previous
   from "better_supabase".asset_meter_readings r
   where r."tenant_id" = new."tenant_id" and r."asset_id" = new."asset_id" and r."unit" = new."unit"
@@ -5081,6 +5107,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."asset_assignments" a
 create policy bsb_tenant_scope_delete on "better_supabase"."asset_assignments" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."asset_due_checks" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."asset_due_checks" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."asset_due_checks" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."asset_due_checks" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."asset_vehicles" as restrictive
   for select to public
   using (
@@ -5165,8 +5207,11 @@ as $$
   {"name":"better_supabase.asset_locations","table":"\"better_supabase\".\"asset_locations\"","tenant":"tenant_id"},
   {"name":"better_supabase.assets","table":"\"better_supabase\".\"assets\"","user":"created_by","tenant":"tenant_id"},
   {"name":"better_supabase.asset_assignments","table":"\"better_supabase\".\"asset_assignments\"","tenant":"tenant_id"},
+  {"name":"better_supabase.asset_meter_readings","table":"\"better_supabase\".\"asset_meter_readings\"","tenant":"tenant_id"},
+  {"name":"better_supabase.asset_due_checks","table":"\"better_supabase\".\"asset_due_checks\"","tenant":"tenant_id"},
   {"name":"better_supabase.asset_vehicles","table":"\"better_supabase\".\"asset_vehicles\"","tenant":"tenant_id"},
   {"name":"better_supabase.asset_vehicle_reports","table":"\"better_supabase\".\"asset_vehicle_reports\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.asset_identifiers","table":"\"better_supabase\".\"asset_identifiers\"","tenant":"tenant_id"},
   {"name":"better_supabase.asset_depreciations","table":"\"better_supabase\".\"asset_depreciations\"","tenant":"tenant_id"}
 ]}'::jsonb
 $$;
@@ -5194,7 +5239,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@4 managed
--- @bsb-hash sha256:c7a71ec49780034dfce43da0ddb2c9aaa4a44398d524da85e1deb268738f1f62
+-- @bsb-hash sha256:71bc1ffdc8d668f492b76b9348613240f3d1b321735b9df0f94f71a65ad35515
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6740,6 +6785,11 @@ as $$
 declare
   v_previous numeric;
 begin
+  -- An import gives a decrease its reason itself, and a restore writes the
+  -- readings of an export in any order.
+  if better_supabase.import_run() is not null then
+    return new;
+  end if;
   select r."value" into v_previous
   from "app_private".asset_meter_readings r
   where r."tenant_id" = new."tenant_id" and r."asset_id" = new."asset_id" and r."unit" = new."unit"
@@ -7563,6 +7613,22 @@ create policy bsb_tenant_scope_update on "app_private"."asset_assignments" as re
 create policy bsb_tenant_scope_delete on "app_private"."asset_assignments" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."asset_due_checks" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."asset_due_checks" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."asset_due_checks" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."asset_due_checks" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."asset_vehicles" as restrictive
   for select to public
   using (
@@ -7665,7 +7731,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@4 managed
--- @bsb-hash sha256:703833a6448794770b854d5ad8d8719f68cd8fb9bd9c5276cf2258ebe55b6149
+-- @bsb-hash sha256:d7c78e39da0d0bd7b0c2f1f2102c73578c7d6367e690205f4147c8a0e0ffa10a
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9206,6 +9272,11 @@ as $$
 declare
   v_previous numeric;
 begin
+  -- An import gives a decrease its reason itself, and a restore writes the
+  -- readings of an export in any order.
+  if better_supabase.import_run() is not null then
+    return new;
+  end if;
   select r."value" into v_previous
   from "better_supabase".asset_meter_readings r
   where r."tenant_id" = new."tenant_id" and r."asset_id" = new."asset_id" and r."unit" = new."unit"
@@ -10029,6 +10100,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."asset_assignments" a
 create policy bsb_tenant_scope_delete on "better_supabase"."asset_assignments" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."asset_due_checks" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."asset_due_checks" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."asset_due_checks" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."asset_due_checks" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."asset_vehicles" as restrictive
   for select to public
   using (
@@ -10494,7 +10581,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@4 managed
--- @bsb-hash sha256:7c77500d91c1dce64e5791e515bfcf270cded153e6de9c459445db8f5976d3d5
+-- @bsb-hash sha256:b01f3048e623e08de1c7bca687ec7e616776dae2e10cede3fec46c328390c458
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12020,6 +12107,11 @@ as $$
 declare
   v_previous numeric;
 begin
+  -- An import gives a decrease its reason itself, and a restore writes the
+  -- readings of an export in any order.
+  if better_supabase.import_run() is not null then
+    return new;
+  end if;
   select r."value" into v_previous
   from "better_supabase".asset_meter_readings r
   where r."tenant_id" = new."tenant_id" and r."asset_id" = new."asset_id" and r."unit" = new."unit"
@@ -12837,6 +12929,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."asset_assignments" a
 create policy bsb_tenant_scope_delete on "better_supabase"."asset_assignments" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."asset_due_checks" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."asset_due_checks" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."asset_due_checks" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."asset_due_checks" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."asset_vehicles" as restrictive
   for select to public
   using (
@@ -12939,7 +13047,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@4 managed
--- @bsb-hash sha256:1ab7e9455d5033e52889985a6fc309204c12ceb4aa8c6b0a9cf317c6df3effce
+-- @bsb-hash sha256:a23701f64d3d7853dc0fcb5bd7be64ef8de780efcdd31d98a5c30c22e77cd0e7
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14480,6 +14588,11 @@ as $$
 declare
   v_previous numeric;
 begin
+  -- An import gives a decrease its reason itself, and a restore writes the
+  -- readings of an export in any order.
+  if better_supabase.import_run() is not null then
+    return new;
+  end if;
   select r."value" into v_previous
   from "better_supabase".asset_meter_readings r
   where r."org_id" = new."org_id" and r."asset_id" = new."asset_id" and r."unit" = new."unit"
@@ -15301,6 +15414,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."asset_assignments" a
   using ("org_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."asset_assignments" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."asset_due_checks" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."asset_due_checks" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."asset_due_checks" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."asset_due_checks" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."asset_vehicles" as restrictive
