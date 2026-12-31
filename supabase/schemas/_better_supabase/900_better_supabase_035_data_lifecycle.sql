@@ -1,6 +1,6 @@
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:1c52a9606efb35862767be02dcb561a06649bd4fb639d944e299373affbf8869
+-- @bsb-hash sha256:24ed6976815e50244e6fffaf51d5ce871290cd04de23ed2b5f7e2cfd4033f046
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2649,6 +2649,7 @@ create or replace function "better_supabase"."data_lifecycle_tables"()
     ('organization', 'better_supabase.booking_exceptions', '"better_supabase"."booking_exceptions"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.booking_services', '"better_supabase"."booking_services"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.bookings', '"better_supabase"."bookings"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.booking_series', '"better_supabase"."booking_series"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.booking_seats', '"better_supabase"."booking_seats"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.booking_resource_links', '"better_supabase"."booking_resource_links"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.booking_policies', '"better_supabase"."booking_policies"', 'tenant_id', true, '{}'::text[], true),
@@ -2712,6 +2713,8 @@ create or replace function "better_supabase"."data_lifecycle_tables"()
     ('organization', 'better_supabase.order_return_lines', '"better_supabase"."order_return_lines"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.order_refunds', '"better_supabase"."order_refunds"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.order_kitchen_stations', '"better_supabase"."order_kitchen_stations"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.order_kitchen_routes', '"better_supabase"."order_kitchen_routes"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.order_line_preparations', '"better_supabase"."order_line_preparations"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.promotions', '"better_supabase"."promotions"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.promotion_codes', '"better_supabase"."promotion_codes"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.cart_promotion_codes', '"better_supabase"."cart_promotion_codes"', 'tenant_id', true, '{}'::text[], true),
@@ -2781,6 +2784,10 @@ create or replace function "better_supabase"."data_lifecycle_tables"()
     ('organization', 'better_supabase.party_channels', '"better_supabase"."party_channels"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.activities', '"better_supabase"."activities"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.activity_subjects', '"better_supabase"."activity_subjects"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.activity_recordings', '"better_supabase"."activity_recordings"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.activity_transcript_segments', '"better_supabase"."activity_transcript_segments"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.activity_notes', '"better_supabase"."activity_notes"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.activity_note_actions', '"better_supabase"."activity_note_actions"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.quote_alternative_sets', '"better_supabase"."quote_alternative_sets"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.quote_alternatives', '"better_supabase"."quote_alternatives"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.quote_line_groups', '"better_supabase"."quote_line_groups"', 'tenant_id', true, '{}'::text[], true),
@@ -2835,8 +2842,11 @@ create or replace function "better_supabase"."data_lifecycle_tables"()
     ('organization', 'better_supabase.asset_locations', '"better_supabase"."asset_locations"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.assets', '"better_supabase"."assets"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.asset_assignments', '"better_supabase"."asset_assignments"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.asset_meter_readings', '"better_supabase"."asset_meter_readings"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.asset_due_checks', '"better_supabase"."asset_due_checks"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.asset_vehicles', '"better_supabase"."asset_vehicles"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.asset_vehicle_reports', '"better_supabase"."asset_vehicle_reports"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.asset_identifiers', '"better_supabase"."asset_identifiers"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.asset_depreciations', '"better_supabase"."asset_depreciations"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.score_models', '"better_supabase"."score_models"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.score_model_versions', '"better_supabase"."score_model_versions"', 'tenant_id', true, '{}'::text[], true),

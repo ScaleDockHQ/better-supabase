@@ -2347,7 +2347,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:b9db50e36171e22e17bf5027741affbd85e2adbfad9268369f3b47971a6756b0
+-- @bsb-hash sha256:0cdd548ddc6bde6bdc6f8bc062bd9c248069f100bc49568a44af500b94eeb0c4
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4772,8 +4772,11 @@ as $$
     ('organization', 'better_supabase.asset_locations', '"better_supabase"."asset_locations"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.assets', '"better_supabase"."assets"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.asset_assignments', '"better_supabase"."asset_assignments"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.asset_meter_readings', '"better_supabase"."asset_meter_readings"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.asset_due_checks', '"better_supabase"."asset_due_checks"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.asset_vehicles', '"better_supabase"."asset_vehicles"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.asset_vehicle_reports', '"better_supabase"."asset_vehicle_reports"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.asset_identifiers', '"better_supabase"."asset_identifiers"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.asset_depreciations', '"better_supabase"."asset_depreciations"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.score_models', '"better_supabase"."score_models"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.score_model_versions', '"better_supabase"."score_model_versions"', 'tenant_id', true, '{}'::text[], true),

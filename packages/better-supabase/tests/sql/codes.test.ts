@@ -10,9 +10,13 @@ import {
 import { moduleBody } from "../../src/sql/render.ts";
 import { upgradePlan } from "../../src/sql/upgrade.ts";
 
-const upgrade = (module: string, version: number): string => {
+const upgrade = (
+  module: string,
+  version: number,
+  options: Record<string, unknown> = {},
+): string => {
   const [plan] = upgradePlan([{ module, version }], {
-    modules: { [module]: {} },
+    modules: { [module]: { options } },
   });
 
   return plan?.steps.map((step) => step.sql).join("\n") ?? "";
@@ -112,7 +116,10 @@ describe("code checks on block columns", () => {
   it("checks language tags and currencies", () => {
     expect(body("inbox")).toContain(`"bsb_inbox_message_templates_language"`);
     expect(upgrade("inbox", 11)).toContain("not valid");
-    expect(upgrade("activities", 4)).toContain(`set "language" = null`);
+    expect(upgrade("activities", 4, { recordings: true })).toContain(
+      `set "language" = null`,
+    );
+    expect(upgrade("activities", 4)).not.toContain("activity_recordings");
     expect(upgrade("content", 1)).toContain(`"bsb_content_entries_locale"`);
     expect(upgrade("document-templates", 1)).toContain(
       `"bsb_rendered_documents_language"`,

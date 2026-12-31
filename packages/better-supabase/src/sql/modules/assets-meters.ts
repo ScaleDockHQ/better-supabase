@@ -46,6 +46,11 @@ as $$
 declare
   v_previous numeric;
 begin
+  -- An import gives a decrease its reason itself, and a restore writes the
+  -- readings of an export in any order.
+  if ${ctx.importing()} then
+    return new;
+  end if;
   select r."value" into v_previous
   from ${readings} r
   where r.${r("tenant")} = new.${r("tenant")} and r.${r("asset")} = new.${r("asset")} and r.${r("unit")} = new.${r("unit")}

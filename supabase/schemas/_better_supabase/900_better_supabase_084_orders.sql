@@ -1,6 +1,6 @@
 -- better-supabase module: orders
 -- @bsb-block orders@7 managed
--- @bsb-hash sha256:13e44974b04e5a84506a60ae3e4e1f85320a8e68401b469eba010d355aba5f37
+-- @bsb-hash sha256:f15ed9ed807d300960410b8852151eeb8ba67e1220c03ea73021a91c6bd61963
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5131,6 +5131,66 @@ create policy bsb_tenant_scope_update on "better_supabase"."order_kitchen_statio
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create policy bsb_tenant_scope_delete on "better_supabase"."order_kitchen_stations"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."order_kitchen_routes"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or
+      "tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.prepare'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."order_kitchen_routes"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."order_kitchen_routes"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."order_kitchen_routes"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."order_line_preparations"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or
+      "tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.prepare'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."order_line_preparations"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."order_line_preparations"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."order_line_preparations"
   as restrictive
   for delete
   to public

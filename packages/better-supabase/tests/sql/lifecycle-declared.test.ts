@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import type { BlockSqlLayout } from "../../src/sql/module-types.ts";
+
+import { moduleContext } from "../../src/sql/module-context.ts";
 import { SQL_MODULES } from "../../src/sql/registry.ts";
 
 /**
@@ -23,22 +26,12 @@ const UNDECLARED = [
   "calendar.grants",
   "calendar.rules",
   "calendar.recurrenceDates",
-  "bookings.series",
-  "orders.kitchenRoutes",
-  "orders.preparations",
-  "activities.recordings",
-  "activities.segments",
-  "activities.notes",
-  "activities.actions",
   "hiring.interviewers",
   "hiring.scorecardScores",
   "security-events.streams",
   "leave.balances",
   "vercel-marketplace.installations",
   "vercel-marketplace.resources",
-  "assets.meterReadings",
-  "assets.dueChecks",
-  "assets.identifiers",
   "expenses.expenses",
 ];
 
@@ -59,5 +52,52 @@ function undeclared(): string[] {
 describe("tenant table lifecycle", () => {
   it("every tenant table declares its lifecycle or is listed", () => {
     expect(undeclared()).toEqual(UNDECLARED);
+  });
+});
+
+/**
+ * `data_lifecycle_tables()` lists every declared table `hasTable` accepts, by
+ * name, so a table no migration creates would match an app's own table of that
+ * name.
+ */
+describe("tables an option creates", () => {
+  const CASES = [
+    {
+      block: "activities",
+      option: "recordings",
+      tables: ["recordings", "segments", "notes", "actions"],
+      parent: "recordings",
+    },
+    {
+      block: "bookings",
+      option: "recurring",
+      tables: ["series"],
+      parent: "series",
+    },
+    {
+      block: "orders",
+      option: "kitchen",
+      tables: ["kitchenStations", "kitchenRoutes", "preparations"],
+      parent: "kitchenStations",
+    },
+  ] as const;
+
+  const present = (
+    { block, tables }: (typeof CASES)[number],
+    entry: NonNullable<BlockSqlLayout["modules"]>[string],
+  ): string[] => {
+    const ctx = moduleContext(block, { modules: { [block]: entry } });
+
+    return tables.filter((table) => ctx.hasTable(table));
+  };
+
+  it.each(CASES)("$block has them only with $option on", (each) => {
+    const options = { [each.option]: true };
+
+    expect(present(each, { options })).toEqual(each.tables);
+    expect(present(each, {})).toEqual([]);
+    expect(present(each, { options, tables: { [each.parent]: null } })).toEqual(
+      [],
+    );
   });
 });

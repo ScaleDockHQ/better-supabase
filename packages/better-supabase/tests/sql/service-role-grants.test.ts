@@ -82,27 +82,15 @@ const TENANT_COLUMNS: readonly string[] = ["tenant_id", "organization_id"];
 
 /**
  * Tables with a tenant column that `data_lifecycle_tables()` leaves out, so an
- * organization's export misses their rows. A cascade reason holds only while
- * the parent is purged. A table whose rows would stay after a purge declares a
- * `lifecycle` instead of an entry here.
+ * organization's export misses their rows. A table that holds an organization's
+ * own data declares a `lifecycle` instead of an entry here, also when a cascade
+ * already deletes its rows.
  */
 const UNLISTED: Readonly<Record<string, string>> = {
   // The deletion's own records.
   "better_supabase.data_exports": "forget_data_exports drops expired exports",
   "better_supabase.legal_holds": "an active hold refuses the purge",
   "better_supabase.organization_deletions": "records that the purge ran",
-  // Deleted with a parent row that the purge deletes, but not exported.
-  "better_supabase.activity_note_actions": "cascades from activities",
-  "better_supabase.activity_notes": "cascades from activities",
-  "better_supabase.activity_recordings": "cascades from activities",
-  "better_supabase.activity_transcript_segments":
-    "cascades from activity_recordings",
-  "better_supabase.asset_due_checks": "cascades from assets",
-  "better_supabase.asset_identifiers": "cascades from assets",
-  "better_supabase.asset_meter_readings": "cascades from assets",
-  "better_supabase.booking_series": "cascades from booking_resources",
-  "better_supabase.order_kitchen_routes": "cascades from products",
-  "better_supabase.order_line_preparations": "cascades from orders",
   // Settings and logs of the platform and the workflow engine.
   "better_supabase.rate_limit_rules": "limits written through set_rate_limit",
   "workflow.eve_sessions": "a copy of the engine's sessions",

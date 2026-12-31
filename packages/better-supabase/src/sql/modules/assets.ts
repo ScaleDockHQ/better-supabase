@@ -392,6 +392,7 @@ const NAMES: BlockSqlNames = {
       name: "asset_meter_readings",
       app: {},
       optionalTable: true,
+      lifecycle: { tenant: "tenant", export: true },
       columns: {
         id: "id",
         tenant: "tenant_id",
@@ -407,6 +408,7 @@ const NAMES: BlockSqlNames = {
       name: "asset_due_checks",
       app: {},
       optionalTable: true,
+      lifecycle: { tenant: "tenant", export: true },
       columns: {
         id: "id",
         tenant: "tenant_id",
@@ -465,6 +467,7 @@ const NAMES: BlockSqlNames = {
       name: "asset_identifiers",
       app: {},
       optionalTable: true,
+      lifecycle: { tenant: "tenant", export: true },
       columns: {
         id: "id",
         tenant: "tenant_id",
