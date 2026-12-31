@@ -31,7 +31,6 @@ import {
   emitDecision,
 } from "../core/decision.ts";
 import { dbError } from "../core/errors.ts";
-import { jsonResponse } from "../core/json.ts";
 import { methodNotAllowed, problemResponse } from "../core/problem.ts";
 import { validate } from "../core/standard.ts";
 import { boundedTtlCache } from "../core/ttl-cache.ts";
@@ -107,6 +106,8 @@ export type { TableOperations } from "./table-tools.ts";
 export type {
   BetterMcp,
   McpOptions,
+  McpTimingEvent,
+  McpTimingHook,
   McpTool,
   ToolContext,
   ToolDecision,
@@ -956,12 +957,25 @@ export function createMcp<
     const toolContext = (): ToolContext<M, F, E, C, P, B> =>
       withExtra(ctx, { request, signal: request.signal });
 
-    const reply = (result: object): Response =>
-      jsonResponse({
+    const startedAt = performance.now();
+    let responseBytes: number | undefined;
+
+    const reply = (result: object): Response => {
+      const payload = {
         jsonrpc: "2.0",
         id: message.id,
         result: modern ? modernResult(result, description) : result,
+      };
+
+      const body = JSON.stringify(payload);
+
+      responseBytes = new TextEncoder().encode(body).byteLength;
+
+      return new Response(body, {
+        status: 200,
+        headers: { "content-type": "application/json" },
       });
+    };
 
     const notFound = (): Response =>
       rpcError(
@@ -973,171 +987,203 @@ export function createMcp<
 
     const cache = modern ? { ttlMs: LIST_TTL_MS, cacheScope: "private" } : {};
 
-    switch (message.method) {
-      case "server/discover": {
-        return reply(discoverResult(description, views.capabilities));
-      }
-
-      case "initialize": {
-        return modern
-          ? notFound()
-          : reply(
-              initializeResult(
-                message.params?.["protocolVersion"],
-                description,
-                views.capabilities,
-              ),
-            );
-      }
-
-      case "ping": {
-        return modern ? notFound() : reply({});
-      }
-
-      case "tools/list": {
-        // A request without the header is on 2025-03-26, the revision before
-        // the header existed.
-        const tools = await visibleTools(
-          toolContext,
-          schemaTargetFor(
-            modern ? MCP_PROTOCOL_VERSION : (header ?? "2025-03-26"),
-          ),
-        );
-
-        return reply({
-          // A tool for views only is no use to a client that says it has none.
-          // Older revisions don't repeat the client's capabilities.
-          tools:
-            modern && !rendersViews(message.params)
-              ? tools.filter((tool) => !isViewOnly(tool))
-              : tools,
-          ...cache,
-        });
-      }
-
-      case "resources/list": {
-        return hasViews
-          ? reply({ resources: views.list(), ...cache })
-          : notFound();
-      }
-
-      case "resources/read": {
-        if (!hasViews) {
-          return notFound();
+    const dispatch = async (): Promise<Response> => {
+      switch (message.method) {
+        case "server/discover": {
+          return reply(discoverResult(description, views.capabilities));
         }
 
-        const uri = message.params?.["uri"];
-        const contents = views.read(uri);
-
-        return contents === undefined
-          ? rpcError(
-              message.id,
-              modern ? INVALID_PARAMS : RESOURCE_NOT_FOUND,
-              "Resource not found",
-              200,
-              { uri },
-            )
-          : reply({ contents, ...cache });
-      }
-
-      case "tools/call": {
-        const name = message.params?.["name"];
-        const entry = typeof name === "string" ? registry.get(name) : undefined;
-        const meta = message.params?.["_meta"];
-        const args = message.params?.["arguments"];
-
-        const held: ApprovalCall | undefined =
-          elicitor && modern && entry
-            ? {
-                tool: entry.info.name,
-                args,
-                resource: urls.resource(request),
-                context: contextOf(ctx.db),
-              }
-            : undefined;
-
-        const resumed =
-          elicitor && held
-            ? await elicitor.resume(
-                held,
-                message.params?.["requestState"],
-                message.params?.["inputResponses"],
-              )
-            : undefined;
-
-        if (resumed?.kind === "refused" || resumed?.kind === "declined") {
-          const error = resumeError(resumed.kind, entry?.info.name ?? "");
-
-          decide(
-            toolContext(),
-            entry?.info.name ?? "",
-            entry?.permission,
-            "denied",
-            error.message,
-          );
-
-          return resumed.kind === "declined"
-            ? reply(failure(error))
-            : rpcError(message.id, INVALID_PARAMS, error.message, 200, {
-                reason: "invalid_request_state",
-              });
-        }
-
-        const resume =
-          resumed?.kind === "resume" ? resumed.approval : approvalOf(meta);
-
-        const context =
-          resume === undefined
-            ? toolContext()
-            : withExtra(
-                await server.context(request, {
-                  cookies: options.cookies ?? false,
-                  approval: resume,
-                }),
-                { request, signal: request.signal },
+        case "initialize": {
+          return modern
+            ? notFound()
+            : reply(
+                initializeResult(
+                  message.params?.["protocolVersion"],
+                  description,
+                  views.capabilities,
+                ),
               );
-
-        if (!entry || !(await isVisible(entry, context))) {
-          return rpcError(
-            message.id,
-            INVALID_PARAMS,
-            `Unknown tool ${JSON.stringify(name)}`,
-          );
         }
 
-        const outcome = await invoke(entry.info.name, args, context, false);
+        case "ping": {
+          return modern ? notFound() : reply({});
+        }
 
-        if (!isRefusal(outcome)) {
-          const pending = held && pendingApproval(held.tool, outcome);
+        case "tools/list": {
+          // A request without the header is on 2025-03-26, the revision before
+          // the header existed.
+          const tools = await visibleTools(
+            toolContext,
+            schemaTargetFor(
+              modern ? MCP_PROTOCOL_VERSION : (header ?? "2025-03-26"),
+            ),
+          );
 
-          const asked =
-            elicitor && held && pending
-              ? await elicitor.request(
+          return reply({
+            // A tool for views only is no use to a client that says it has none.
+            // Older revisions don't repeat the client's capabilities.
+            tools:
+              modern && !rendersViews(message.params)
+                ? tools.filter((tool) => !isViewOnly(tool))
+                : tools,
+            ...cache,
+          });
+        }
+
+        case "resources/list": {
+          return hasViews
+            ? reply({ resources: views.list(), ...cache })
+            : notFound();
+        }
+
+        case "resources/read": {
+          if (!hasViews) {
+            return notFound();
+          }
+
+          const uri = message.params?.["uri"];
+          const contents = views.read(uri);
+
+          return contents === undefined
+            ? rpcError(
+                message.id,
+                modern ? INVALID_PARAMS : RESOURCE_NOT_FOUND,
+                "Resource not found",
+                200,
+                { uri },
+              )
+            : reply({ contents, ...cache });
+        }
+
+        case "tools/call": {
+          const name = message.params?.["name"];
+
+          const entry =
+            typeof name === "string" ? registry.get(name) : undefined;
+
+          const meta = message.params?.["_meta"];
+          const args = message.params?.["arguments"];
+
+          const held: ApprovalCall | undefined =
+            elicitor && modern && entry
+              ? {
+                  tool: entry.info.name,
+                  args,
+                  resource: urls.resource(request),
+                  context: contextOf(ctx.db),
+                }
+              : undefined;
+
+          const resumed =
+            elicitor && held
+              ? await elicitor.resume(
                   held,
-                  pending,
-                  isObject(meta) ? meta[META_CAPABILITIES] : undefined,
+                  message.params?.["requestState"],
+                  message.params?.["inputResponses"],
                 )
               : undefined;
 
-          return reply(asked ?? outcome);
+          if (resumed?.kind === "refused" || resumed?.kind === "declined") {
+            const error = resumeError(resumed.kind, entry?.info.name ?? "");
+
+            decide(
+              toolContext(),
+              entry?.info.name ?? "",
+              entry?.permission,
+              "denied",
+              error.message,
+            );
+
+            return resumed.kind === "declined"
+              ? reply(failure(error))
+              : rpcError(message.id, INVALID_PARAMS, error.message, 200, {
+                  reason: "invalid_request_state",
+                });
+          }
+
+          const resume =
+            resumed?.kind === "resume" ? resumed.approval : approvalOf(meta);
+
+          const context =
+            resume === undefined
+              ? toolContext()
+              : withExtra(
+                  await server.context(request, {
+                    cookies: options.cookies ?? false,
+                    approval: resume,
+                  }),
+                  { request, signal: request.signal },
+                );
+
+          if (!entry || !(await isVisible(entry, context))) {
+            return rpcError(
+              message.id,
+              INVALID_PARAMS,
+              `Unknown tool ${JSON.stringify(name)}`,
+            );
+          }
+
+          const outcome = await invoke(entry.info.name, args, context, false);
+
+          if (!isRefusal(outcome)) {
+            const pending = held && pendingApproval(held.tool, outcome);
+
+            const asked =
+              elicitor && held && pending
+                ? await elicitor.request(
+                    held,
+                    pending,
+                    isObject(meta) ? meta[META_CAPABILITIES] : undefined,
+                  )
+                : undefined;
+
+            return reply(asked ?? outcome);
+          }
+
+          if (outcome.scopes.length > 0) {
+            return forbidden(
+              request,
+              outcome.refusal,
+              outcome.scopes,
+              message.id,
+            );
+          }
+
+          return reply(failure(dbError("forbidden", outcome.refusal)));
         }
 
-        if (outcome.scopes.length > 0) {
-          return forbidden(
-            request,
-            outcome.refusal,
-            outcome.scopes,
-            message.id,
-          );
+        default: {
+          return notFound();
         }
-
-        return reply(failure(dbError("forbidden", outcome.refusal)));
       }
+    };
 
-      default: {
-        return notFound();
+    const response = await dispatch();
+
+    if (options.onTiming !== undefined) {
+      const toolParam =
+        message.method === "tools/call" &&
+        typeof message.params?.["name"] === "string"
+          ? message.params["name"]
+          : undefined;
+
+      try {
+        options.onTiming({
+          method: message.method,
+          ...(toolParam === undefined ? {} : { tool: toolParam }),
+          durationMs: Math.max(
+            0,
+            Math.round((performance.now() - startedAt) * 100) / 100,
+          ),
+          ok: response.status >= 200 && response.status < 400,
+          ...(responseBytes === undefined ? {} : { responseBytes }),
+        });
+      } catch {
+        // Timing hooks only observe and never change a response.
       }
     }
+
+    return response;
   };
 
   const metadata = (request: Request): Response =>

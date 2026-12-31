@@ -12,6 +12,10 @@
  * itself against it and a workflow file can import it.
  */
 
+import type { TurnTimingHook, TurnTimingPhase } from "./turn-timing.ts";
+
+import { emitTurnTiming, roundTimingMs } from "./turn-timing.ts";
+
 /** How a saved answer ended. */
 export type TurnMessageStatus = "complete" | "aborted" | "error";
 
@@ -266,14 +270,26 @@ export function turnStepCalls<MESSAGE>(
   };
 }
 
+/** Options for `runTurnStep`, such as timing observation. */
+export interface RunTurnStepOptions {
+  readonly onTurnTiming?: TurnTimingHook;
+}
+
+const TIMED_STEPS: Readonly<Partial<Record<TurnStepName, TurnTimingPhase>>> = {
+  claim: "claim",
+  save: "save",
+  release: "release",
+};
+
 /**
  * Runs the store call a turn block asked for. Call it from the one `"use step"`
  * function of the workflow, so the engine records and retries it.
  */
-export function runTurnStep<K extends TurnStepName, MESSAGE = unknown>(
+export async function runTurnStep<K extends TurnStepName, MESSAGE = unknown>(
   store: TurnStore<MESSAGE>,
   name: K,
   input: TurnStepInput<K, MESSAGE>,
+  options?: RunTurnStepOptions,
 ): Promise<TurnStepOutput<K>> {
   const calls: TurnStepCalls<MESSAGE> = turnStepCalls(store);
 
@@ -283,5 +299,33 @@ export function runTurnStep<K extends TurnStepName, MESSAGE = unknown>(
     input: TurnStepInput<K, MESSAGE>,
   ) => Promise<TurnStepOutput<K>>;
 
-  return call(input);
+  const phase = TIMED_STEPS[name];
+
+  if (phase === undefined || options?.onTurnTiming === undefined) {
+    return call(input);
+  }
+
+  const startedAt = performance.now();
+  let ok = true;
+
+  try {
+    return await call(input);
+  } catch (error) {
+    ok = false;
+    throw error;
+  } finally {
+    const streamId = "streamId" in input ? input.streamId : undefined;
+    const runId = "runId" in input ? input.runId : undefined;
+    const engine = "engine" in input ? input.engine : undefined;
+
+    emitTurnTiming(options.onTurnTiming, {
+      phase,
+      durationMs: roundTimingMs(performance.now() - startedAt),
+      ok,
+      chatId: input.threadId,
+      ...(streamId === undefined ? {} : { streamId }),
+      ...(runId === undefined ? {} : { runId }),
+      ...(engine === undefined ? {} : { engine }),
+    });
+  }
 }
