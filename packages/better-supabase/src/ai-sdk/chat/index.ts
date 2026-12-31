@@ -19,6 +19,12 @@ export type {
   AssistantValidation,
 } from "./assistant-types.ts";
 
+export type {
+  TurnTimingEvent,
+  TurnTimingHook,
+  TurnTimingPhase,
+} from "../turn-timing.ts";
+
 export { assistantMetadata, createAssistant } from "./assistant.ts";
 
 export {

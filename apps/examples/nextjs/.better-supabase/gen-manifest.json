@@ -1418,7 +1418,7 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_073_bookings.sql",
-      "hash": "sha256:da5a774e05ecfaf985accbe9d8fcace47c4127fcd4e6f21596a233be8812c7b7",
+      "hash": "sha256:5398e28729cd8db6f925701f144473534cee5d6d6b5f2e7758238d8fc5ae000d",
       "task": "sql"
     },
     {
@@ -1468,7 +1468,7 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_084_orders.sql",
-      "hash": "sha256:8322d04e594e13d1c07c7b1f2fdef86796f9797beb20984f81ffdf59f9157a3e",
+      "hash": "sha256:c249c4c36c6b748e88890b17c568b9cf72f5c93cd8d16572e1c5003eba642925",
       "task": "sql"
     },
     {
@@ -1543,7 +1543,7 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_094_activities.sql",
-      "hash": "sha256:05e1bcea12ffa8b9c84f7b4704afef6c5c582867c7ed7e6e6d2e4251839252dd",
+      "hash": "sha256:3870e4ad24ae9a1afe5be1b8527986577a111b65a0ed0a7f0d90e624f956a96f",
       "task": "sql"
     },
     {
@@ -1618,7 +1618,7 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_114_assets.sql",
-      "hash": "sha256:243d34aa06f83e8425c24bbb93df0485379f58a938226697c84a5af5fad27853",
+      "hash": "sha256:70d0f5f7750370c5a38ed7ec3a1bad9607a414ffbfd9b6687e0bb43675d11389",
       "task": "sql"
     },
     {
@@ -2518,12 +2518,12 @@
     },
     {
       "path": "src/lib/supabase/contract.json",
-      "hash": "sha256:24fdb6743c48513a31e40545aee434eb7767ef439ce148f7c38dd0bb021459aa",
+      "hash": "sha256:d17490ea94e03ea591d944ce37c5b3e19dcb41ff6a5a9fee5c43ba6d765dd3a9",
       "task": "types"
     },
     {
       "path": "src/lib/supabase/contract.objects.json",
-      "hash": "sha256:28beff9f6be037b57baea5da73c4ea8e7644e66f28d3fa6e09e4daadf7ea85e5",
+      "hash": "sha256:36648f5d57d9e39e92170bd21239547d91eedd30d1668235bb932d640d16060a",
       "task": "types"
     },
     {

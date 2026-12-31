@@ -90,6 +90,80 @@ const STANDALONE_ROWS = [
    values ($1, 'purge_test', '1', 'user', 'purge-test')`,
 ] as const;
 
+/** Tables a cascade would clear anyway, which an export still has to list. */
+const CASCADED_TABLES = [
+  "better_supabase.activity_note_actions",
+  "better_supabase.activity_notes",
+  "better_supabase.activity_recordings",
+  "better_supabase.activity_transcript_segments",
+  "better_supabase.asset_due_checks",
+  "better_supabase.asset_identifiers",
+  "better_supabase.asset_meter_readings",
+  "better_supabase.booking_series",
+  "better_supabase.order_kitchen_routes",
+  "better_supabase.order_line_preparations",
+] as const;
+
+/** One row in each of `CASCADED_TABLES`, with the parents it needs. */
+const CASCADED_ROWS = `
+  with activity as (
+    insert into better_supabase.activities (tenant_id, type, title)
+    values ($1, 'call', 'Purge test') returning id
+  ), file as (
+    insert into better_supabase.ai_files (tenant_id, owner_id, bucket, filename, media_type, byte_size)
+    values ($1, $2, 'ai-files', 'call.mp3', 'audio/mpeg', 1) returning id
+  ), recording as (
+    insert into better_supabase.activity_recordings (tenant_id, activity_id, file_id, filename, media_type)
+    select $1, activity.id, file.id, 'call.mp3', 'audio/mpeg' from activity, file returning id
+  ), segment as (
+    insert into better_supabase.activity_transcript_segments (tenant_id, recording_id, position, starts_ms, ends_ms, text)
+    select $1, id, 1, 0, 10, 'Hello' from recording
+  ), note as (
+    insert into better_supabase.activity_notes (tenant_id, activity_id, summary)
+    select $1, id, 'Purge test' from activity
+  ), action as (
+    insert into better_supabase.activity_note_actions (tenant_id, activity_id, task_id)
+    select $1, activity.id, task.id from activity,
+      (select id from better_supabase.work_items where tenant_id = $1 limit 1) task
+  ), asset as (
+    select id from better_supabase.assets where tenant_id = $1 limit 1
+  ), due_check as (
+    insert into better_supabase.asset_due_checks (tenant_id, asset_id, check_type, interval_days)
+    select $1, id, 'purge_test', 30 from asset
+  ), identifier as (
+    insert into better_supabase.asset_identifiers (tenant_id, asset_id, type, value)
+    select $1, id, 'purge_test', 'purge-test' from asset
+  ), reading as (
+    insert into better_supabase.asset_meter_readings (tenant_id, asset_id, unit, value, read_at)
+    select $1, id, 'purge_test', 10, now() from asset
+  ), service as (
+    insert into better_supabase.booking_services (tenant_id, name, duration)
+    values ($1, 'Purge test', interval '30 minutes') returning id
+  ), resource as (
+    insert into better_supabase.booking_resources (tenant_id, name)
+    values ($1, 'Purge test') returning id
+  ), series as (
+    insert into better_supabase.booking_series (tenant_id, service_id, resource_id, rule, starts_at, tz)
+    select $1, service.id, resource.id, '{"freq": "weekly"}', now(), 'UTC' from service, resource
+  ), station as (
+    insert into better_supabase.order_kitchen_stations (tenant_id, key, name)
+    values ($1, 'purge_cascade', 'Purge test') returning id
+  ), product as (
+    select id from better_supabase.products where tenant_id = $1 limit 1
+  ), route as (
+    insert into better_supabase.order_kitchen_routes (tenant_id, product_id, station_id)
+    select $1, product.id, station.id from product, station
+  ), purchase as (
+    insert into better_supabase.orders (tenant_id, number, sequence, currency)
+    values ($1, 'PURGE-1', 999001, 'EUR') returning id
+  ), line as (
+    insert into better_supabase.order_lines (tenant_id, order_id, sku, title, quantity)
+    select $1, id, 'purge-test', 'Purge test', 1 from purchase returning id, order_id
+  )
+  insert into better_supabase.order_line_preparations (tenant_id, order_line_id, order_id, station_id)
+  select $1, line.id, line.order_id, station.id from line, station
+`;
+
 /** Tables that keep an organization's rows after its purge, on purpose. */
 const KEPT: Readonly<Record<string, string>> = {
   audit_events: "the audit trail outlives the organization",
@@ -220,6 +294,8 @@ describe.skipIf(!live)("data lifecycle on every installed block", () => {
         await s.client.query(insert, [TENANT]);
       }
 
+      await s.client.query(CASCADED_ROWS, [TENANT, seed.member]);
+
       await s.client.query(
         `insert into better_supabase.organization_deletions (tenant_id, purge_at)
          values ($1, now() - interval '1 minute')
@@ -270,6 +346,21 @@ describe.skipIf(!live)("data lifecycle on every installed block", () => {
       );
 
       expect(exported.rows.map((row) => row.identifier)).toContain("MR-990001");
+
+      const empty: string[] = [];
+
+      for (const table of CASCADED_TABLES) {
+        const page = await s.value<{ rows: unknown[] }>(
+          "better_supabase.data_export_rows($1, $2)",
+          [exports[0]?.id, table],
+        );
+
+        if (page.rows.length === 0) {
+          empty.push(table);
+        }
+      }
+
+      expect(empty).toEqual([]);
 
       const views = await s.value<{ rows: Record<string, unknown>[] }>(
         "better_supabase.data_export_rows($1, 'better_supabase.subject_views')",

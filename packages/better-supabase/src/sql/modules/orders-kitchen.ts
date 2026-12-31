@@ -36,6 +36,10 @@ export const KITCHEN_TABLES = {
   kitchenRoutes: {
     name: "order_kitchen_routes",
     app: {},
+    optionalTable: true,
+    omitUnless: { option: "kitchen", value: true },
+    omitWithout: "kitchenStations",
+    lifecycle: { tenant: "tenant", export: true },
     columns: {
       product: "product_id",
       tenant: "tenant_id",
@@ -45,6 +49,10 @@ export const KITCHEN_TABLES = {
   preparations: {
     name: "order_line_preparations",
     app: {},
+    optionalTable: true,
+    omitUnless: { option: "kitchen", value: true },
+    omitWithout: "kitchenStations",
+    lifecycle: { tenant: "tenant", export: true },
     columns: {
       line: "order_line_id",
       tenant: "tenant_id",
@@ -69,7 +77,8 @@ export const KITCHEN_TABLES = {
  * off.
  */
 export const kitchenOn = (ctx: BlockSqlContext): boolean =>
-  ctx.flag("kitchen", false) && ctx.hasTable("kitchenStations");
+  ctx.flag("kitchen", false) &&
+  Object.keys(KITCHEN_TABLES).every((table) => ctx.hasTable(table));
 
 const STATES = `array[${PREPARATION_STATES.map(sqlString).join(", ")}]`;
 

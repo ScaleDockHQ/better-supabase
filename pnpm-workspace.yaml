@@ -561,6 +561,14 @@ overrides:
   # arrives through nitropack > @vercel/nft > @mapbox/node-pre-gyp, whose
   # latest release still asks for tar 7.
   "@mapbox/node-pre-gyp>tar": ^8.1.5
+  # ws <7.5.16 and <8.23.4 carry high DoS advisories (GHSA-rx28-c24h-x234,
+  # GHSA-w7p6-25gg-jppr, GHSA-25qv-j4h4-x525, GHSA-8862-65x6-997w); it arrives
+  # through expo > @expo/metro > metro.
+  "ws@>=7.0.0 <7.5.16": 7.5.16
+  "ws@>=8.0.0 <8.23.4": 8.23.4
+  # js-yaml <4.3.3 carries GHSA-2xrw-5p2q-h55j (high); it arrives through
+  # @commitlint/cli and @expo/cli.
+  "js-yaml@>=4.0.0 <4.3.3": 4.3.3
 
 # eslint-plugin-turbo peers on eslint but imports nothing from it at runtime;
 # Oxlint loads its rules as a JS plugin. An optional peer keeps pnpm from

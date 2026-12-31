@@ -30,6 +30,8 @@ export const SERIES_TABLES = {
     name: "booking_series",
     app: {},
     optionalTable: true,
+    omitUnless: { option: "recurring", value: true },
+    lifecycle: { tenant: "tenant", export: true },
     columns: {
       id: "id",
       tenant: "tenant_id",
