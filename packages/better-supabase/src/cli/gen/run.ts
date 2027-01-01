@@ -24,7 +24,7 @@ import {
 } from "../../sql/index.ts";
 import { providerLabel, unsafeKey } from "../authorization.ts";
 import { commitStagedTasks } from "../commands/gen-stage.ts";
-import { getSnapshot, snapshotFile } from "../commands/snapshot.ts";
+import { getSnapshot, readsSql, snapshotFile } from "../commands/snapshot.ts";
 import { checkConfigSql } from "../config-sql.ts";
 import { schemaStampPath } from "../content-mapper.ts";
 import {
@@ -106,6 +106,12 @@ export interface GenOptions extends SnapshotSource {
    * task is running in the same atomic `gen` commit and will render it.
    */
   readonly skipReadSets?: boolean;
+  /**
+   * Writes no SQL (`contract emit`): the SQL files are what the schema was read
+   * from. A read-set module that only `types` owns is still rendered, so the
+   * manifest keeps it.
+   */
+  readonly clientOnly?: boolean;
 }
 
 /** Whether `sql` (`upgrade`) owns the `read-sets` SQL module for `config`. */
@@ -261,7 +267,8 @@ export async function stageGen(
     (snapshot.extras.fromMetadata
       ? "metadata"
       : options.snapshot === undefined &&
-          snapshotFile(config, options) === undefined
+          snapshotFile(config, options) === undefined &&
+          !readsSql(config, options)
         ? "live"
         : "snapshot");
 
@@ -331,27 +338,29 @@ export async function stageGen(
   // read sets do under the migrations workflow.
   const managedMigrations: PlannedMigration[] = [];
 
-  if (readSets && migrations) {
+  if (readSets && migrations && options.clientOnly !== true) {
     managedMigrations.push({
       suffix: READ_SETS_SUFFIX,
       sql: readSets.contents,
     });
   }
 
-  if (!options.isolated && config.gen.permissionCatalog === true) {
+  const plansSql = !options.isolated && options.clientOnly !== true;
+
+  if (plansSql && config.gen.permissionCatalog === true) {
     managedMigrations.push({
       suffix: PERMISSION_CATALOG_SUFFIX,
       sql: permissionCatalogSql(config),
     });
   }
 
-  const pageIndexes = options.isolated
-    ? undefined
-    : entityPageIndexSql(
+  const pageIndexes = plansSql
+    ? entityPageIndexSql(
         config,
         true,
         existingIndexesOf(snapshot.extras.tables),
-      );
+      )
+    : undefined;
 
   if (pageIndexes !== undefined) {
     managedMigrations.push({

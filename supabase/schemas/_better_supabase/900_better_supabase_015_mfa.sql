@@ -1,6 +1,6 @@
 -- better-supabase module: mfa
 -- @bsb-block mfa@1 managed
--- @bsb-hash sha256:7df762c217d151edc32c0ee6fb23ad1b5b85795dae7b48d51f56205a5e7ed9e6
+-- @bsb-hash sha256:23cfd9fe5529871925905533755a7ac32510d536e6b545b87ddc918448a4288c
 -- mfa_satisfied() for restrictive policies: true when the caller has no verified factor, or verified one in this session (aal2). With signInPolicies, each tenant can also require MFA, a passkey or single sign-on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -76,6 +76,23 @@ grant execute on function better_supabase.mfa_satisfied(boolean, interval) to au
 --   for all to authenticated
 --   using ((select better_supabase.mfa_satisfied()))
 --   with check ((select better_supabase.mfa_satisfied()));
+
+-- What mfa declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_mfa"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"mfa","level":0,"tables":[
+  {"name":"better_supabase.sign_in_policies","table":"\"better_supabase\".\"sign_in_policies\"","tenant":"tenant_id","restore":false}
+]}'::jsonb
+$$;
+
+revoke execute on function better_supabase."block_manifest_mfa"() from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_mfa"() to service_role;
 
 -- blocks.mfa.api: entry points for the Data API.
 create schema if not exists "api";

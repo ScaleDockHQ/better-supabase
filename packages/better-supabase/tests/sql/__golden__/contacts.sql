@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block contacts@4 managed
--- @bsb-hash sha256:830b576c239abdb26d66ab39bfe659eac55aaae06744c0d5db1313e193f6729f
+-- @bsb-hash sha256:f495f6d3403a04cad1fc64a911ce84f5a12a78ca338d4f06025ef2c4586763c1
 -- Companies and people an organization works with: lifecycle stages, owners, party roles (customer, supplier and so on), payment terms with early-payment discounts and credit restrictions, credit limits with a soft or hard block, a language, delivery preferences per document type and a supplier status, who works where with a role and a primary contact, each person's addresses on channels (the inbox's contacts), domain and email dedupe, merges and keyset-paged search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2695,6 +2695,19 @@ create trigger bsb_updated_at before update on "better_supabase"."party_channels
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What contacts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_contacts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"contacts","level":3,"operations":{"read":"contacts.read","write":"contacts.write","manage":"contacts.manage","approveSupplier":"contacts.approve_supplier"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_contacts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_contacts"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block-data contacts
@@ -2712,7 +2725,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block contacts@4 managed
--- @bsb-hash sha256:97c730e7e5e5322add77bfdc86505b2a7f6bdaf0034adb5cfd35d192659edee8
+-- @bsb-hash sha256:b649dbb1d63713b5c935f90d61cb8ab5c68fab9ef91c87900bb67641886f00ed
 -- Companies and people an organization works with: lifecycle stages, owners, party roles (customer, supplier and so on), payment terms with early-payment discounts and credit restrictions, credit limits with a soft or hard block, a language, delivery preferences per document type and a supplier status, who works where with a role and a primary contact, each person's addresses on channels (the inbox's contacts), domain and email dedupe, merges and keyset-paged search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5562,6 +5575,29 @@ create trigger bsb_updated_at before update on "better_supabase"."party_channels
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What contacts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_contacts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"contacts","level":3,"operations":{"read":"contacts.read","write":"contacts.write","manage":"contacts.manage","approveSupplier":"contacts.approve_supplier"},"tables":[
+  {"name":"better_supabase.companies","table":"\"better_supabase\".\"companies\"","tenant":"tenant_id"},
+  {"name":"better_supabase.people","table":"\"better_supabase\".\"people\"","tenant":"tenant_id"},
+  {"name":"better_supabase.company_people","table":"\"better_supabase\".\"company_people\"","tenant":"tenant_id"},
+  {"name":"better_supabase.payment_terms","table":"\"better_supabase\".\"payment_terms\"","tenant":"tenant_id"},
+  {"name":"better_supabase.document_delivery_preferences","table":"\"better_supabase\".\"document_delivery_preferences\"","tenant":"tenant_id"},
+  {"name":"better_supabase.person_identities","table":"\"better_supabase\".\"person_identities\"","tenant":"tenant_id"},
+  {"name":"better_supabase.party_locations","table":"\"better_supabase\".\"party_locations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.party_bank_accounts","table":"\"better_supabase\".\"party_bank_accounts\"","tenant":"tenant_id"},
+  {"name":"better_supabase.party_channels","table":"\"better_supabase\".\"party_channels\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_contacts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_contacts"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.companies deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"company","event_prefix":"company","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.people deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"person","event_prefix":"person","archive_column":"archived_at"}');
@@ -5583,7 +5619,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block contacts@4 managed
--- @bsb-hash sha256:e8be65597cfdbd72ea5fa086dc7dbe793f65792d36f5d5a6d13dd766a824c670
+-- @bsb-hash sha256:d6960b40317a761230f71e29ee2f1bb99c50ddebee6f2b0ad77caed0f59f1a52
 -- Companies and people an organization works with: lifecycle stages, owners, party roles (customer, supplier and so on), payment terms with early-payment discounts and credit restrictions, credit limits with a soft or hard block, a language, delivery preferences per document type and a supplier status, who works where with a role and a primary contact, each person's addresses on channels (the inbox's contacts), domain and email dedupe, merges and keyset-paged search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8282,6 +8318,19 @@ create trigger bsb_updated_at before update on "app_private"."party_channels"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What contacts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_contacts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"contacts","level":3,"operations":{"read":"contacts.read","write":"contacts.write","manage":"contacts.manage","approveSupplier":"contacts.approve_supplier"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_contacts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_contacts"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block-data contacts
@@ -8299,7 +8348,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block contacts@4 managed
--- @bsb-hash sha256:eb9cd3f07be02aa2c6ea177b9c1142c34d9d44d4a51c646155524d82f3536a95
+-- @bsb-hash sha256:75feafbbff92f295361fe029246d164e235bd14c0ebe94dc0bbcb02802b77839
 -- Companies and people an organization works with: lifecycle stages, owners, party roles (customer, supplier and so on), payment terms with early-payment discounts and credit restrictions, credit limits with a soft or hard block, a language, delivery preferences per document type and a supplier status, who works where with a role and a primary contact, each person's addresses on channels (the inbox's contacts), domain and email dedupe, merges and keyset-paged search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10993,6 +11042,19 @@ create trigger bsb_updated_at before update on "better_supabase"."party_channels
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What contacts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_contacts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"contacts","level":3,"operations":{"read":"contacts.read","write":"contacts.write","manage":"contacts.manage","approveSupplier":"contacts.approve_supplier"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_contacts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_contacts"() to service_role;
+
 -- blocks.contacts.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -11414,7 +11476,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block contacts@4 managed
--- @bsb-hash sha256:e38f461ea250c2cb279fe986b849b5a29a6dc89f66fe6d573a231a95a9dad202
+-- @bsb-hash sha256:a03fba9e003fb0a6ac67cca1942b935b69dd1e2dfac992aa444e50839d72eb6c
 -- Companies and people an organization works with: lifecycle stages, owners, party roles (customer, supplier and so on), payment terms with early-payment discounts and credit restrictions, credit limits with a soft or hard block, a language, delivery preferences per document type and a supplier status, who works where with a role and a primary contact, each person's addresses on channels (the inbox's contacts), domain and email dedupe, merges and keyset-paged search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14080,6 +14142,19 @@ create trigger bsb_updated_at before update on "better_supabase"."party_channels
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What contacts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_contacts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"contacts","level":3,"operations":{"read":"contacts.read","write":"contacts.write","manage":"contacts.manage","approveSupplier":"contacts.approve_supplier"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_contacts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_contacts"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block-data contacts
@@ -14097,7 +14172,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block contacts@4 managed
--- @bsb-hash sha256:4d2ade0b557370cfbe066675fc49839c811dd9d7e7cb321e5c4e26f15e8d3e75
+-- @bsb-hash sha256:6006c6e63ae418a565c905f0ff5778a7e478476a1da3214ce9b399d6eaba5266
 -- Companies and people an organization works with: lifecycle stages, owners, party roles (customer, supplier and so on), payment terms with early-payment discounts and credit restrictions, credit limits with a soft or hard block, a language, delivery preferences per document type and a supplier status, who works where with a role and a primary contact, each person's addresses on channels (the inbox's contacts), domain and email dedupe, merges and keyset-paged search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -16790,6 +16865,19 @@ create trigger bsb_updated_at before update on "better_supabase"."party_bank_acc
 create trigger bsb_updated_at before update on "better_supabase"."party_channels"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What contacts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_contacts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"contacts","level":3,"operations":{"read":"contacts.read","write":"contacts.write","manage":"contacts.manage","approveSupplier":"contacts.approve_supplier"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_contacts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_contacts"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@4 managed
--- @bsb-hash sha256:2e8fa1064122ecc2b1ba1d42952c4b41411abb0a6b9bf657e8b1160eb28fa1d2
+-- @bsb-hash sha256:e3c9a5d19b3c52517f754984d40629051fe9b3fb58b5a8bbc6bb427adfe9e087
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2458,6 +2458,19 @@ create trigger bsb_updated_at before update on "better_supabase"."asset_identifi
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What assets declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_assets"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"assets","level":3,"operations":{"read":"assets.read","manage":"assets.manage","assign":"assets.assign"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_assets"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_assets"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block-data assets
@@ -2475,7 +2488,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@4 managed
--- @bsb-hash sha256:18594f94c1613d137c938e9215151caee2ade40e5e97e12598feb8d7052a9d3d
+-- @bsb-hash sha256:293329a4c342f537eea4bdcdcfbb86358cad62046e06452b3c86b9bf7072d06b
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5182,6 +5195,29 @@ create trigger bsb_updated_at before update on "better_supabase"."asset_identifi
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What assets declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_assets"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"assets","level":3,"operations":{"read":"assets.read","manage":"assets.manage","assign":"assets.assign"},"tables":[
+  {"name":"better_supabase.asset_locations","table":"\"better_supabase\".\"asset_locations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.assets","table":"\"better_supabase\".\"assets\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.asset_assignments","table":"\"better_supabase\".\"asset_assignments\"","tenant":"tenant_id"},
+  {"name":"better_supabase.asset_meter_readings","table":"\"better_supabase\".\"asset_meter_readings\"","tenant":"tenant_id"},
+  {"name":"better_supabase.asset_due_checks","table":"\"better_supabase\".\"asset_due_checks\"","tenant":"tenant_id"},
+  {"name":"better_supabase.asset_vehicles","table":"\"better_supabase\".\"asset_vehicles\"","tenant":"tenant_id"},
+  {"name":"better_supabase.asset_vehicle_reports","table":"\"better_supabase\".\"asset_vehicle_reports\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.asset_identifiers","table":"\"better_supabase\".\"asset_identifiers\"","tenant":"tenant_id"},
+  {"name":"better_supabase.asset_depreciations","table":"\"better_supabase\".\"asset_depreciations\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_assets"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_assets"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.assets deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"asset","event_prefix":"asset"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.asset_locations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"asset_location","event_prefix":"asset_location","archive_column":"archived_at"}');
@@ -5203,7 +5239,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@4 managed
--- @bsb-hash sha256:9f900b8ffcc9e7a6476b737cca253ca3faaec98780f7e81ce8f7380e50b8fe64
+-- @bsb-hash sha256:71bc1ffdc8d668f492b76b9348613240f3d1b321735b9df0f94f71a65ad35515
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7665,6 +7701,19 @@ create trigger bsb_updated_at before update on "app_private"."asset_identifiers"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What assets declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_assets"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"assets","level":3,"operations":{"read":"assets.read","manage":"assets.manage","assign":"assets.assign"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_assets"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_assets"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block-data assets
@@ -7682,7 +7731,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@4 managed
--- @bsb-hash sha256:eab240195e2c2916b8dea248341a17bc27246bb7a57a477188975e680315abd5
+-- @bsb-hash sha256:d7c78e39da0d0bd7b0c2f1f2102c73578c7d6367e690205f4147c8a0e0ffa10a
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10139,6 +10188,19 @@ create trigger bsb_updated_at before update on "better_supabase"."asset_identifi
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What assets declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_assets"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"assets","level":3,"operations":{"read":"assets.read","manage":"assets.manage","assign":"assets.assign"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_assets"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_assets"() to service_role;
+
 -- blocks.assets.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -10519,7 +10581,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@4 managed
--- @bsb-hash sha256:c2a004859f64c6e36ea18d0bb329ff494d48acf6b687c2e218ef153c00f508f1
+-- @bsb-hash sha256:b01f3048e623e08de1c7bca687ec7e616776dae2e10cede3fec46c328390c458
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12955,6 +13017,19 @@ create trigger bsb_updated_at before update on "better_supabase"."asset_identifi
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What assets declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_assets"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"assets","level":3,"operations":{"read":"assets.read","manage":"assets.manage","assign":"assets.assign"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_assets"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_assets"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block-data assets
@@ -12972,7 +13047,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@4 managed
--- @bsb-hash sha256:a35cd0646e6ced5dbf510831d949a2e7410ea3b1f4979c31b2477a447c622498
+-- @bsb-hash sha256:a23701f64d3d7853dc0fcb5bd7be64ef8de780efcdd31d98a5c30c22e77cd0e7
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15428,6 +15503,19 @@ create trigger bsb_updated_at before update on "better_supabase"."asset_vehicle_
 create trigger bsb_updated_at before update on "better_supabase"."asset_identifiers"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What assets declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_assets"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"assets","level":3,"operations":{"read":"assets.read","manage":"assets.manage","assign":"assets.assign"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_assets"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_assets"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_114_assets.sql
 -- better-supabase module: assets

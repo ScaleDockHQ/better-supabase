@@ -1,6 +1,6 @@
 -- better-supabase module: onboarding
 -- @bsb-block onboarding@2 managed
--- @bsb-hash sha256:ea449a94f6149c67fd691371f93c5c1196517fa4f1551164bfe7855e09ec8156
+-- @bsb-hash sha256:9a32dd3043dd3f48b4d13420c932bcaf4031a3c7ea2e2fe5db97ea2ee25d2dd8
 -- Onboarding checklists per user or organization, run as enrollment programs: the completed steps, completed by hand or by an outbox event type. Organization checklists check onboarding.read and onboarding.complete.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -153,6 +153,23 @@ grant execute
 grant execute
   on function "better_supabase"."reset_onboarding_step"(text, text, uuid)
   to authenticated, service_role;
+
+-- What onboarding declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_onboarding"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"onboarding","level":4,"operations":{"read":"onboarding.read","complete":"onboarding.complete"}}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_onboarding"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_onboarding"() to service_role;
 
 -- blocks.onboarding.api: entry points for the Data API.
 create schema if not exists "api";

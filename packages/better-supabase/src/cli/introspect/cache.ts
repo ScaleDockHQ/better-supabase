@@ -10,6 +10,7 @@ import {
 import { dirname, resolve } from "node:path";
 
 import type { ResolvedConfig } from "../../config/index.ts";
+import type { ContractStorage } from "../contract/storage.ts";
 import type { IntrospectionSource } from "./source.ts";
 import type { Snapshot } from "./types.ts";
 
@@ -38,6 +39,60 @@ function isEntry(value: unknown): value is CacheEntry {
     typeof value.key === "string" &&
     "snapshot" in value &&
     typeof value.snapshot === "object"
+  );
+}
+
+/** The snapshot stored at `file` under `key`, else what `read` returns. */
+async function cachedSnapshot(
+  file: string,
+  key: string,
+  read: () => Promise<Snapshot>,
+): Promise<Snapshot> {
+  const cached: unknown = await readFile(file, "utf-8")
+    .then((text): unknown => JSON.parse(text))
+    .catch(() => undefined);
+
+  if (isEntry(cached) && cached.key === key) {
+    // The cache keeps the snapshots used last (`pruneCache`), so a read counts.
+    const now = new Date();
+    await utimes(file, now, now).catch(() => undefined);
+
+    return cached.snapshot;
+  }
+
+  const snapshot = await read();
+  const entry: CacheEntry = { key, snapshot };
+  await writeAtomic(file, JSON.stringify(entry)).catch(() => undefined);
+
+  return snapshot;
+}
+
+/**
+ * Calls `read`, or returns the snapshot cached under `root` for the same SQL
+ * files, `inputs`, config imports and CLI. The files decide the result, so an
+ * unchanged project skips the replay as well as the introspection.
+ */
+export async function cachedReplay(
+  root: string,
+  files: readonly { readonly path: string; readonly sql: string }[],
+  inputs: unknown,
+  read: () => Promise<Snapshot>,
+): Promise<Snapshot> {
+  const key = sha256(
+    JSON.stringify([
+      VERSION,
+      await generatorHash(),
+      await typegenVersion(),
+      configImportsKey(root),
+      inputs,
+      files.map((file) => [file.path, sha256(file.sql)]),
+    ]),
+  );
+
+  return cachedSnapshot(
+    resolve(root, CACHE_DIR, "snapshot-sql.json"),
+    key,
+    read,
   );
 }
 
@@ -74,29 +129,44 @@ export async function cachedIntrospect(
     ]),
   );
 
-  const file = resolve(
-    root,
-    CACHE_DIR,
-    `snapshot-${sha256(source.describe).slice(0, 16)}.json`,
+  return cachedSnapshot(
+    resolve(
+      root,
+      CACHE_DIR,
+      `snapshot-${sha256(source.describe).slice(0, 16)}.json`,
+    ),
+    key,
+    read,
   );
+}
 
+/** The text stored at `file` under `key`, else what `produce` returns. */
+async function cachedText(
+  file: string,
+  key: string,
+  produce: () => Promise<string> | string,
+): Promise<string> {
   const cached: unknown = await readFile(file, "utf-8")
     .then((text): unknown => JSON.parse(text))
     .catch(() => undefined);
 
-  if (isEntry(cached) && cached.key === key) {
-    // The cache keeps the snapshots used last (`pruneCache`), so a read counts.
-    const now = new Date();
-    await utimes(file, now, now).catch(() => undefined);
-
-    return cached.snapshot;
+  if (
+    typeof cached === "object" &&
+    cached !== null &&
+    "key" in cached &&
+    cached.key === key &&
+    "contents" in cached &&
+    typeof cached.contents === "string"
+  ) {
+    return cached.contents;
   }
 
-  const snapshot = await read();
-  const entry: CacheEntry = { key, snapshot };
-  await writeAtomic(file, JSON.stringify(entry)).catch(() => undefined);
+  const contents = await produce();
+  await writeAtomic(file, JSON.stringify({ key, contents })).catch(
+    () => undefined,
+  );
 
-  return snapshot;
+  return contents;
 }
 
 /**
@@ -120,29 +190,54 @@ export async function cachedDatabaseTypes(
     ]),
   );
 
-  const file = resolve(root, CACHE_DIR, "database-types.json");
+  return cachedText(
+    resolve(root, CACHE_DIR, "database-types.json"),
+    key,
+    produce,
+  );
+}
 
-  const cached: unknown = await readFile(file, "utf-8")
-    .then((text): unknown => JSON.parse(text))
-    .catch(() => undefined);
+/** A digest per half of the snapshot, to key a cache on without hashing twice. */
+export const snapshotDigests = (
+  snapshot: Snapshot,
+): { readonly generator: string; readonly extras: string } => ({
+  generator: sha256(JSON.stringify(snapshot.generator)),
+  extras: sha256(JSON.stringify(snapshot.extras)),
+});
 
-  if (
-    typeof cached === "object" &&
-    cached !== null &&
-    "key" in cached &&
-    cached.key === key &&
-    "contents" in cached &&
-    typeof cached.contents === "string"
-  ) {
-    return cached.contents;
+/** Hashes this process computed, for `gen --watch`. */
+const storageMemory = new Map<string, ContractStorage>();
+
+/**
+ * Calls `produce`, or returns the storage half of the contract cached in this
+ * process or under `root` for the same `inputs`, CLI version and generator
+ * implementation. The inputs name the snapshot by its digests and the scope as
+ * plain JSON.
+ */
+export async function cachedStorage(
+  root: string,
+  inputs: unknown,
+  produce: () => ContractStorage,
+): Promise<ContractStorage> {
+  const key = sha256(JSON.stringify([VERSION, await generatorHash(), inputs]));
+  const held = storageMemory.get(key);
+
+  if (held !== undefined) {
+    return held;
   }
 
-  const contents = await produce();
-  await writeAtomic(file, JSON.stringify({ key, contents })).catch(
-    () => undefined,
+  const contents = await cachedText(
+    resolve(root, CACHE_DIR, "contract-storage.json"),
+    key,
+    () => JSON.stringify(produce()),
   );
 
-  return contents;
+  // SAFETY: only the call above writes this file, and the key holds the CLI
+  // version and a hash of its code, so the shape is this version's.
+  const storage = JSON.parse(contents) as ContractStorage;
+  storageMemory.set(key, storage);
+
+  return storage;
 }
 
 /**

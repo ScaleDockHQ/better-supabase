@@ -1,6 +1,6 @@
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:ad9d49de494669b6eac730d97daa678580fc7f913d91cebddfe10f4cec379de9
+-- @bsb-hash sha256:7a49af8490be05c2b10c60304e18990a266532cebb4c961d6f3e93b62b1d57f1
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1950,6 +1950,25 @@ create trigger bsb_updated_at
   before update on "better_supabase"."search_documents"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What search declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_search"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"search","level":4,"operations":{"read":"search.read"},"tables":[
+  {"name":"better_supabase.search_documents","table":"\"better_supabase\".\"search_documents\"","tenant":"tenant_id","export":false}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_search"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_search"() to service_role;
 
 -- blocks.search.api: entry points for the Data API.
 create schema if not exists "api";

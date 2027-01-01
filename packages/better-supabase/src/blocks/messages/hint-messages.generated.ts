@@ -1340,6 +1340,7 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "LEGAL_ENTITY_NOT_FOUND": "Legal entity not found.",
   "LEGAL_HOLD_FORBIDDEN": "Only the service role places legal holds.",
   "LIFECYCLE_FISCAL_FORBIDDEN": "Only the service role sets fiscal retention.",
+  "LIFECYCLE_MANIFEST_OWNER": "Lifecycle manifest owner.",
   "LIMS_FORBIDDEN": "Not allowed to save test methods.",
   "LIMS_INVALID": "Input must be an object.",
   "LIMS_METHOD_NOT_FOUND": "No such test method.",

@@ -71,6 +71,7 @@ import { CUSTOM_FIELDS } from "./modules/custom-fields.ts";
 import { CUSTOM_OBJECTS } from "./modules/custom-objects.ts";
 import { DAM } from "./modules/dam.ts";
 import { DATA_LIFECYCLE } from "./modules/data-lifecycle.ts";
+import { DATABASE_SIGNATURE } from "./modules/database-signature.ts";
 import { DEADLINES } from "./modules/deadlines.ts";
 import { DEALS } from "./modules/deals.ts";
 import { DISPATCH } from "./modules/dispatch.ts";
@@ -570,6 +571,7 @@ export const SQL_MODULES: Readonly<Record<string, BlockSql>> =
       built(CREDITS),
       built(CUSTOM_OBJECTS),
       built(OWNER_STATEMENTS),
+      built(DATABASE_SIGNATURE),
     ].map((module) => [module.name, module]),
   );
 

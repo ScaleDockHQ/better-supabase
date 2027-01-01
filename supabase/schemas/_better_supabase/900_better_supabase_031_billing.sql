@@ -1,6 +1,6 @@
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
--- @bsb-hash sha256:5c14921ad0f3ef5812a7ba691371639bb8cc7e258c156259b307beda62ecd7a3
+-- @bsb-hash sha256:c4971e79d4c248677817a5de4ce670cf3547680f1fe01886f19a7aaa0908ecec
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1096,6 +1096,27 @@ create policy bsb_tenant_scope_delete on "better_supabase"."billing_customers"
   for delete
   to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What billing declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_billing"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"billing","level":3,"operations":{"read":"billing.read","manage":"billing.manage","readAll":"billing.read","offerContract":"billing.contracts.offer","acceptContract":"billing.contracts.accept","commissionStatus":"billing.commission.status"},"tables":[
+  {"name":"better_supabase.billing_native_subscriptions","table":"\"better_supabase\".\"billing_native_subscriptions\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.billing_customers","table":"\"better_supabase\".\"billing_customers\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.billing_subscriptions","table":"\"better_supabase\".\"billing_subscriptions\"","tenant":"tenant_id","restore":false}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_billing"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_billing"() to service_role;
 
 -- blocks.billing.api: entry points for the Data API.
 create schema if not exists "api";

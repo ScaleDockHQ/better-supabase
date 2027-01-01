@@ -1,6 +1,6 @@
 -- better-supabase module: versions
 -- @bsb-block versions@2 managed
--- @bsb-hash sha256:74689f6e0a3e5d161593a99b0fbea77ab0dc5787d555212b0046a698316ebdaf
+-- @bsb-hash sha256:7635c3e83f5342fb3db0563522da5ebd440250ab59989da224a37b0664e11765
 -- Numbered snapshots of a subject's content: manual, debounced auto and frozen snapshots, restore through columns or an apply function, and retention.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1094,6 +1094,25 @@ create policy bsb_tenant_scope_delete on "better_supabase"."versions"
   for delete
   to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What versions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_versions"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"versions","level":3,"operations":{"read":"versions.read","create":"versions.create","restore":"versions.restore","manage":"versions.manage"},"tables":[
+  {"name":"better_supabase.versions","table":"\"better_supabase\".\"versions\"","user":"created_by","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_versions"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_versions"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

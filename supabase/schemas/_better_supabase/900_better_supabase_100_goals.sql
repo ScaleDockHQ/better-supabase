@@ -1,6 +1,6 @@
 -- better-supabase module: goals
 -- @bsb-block goals@2 managed
--- @bsb-hash sha256:90adf15cdede147941ee2a924b2f5e1097a8f7fa3bbde614bb33417a20497555
+-- @bsb-hash sha256:32fdd560b6552a88d052baac04bbb81fcc3086898209e8ddc71415669baff693
 -- Goals per period for a member, a team or the organization, with progress the database computes for won deals, completed work items and paid invoices, or a value the app keeps.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -184,6 +184,23 @@ create trigger bsb_updated_at
   before update on "better_supabase"."goals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What goals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_goals"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"goals","level":3,"operations":{"read":"goals.read","manage":"goals.manage"},"tables":[
+  {"name":"better_supabase.goals","table":"\"better_supabase\".\"goals\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute on function better_supabase."block_manifest_goals"() from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_goals"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

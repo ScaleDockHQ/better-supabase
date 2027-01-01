@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_091_cases.sql
 -- better-supabase module: cases
 -- @bsb-block cases@1 managed
--- @bsb-hash sha256:0ff5a492a7824871a3606306c464d62f897d0df48d8f71c8461aa3d1c8f4e1ec
+-- @bsb-hash sha256:07780d9de704e4459029159c40590c8bf93f5f0c5600406601c701fac63fba32
 -- Cases per organization: nonconformities, complaints, incidents, near misses, observations, improvements, change requests and audit findings of tenant-editable kinds, numbered per kind, each kind on its own pipeline, with a root cause, containment and corrective actions as work items, an effectiveness check, public intake through forms, and a close guard that refuses to close while a blocker remains.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1644,6 +1644,19 @@ create trigger bsb_updated_at before update on "better_supabase"."cases"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What cases declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_cases"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"cases","level":5,"operations":{"read":"cases.read","create":"cases.create","write":"cases.write","close":"cases.close","manage":"cases.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_cases"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_cases"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_091_cases.sql
 -- better-supabase module: cases
 -- @bsb-block-data cases
@@ -1661,7 +1674,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_cases.sql
 -- better-supabase module: cases
 -- @bsb-block cases@1 managed
--- @bsb-hash sha256:d14eebbedbd3dc5a48a878995d52b3b22bc59b5848243dd08f320b0557da88a4
+-- @bsb-hash sha256:d29c660f8a0552cdb3f7d41284ce68d36c518aec0092a536d8dfe56673a0cf3f
 -- Cases per organization: nonconformities, complaints, incidents, near misses, observations, improvements, change requests and audit findings of tenant-editable kinds, numbered per kind, each kind on its own pipeline, with a root cause, containment and corrective actions as work items, an effectiveness check, public intake through forms, and a close guard that refuses to close while a blocker remains.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3680,6 +3693,23 @@ create trigger bsb_updated_at before update on "better_supabase"."cases"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What cases declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_cases"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"cases","level":5,"operations":{"read":"cases.read","create":"cases.create","write":"cases.write","close":"cases.close","manage":"cases.manage"},"tables":[
+  {"name":"better_supabase.case_kinds","table":"\"better_supabase\".\"case_kinds\"","tenant":"tenant_id"},
+  {"name":"better_supabase.cases","table":"\"better_supabase\".\"cases\"","tenant":"tenant_id"},
+  {"name":"better_supabase.case_actions","table":"\"better_supabase\".\"case_actions\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_cases"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_cases"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.cases deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"case","event_prefix":"case","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.case_kinds deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"case_kind","event_prefix":"case_kind","archive_column":"archived_at"}');
@@ -3702,7 +3732,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_cases.sql
 -- better-supabase module: cases
 -- @bsb-block cases@1 managed
--- @bsb-hash sha256:7d9641e0c6f2ed29bd0c65457547e2f5f4dedb33c7cd7aed084a7a0dc695cbaf
+-- @bsb-hash sha256:b3d20f037e3ff949559708584a2eaba42488f6198a4d62d706a3bc6078c67cd5
 -- Cases per organization: nonconformities, complaints, incidents, near misses, observations, improvements, change requests and audit findings of tenant-editable kinds, numbered per kind, each kind on its own pipeline, with a root cause, containment and corrective actions as work items, an effectiveness check, public intake through forms, and a close guard that refuses to close while a blocker remains.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5350,6 +5380,19 @@ create trigger bsb_updated_at before update on "app_private"."cases"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What cases declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_cases"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"cases","level":5,"operations":{"read":"cases.read","create":"cases.create","write":"cases.write","close":"cases.close","manage":"cases.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_cases"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_cases"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_091_cases.sql
 -- better-supabase module: cases
 -- @bsb-block-data cases
@@ -5367,7 +5410,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_091_cases.sql
 -- better-supabase module: cases
 -- @bsb-block cases@1 managed
--- @bsb-hash sha256:c1ee6c63ea32563e6cfbc7ebae791c0a241fd9c99a28a027b8c1aa2345487e7c
+-- @bsb-hash sha256:24cab23e646c150fef4abfeddea4718abc607afdb0a3bb6710e9a212eafa2f89
 -- Cases per organization: nonconformities, complaints, incidents, near misses, observations, improvements, change requests and audit findings of tenant-editable kinds, numbered per kind, each kind on its own pipeline, with a root cause, containment and corrective actions as work items, an effectiveness check, public intake through forms, and a close guard that refuses to close while a blocker remains.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7010,6 +7053,19 @@ create trigger bsb_updated_at before update on "better_supabase"."cases"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What cases declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_cases"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"cases","level":5,"operations":{"read":"cases.read","create":"cases.create","write":"cases.write","close":"cases.close","manage":"cases.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_cases"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_cases"() to service_role;
+
 -- blocks.cases.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -7271,7 +7327,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_cases.sql
 -- better-supabase module: cases
 -- @bsb-block cases@1 managed
--- @bsb-hash sha256:6bc830718429c219fb6a9f53f68465bb1181e4e47a4b4d2b6eaba0e5320d320e
+-- @bsb-hash sha256:1f6956c3af0491d131832da81b83c23995d5051d1342f5e035c11bc8b5120db2
 -- Cases per organization: nonconformities, complaints, incidents, near misses, observations, improvements, change requests and audit findings of tenant-editable kinds, numbered per kind, each kind on its own pipeline, with a root cause, containment and corrective actions as work items, an effectiveness check, public intake through forms, and a close guard that refuses to close while a blocker remains.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8901,6 +8957,19 @@ create trigger bsb_updated_at before update on "better_supabase"."cases"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What cases declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_cases"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"cases","level":5,"operations":{"read":"cases.read","create":"cases.create","write":"cases.write","close":"cases.close","manage":"cases.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_cases"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_cases"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_091_cases.sql
 -- better-supabase module: cases
 -- @bsb-block-data cases
@@ -8918,7 +8987,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_cases.sql
 -- better-supabase module: cases
 -- @bsb-block cases@1 managed
--- @bsb-hash sha256:58680bcc61e5c6d4a8c6be0dc148499e77f49c6c20d318c87bf70f2ca81d521c
+-- @bsb-hash sha256:d663de193fa2aa9b745c4ac4f855fb3ccdbf26b48f17082312718a4ba2127fe6
 -- Cases per organization: nonconformities, complaints, incidents, near misses, observations, improvements, change requests and audit findings of tenant-editable kinds, numbered per kind, each kind on its own pipeline, with a root cause, containment and corrective actions as work items, an effectiveness check, public intake through forms, and a close guard that refuses to close while a blocker remains.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10560,6 +10629,19 @@ create trigger bsb_updated_at before update on "better_supabase"."case_kinds"
 create trigger bsb_updated_at before update on "better_supabase"."cases"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What cases declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_cases"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"cases","level":5,"operations":{"read":"cases.read","create":"cases.create","write":"cases.write","close":"cases.close","manage":"cases.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_cases"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_cases"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_091_cases.sql
 -- better-supabase module: cases

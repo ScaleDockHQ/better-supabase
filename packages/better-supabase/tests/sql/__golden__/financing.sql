@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_190_financing.sql
 -- better-supabase module: financing
 -- @bsb-block financing@1 managed
--- @bsb-hash sha256:f98e9375d2b1e9edd06e15ab851e96818d49f1aa373bbce74b59297ee1934864
+-- @bsb-hash sha256:20936a44551cf278b9ca002024784d59c56b15fdb92fe46301a66b07b03a9061
 -- Loans, hire purchase, and finance and operating leases of assets to parties: monthly annuity schedules with down payment, financed fees, APR, balloon or residual value, installments posted on the ledger when due and split into principal and interest, payoff quotes and early settlement, purchase or return at the end with excess usage charged, and termination that calls in the outstanding principal.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1279,6 +1279,19 @@ create trigger bsb_updated_at before update on "better_supabase"."financing_agre
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What financing declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_financing"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"financing","level":4,"operations":{"read":"financing.read","manage":"financing.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_financing"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_financing"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_190_financing.sql
 -- better-supabase module: financing
 -- @bsb-block-data financing
@@ -1296,7 +1309,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_190_financing.sql
 -- better-supabase module: financing
 -- @bsb-block financing@1 managed
--- @bsb-hash sha256:71fbad5cc625d88a2353a5f27043d1f3f763def618f51ccad002c6c57dbddffc
+-- @bsb-hash sha256:627749620c44152cff6d7f893676bf102bf14b24c7120d0f77891f7022c16c96
 -- Loans, hire purchase, and finance and operating leases of assets to parties: monthly annuity schedules with down payment, financed fees, APR, balloon or residual value, installments posted on the ledger when due and split into principal and interest, payoff quotes and early settlement, purchase or return at the end with excess usage charged, and termination that calls in the outstanding principal.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2656,6 +2669,22 @@ create trigger bsb_updated_at before update on "better_supabase"."financing_agre
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What financing declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_financing"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"financing","level":4,"operations":{"read":"financing.read","manage":"financing.manage"},"tables":[
+  {"name":"better_supabase.financing_agreements","table":"\"better_supabase\".\"financing_agreements\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.financing_installments","table":"\"better_supabase\".\"financing_installments\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_financing"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_financing"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.financing_agreements deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"financing_agreement","event_prefix":"financing_agreement"}');
 
@@ -2676,7 +2705,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_190_financing.sql
 -- better-supabase module: financing
 -- @bsb-block financing@1 managed
--- @bsb-hash sha256:ab7edafd8bb9ab7b8d55381bc89264d969ffdc96bda7c3b3a80e5f0f9c912f90
+-- @bsb-hash sha256:2c9b568cf04a0fdbdb31434e7f59c3977d9c5824a0c2f6269ab86f1a4b3ee621
 -- Loans, hire purchase, and finance and operating leases of assets to parties: monthly annuity schedules with down payment, financed fees, APR, balloon or residual value, installments posted on the ledger when due and split into principal and interest, payoff quotes and early settlement, purchase or return at the end with excess usage charged, and termination that calls in the outstanding principal.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3959,6 +3988,19 @@ create trigger bsb_updated_at before update on "app_private"."financing_agreemen
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What financing declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_financing"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"financing","level":4,"operations":{"read":"financing.read","manage":"financing.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_financing"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_financing"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_190_financing.sql
 -- better-supabase module: financing
 -- @bsb-block-data financing
@@ -3976,7 +4018,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_190_financing.sql
 -- better-supabase module: financing
 -- @bsb-block financing@1 managed
--- @bsb-hash sha256:3be9a083bbdfbcb14c09ddf9a29ad45e9471eebd8f7a5334bac3a25079bc381f
+-- @bsb-hash sha256:6e8c95554c10d51825e2bc82bb3290ae45ed0c262800f18182ac05c00b1486a4
 -- Loans, hire purchase, and finance and operating leases of assets to parties: monthly annuity schedules with down payment, financed fees, APR, balloon or residual value, installments posted on the ledger when due and split into principal and interest, payoff quotes and early settlement, purchase or return at the end with excess usage charged, and termination that calls in the outstanding principal.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5254,6 +5296,19 @@ create trigger bsb_updated_at before update on "better_supabase"."financing_agre
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What financing declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_financing"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"financing","level":4,"operations":{"read":"financing.read","manage":"financing.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_financing"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_financing"() to service_role;
+
 -- blocks.financing.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5388,7 +5443,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_190_financing.sql
 -- better-supabase module: financing
 -- @bsb-block financing@1 managed
--- @bsb-hash sha256:99ed98415a98efa41d1b0d31c8f6d24d53b5fb4105753757d2f09b9d60482aa1
+-- @bsb-hash sha256:20fbc010e78185c4e2679cd14578d543a486b70f087038ce0710e2232c68fa0c
 -- Loans, hire purchase, and finance and operating leases of assets to parties: monthly annuity schedules with down payment, financed fees, APR, balloon or residual value, installments posted on the ledger when due and split into principal and interest, payoff quotes and early settlement, purchase or return at the end with excess usage charged, and termination that calls in the outstanding principal.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6650,6 +6705,19 @@ create trigger bsb_updated_at before update on "better_supabase"."financing_agre
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What financing declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_financing"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"financing","level":4,"operations":{"read":"financing.read","manage":"financing.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_financing"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_financing"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_190_financing.sql
 -- better-supabase module: financing
 -- @bsb-block-data financing
@@ -6667,7 +6735,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_190_financing.sql
 -- better-supabase module: financing
 -- @bsb-block financing@1 managed
--- @bsb-hash sha256:546d245c9187ff209dbd8558006f99b328bf75ae2c9323c047bd6f3ef8a63fdf
+-- @bsb-hash sha256:6de7031c1180bbbaf3e2480466d1546ab626a113db18f23cf4b8115023204a4d
 -- Loans, hire purchase, and finance and operating leases of assets to parties: monthly annuity schedules with down payment, financed fees, APR, balloon or residual value, installments posted on the ledger when due and split into principal and interest, payoff quotes and early settlement, purchase or return at the end with excess usage charged, and termination that calls in the outstanding principal.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7944,6 +8012,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."financing_installmen
 create trigger bsb_updated_at before update on "better_supabase"."financing_agreements"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What financing declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_financing"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"financing","level":4,"operations":{"read":"financing.read","manage":"financing.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_financing"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_financing"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_190_financing.sql
 -- better-supabase module: financing

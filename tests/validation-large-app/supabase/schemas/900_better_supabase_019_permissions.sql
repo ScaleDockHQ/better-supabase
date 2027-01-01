@@ -1,6 +1,6 @@
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:a3ef1a9a3648378b76cb693e7ca51eca87fca8bb6b10a796638b6027b26a7311
+-- @bsb-hash sha256:13fa9dfaf809c74e266df4f513cd10e523b39552645afa0b66c52dc68bbc146e
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -187,81 +187,33 @@ $$;
 
 -- The permission key an operation (<module>.<action>, or a name in
 -- authorization.operations) checks, after renames and the provider's table.
--- Null for an operation nobody declared, which callers refuse.
+-- Each block's own manifest (block_manifest_<block>) holds its keys. Null for an
+-- operation nobody declared, which callers refuse.
 create or replace function better_supabase.operation_permission (
   op text
 )
   returns text
-  language sql
-  immutable
+  language plpgsql
+  stable
+  security definer
   set search_path = ''
   as $$
-  select case op
-    when 'api-keys.manage' then 'api_keys.manage'
-    when 'api-keys.own' then 'api_keys.own'
-    when 'attachments.manage' then 'attachments.manage'
-    when 'attachments.read' then 'attachments.read'
-    when 'attachments.upload' then 'attachments.upload'
-    when 'audit.read' then 'audit.view'
-    when 'audit.readAll' then 'platform.users.manage'
-    when 'audit.revert' then 'audit.revert'
-    when 'comments.create' then 'comments.create'
-    when 'comments.moderate' then 'comments.moderate'
-    when 'comments.read' then 'comments.read'
-    when 'custom-fields.manage' then 'custom_fields.manage'
-    when 'custom-fields.read' then 'custom_fields.read'
-    when 'custom-fields.sensitive' then 'custom_fields.read_sensitive'
-    when 'data-lifecycle.cancelDelete' then 'organization.delete'
-    when 'data-lifecycle.delete' then 'organization.delete'
-    when 'data-lifecycle.export' then 'data_lifecycle.export'
-    when 'drive.create' then 'drive.create'
-    when 'drive.manage' then 'drive.manage'
-    when 'drive.read' then 'drive.read'
-    when 'impersonation.read' then 'platform.users.manage'
-    when 'impersonation.revoke' then 'impersonation.revoke'
-    when 'impersonation.start' then 'platform.users.manage'
-    when 'imports.manage' then 'imports.manage'
-    when 'incoming-webhooks.create' then 'webhook.manage'
-    when 'incoming-webhooks.delete' then 'webhook.manage'
-    when 'incoming-webhooks.read' then 'webhook.view'
-    when 'incoming-webhooks.update' then 'webhook.manage'
-    when 'invitations.invite' then 'members.invite'
-    when 'invitations.invitePlatform' then 'platform.invite'
-    when 'invitations.read' then 'members.invite'
-    when 'invitations.revoke' then 'members.invite'
-    when 'messaging.moderate' then 'comments.moderate'
-    when 'messaging.read' then 'comments.read'
-    when 'messaging.send' then 'comments.create'
-    when 'notifications.read' then 'notifications.read'
-    when 'notifications.send' then 'notifications.send'
-    when 'numbering.assign' then 'numbering.assign'
-    when 'numbering.read' then 'numbering.read'
-    when 'organizations.delete' then 'organization.delete'
-    when 'organizations.listMembers' then 'people.read'
-    when 'organizations.removeMember' then 'members.remove'
-    when 'organizations.suspendMember' then 'members.remove'
-    when 'organizations.transferOwnership' then 'organization.transfer_ownership'
-    when 'organizations.update' then 'organization.update'
-    when 'organizations.updateRole' then 'members.update_role'
-    when 'permissions.explain' then 'members.read'
-    when 'permissions.listRoles' then 'members.read'
-    when 'permissions.setOverride' then 'roles.manage'
-    when 'reminders.manage' then 'reminders.manage'
-    when 'reminders.read' then 'reminders.read'
-    when 'settings.platform' then 'settings.manage'
-    when 'settings.read' then 'settings.read'
-    when 'settings.update' then 'settings.update'
-    when 'share-links.create' then 'share_links.create'
-    when 'share-links.read' then 'share_links.read'
-    when 'subjects.manage' then 'people.manage'
-    when 'tags.apply' then 'tags.manage'
-    when 'tags.manage' then 'tags.manage'
-    when 'tags.read' then 'tags.read'
-    when 'teams.manage' then 'teams.manage'
-    when 'teams.read' then 'teams.read'
-    when 'webhooks.manage' then 'webhook.manage'
-    when 'webhooks.read' then 'webhook.view'
-  end
+declare
+  v_name text;
+  v_key text;
+begin
+  v_name := 'block_manifest_' || replace(split_part(op, '.', 1), '-', '_');
+  if not exists (
+    select 1 from pg_catalog.pg_proc p
+    where p.pronamespace = 'better_supabase'::regnamespace and p.proname = v_name and p.pronargs = 0
+      and p.proowner = (select o.proowner from pg_catalog.pg_proc o where o.oid = to_regprocedure('better_supabase.operation_permission(text)'))
+  ) then
+    return null;
+  end if;
+  execute pg_catalog.format('select better_supabase.%I() -> ''operations'' ->> $1', v_name)
+    into v_key using substr(op, strpos(op, '.') + 1);
+  return v_key;
+end;
 $$;
 
 -- The provider model: the authorization provider (large-app-authz) decides,
@@ -703,3 +655,23 @@ grant execute
 --       keys := '{}'::jsonb;
 --     end if;
 --     return jsonb_set(event, '{claims,permissions}', keys);
+
+-- What permissions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_permissions"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"permissions","level":2,"operations":{"listRoles":"members.read","setOverride":"roles.manage","explain":"members.read"},"tables":[
+  {"name":"better_supabase.permission_overrides","table":"\"better_supabase\".\"permission_overrides\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.platform_roles","table":"\"better_supabase\".\"platform_roles\"","user":"user_id","restore":false}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_permissions"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_permissions"() to service_role;

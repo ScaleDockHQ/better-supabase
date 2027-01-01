@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_169_tills.sql
 -- better-supabase module: tills
 -- @bsb-block tills@1 managed
--- @bsb-hash sha256:4375947ac78a99e05fb7a737ec8ab6a6f95d14321b2dda7f6d7b5c1da807913f
+-- @bsb-hash sha256:61b6ba2a800dc981a626c362113656aa8f59297b03e213abd8ba5bfaf284a0ed
 -- Till sessions with an opening float, cash in and out, end-of-day counts that book their difference in accounting, and cash deposits that reconcile to bank transactions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1163,6 +1163,19 @@ create trigger bsb_updated_at before update on "better_supabase"."tills"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What tills declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_tills"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"tills","level":4,"operations":{"read":"tills.read","write":"tills.write","manage":"tills.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_tills"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_tills"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_169_tills.sql
 -- better-supabase module: tills
 -- @bsb-block-data tills
@@ -1180,7 +1193,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_169_tills.sql
 -- better-supabase module: tills
 -- @bsb-block tills@1 managed
--- @bsb-hash sha256:f82c77cb8d8a6205f5ebaf324cf32f3dd4dabffcda64ada49deaf82f32fd442e
+-- @bsb-hash sha256:4c6e303269675614bfae4bf2547fe6d1b8d1e8364c71dea0338a82485b936e44
 -- Till sessions with an opening float, cash in and out, end-of-day counts that book their difference in accounting, and cash deposits that reconcile to bank transactions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2485,6 +2498,25 @@ create trigger bsb_updated_at before update on "better_supabase"."tills"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What tills declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_tills"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"tills","level":4,"operations":{"read":"tills.read","write":"tills.write","manage":"tills.manage"},"tables":[
+  {"name":"better_supabase.tills","table":"\"better_supabase\".\"tills\"","tenant":"tenant_id"},
+  {"name":"better_supabase.till_sessions","table":"\"better_supabase\".\"till_sessions\"","user":"opened_by","tenant":"tenant_id"},
+  {"name":"better_supabase.till_movements","table":"\"better_supabase\".\"till_movements\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.till_counts","table":"\"better_supabase\".\"till_counts\"","user":"counted_by","tenant":"tenant_id"},
+  {"name":"better_supabase.till_deposits","table":"\"better_supabase\".\"till_deposits\"","user":"created_by","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_tills"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_tills"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.tills deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"till","event_prefix":"till","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.till_sessions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"till_session","event_prefix":"till_session"}');
@@ -2509,7 +2541,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_169_tills.sql
 -- better-supabase module: tills
 -- @bsb-block tills@1 managed
--- @bsb-hash sha256:8bfea777ca15dad80346408da2dae92f2c3b2909c8a5c68649e3aae9a6357dea
+-- @bsb-hash sha256:c5cac1eaef36793abf20a987a0bd1a91ffdf1206569831fee78ae4e6e350413e
 -- Till sessions with an opening float, cash in and out, end-of-day counts that book their difference in accounting, and cash deposits that reconcile to bank transactions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3676,6 +3708,19 @@ create trigger bsb_updated_at before update on "app_private"."tills"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What tills declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_tills"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"tills","level":4,"operations":{"read":"tills.read","write":"tills.write","manage":"tills.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_tills"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_tills"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_169_tills.sql
 -- better-supabase module: tills
 -- @bsb-block-data tills
@@ -3693,7 +3738,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_169_tills.sql
 -- better-supabase module: tills
 -- @bsb-block tills@1 managed
--- @bsb-hash sha256:d2649498f34b62bf8927688ae24387a54bc1c3fa6686f920db0abdcaf786a4f0
+-- @bsb-hash sha256:3ce6a12fe4bed8f541d665e7b7a5277bedcab680499e03ab3ad99fe6fb9c4fc4
 -- Till sessions with an opening float, cash in and out, end-of-day counts that book their difference in accounting, and cash deposits that reconcile to bank transactions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4855,6 +4900,19 @@ create trigger bsb_updated_at before update on "better_supabase"."tills"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What tills declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_tills"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"tills","level":4,"operations":{"read":"tills.read","write":"tills.write","manage":"tills.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_tills"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_tills"() to service_role;
+
 -- blocks.tills.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -4979,7 +5037,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_169_tills.sql
 -- better-supabase module: tills
 -- @bsb-block tills@1 managed
--- @bsb-hash sha256:83021114b7bda4db408656bbede06984b603a7852eb59d31349cd63e2014c3d6
+-- @bsb-hash sha256:da4795b8b2b06443b85126c72fca4e050e3e92600c0e557f2010eeaf4aa5e274
 -- Till sessions with an opening float, cash in and out, end-of-day counts that book their difference in accounting, and cash deposits that reconcile to bank transactions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6133,6 +6191,19 @@ create trigger bsb_updated_at before update on "better_supabase"."tills"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What tills declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_tills"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"tills","level":4,"operations":{"read":"tills.read","write":"tills.write","manage":"tills.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_tills"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_tills"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_169_tills.sql
 -- better-supabase module: tills
 -- @bsb-block-data tills
@@ -6150,7 +6221,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_169_tills.sql
 -- better-supabase module: tills
 -- @bsb-block tills@1 managed
--- @bsb-hash sha256:0e4cc743e21646dde9547df0c87322c0bf6d431d7bd9ebf53305816076654975
+-- @bsb-hash sha256:c40fa1343882684ea176212a9ee020845b481b2bfc3e69bed3d2bcbe32119055
 -- Till sessions with an opening float, cash in and out, end-of-day counts that book their difference in accounting, and cash deposits that reconcile to bank transactions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7311,6 +7382,19 @@ create index "till_deposits_tenant_idx" on "better_supabase"."till_deposits" ("o
 create trigger bsb_updated_at before update on "better_supabase"."tills"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What tills declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_tills"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"tills","level":4,"operations":{"read":"tills.read","write":"tills.write","manage":"tills.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_tills"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_tills"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_169_tills.sql
 -- better-supabase module: tills

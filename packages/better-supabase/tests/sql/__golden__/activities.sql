@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block activities@6 managed
--- @bsb-hash sha256:f01de241284cc5f89d081a75dc891eb72db29f3dac0e04ccb4e247c5db8cfecf
+-- @bsb-hash sha256:db7c812d8e66a595ef0ab6a551dd731a783d13058a9ba101133f18be4fa39421
 -- Calls, emails, meetings, notes and tasks logged on one or more registered records, with an owner, a due time and an outcome, a record's timeline, its next step and a member's open tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -723,6 +723,19 @@ create trigger bsb_updated_at before update on "better_supabase"."activities"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What activities declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_activities"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"activities","level":4,"operations":{"read":"activities.read","write":"activities.write","manage":"activities.manage","readRestricted":"activities.read_restricted"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_activities"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_activities"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block-data activities
@@ -740,7 +753,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block activities@6 managed
--- @bsb-hash sha256:b8f19a9ffa3e8ce5d0883bac907e0fc6fac3d3d0ac677b6f04068ad16bcd3c1e
+-- @bsb-hash sha256:e03f645b7ca464484809b99fcd6387f47149b050f2412b7f0d1e3ecaebfb3138
 -- Calls, emails, meetings, notes and tasks logged on one or more registered records, with an owner, a due time and an outcome, a record's timeline, its next step and a member's open tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1521,6 +1534,22 @@ create trigger bsb_updated_at before update on "better_supabase"."activities"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What activities declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_activities"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"activities","level":4,"operations":{"read":"activities.read","write":"activities.write","manage":"activities.manage","readRestricted":"activities.read_restricted"},"tables":[
+  {"name":"better_supabase.activities","table":"\"better_supabase\".\"activities\"","user":"owner_id","tenant":"tenant_id"},
+  {"name":"better_supabase.activity_subjects","table":"\"better_supabase\".\"activity_subjects\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_activities"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_activities"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.activities deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"activity","event_prefix":"activity","archive_column":"archived_at"}');
 
@@ -1541,7 +1570,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block activities@6 managed
--- @bsb-hash sha256:c15e2f9eed8b068280811d4fb4fe0b7dc5845730cb1e1d355bfcaf778b677f21
+-- @bsb-hash sha256:8127752f808bde80cdba83ef6a6d542cf02f457cd002471d43898e45c693e443
 -- Calls, emails, meetings, notes and tasks logged on one or more registered records, with an owner, a due time and an outcome, a record's timeline, its next step and a member's open tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2268,6 +2297,19 @@ create trigger bsb_updated_at before update on "app_private"."activities"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What activities declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_activities"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"activities","level":4,"operations":{"read":"activities.read","write":"activities.write","manage":"activities.manage","readRestricted":"activities.read_restricted"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_activities"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_activities"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block-data activities
@@ -2285,7 +2327,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block activities@6 managed
--- @bsb-hash sha256:0b1076f7fc0ee9c57e9d68ce3e3ecf9e62406820a8a767b83d7a87445156c94d
+-- @bsb-hash sha256:f1d745292178a0e1e1979e5de39d9169710af6a881e8c1225da6eadfa0e67982
 -- Calls, emails, meetings, notes and tasks logged on one or more registered records, with an owner, a due time and an outcome, a record's timeline, its next step and a member's open tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3007,6 +3049,19 @@ create trigger bsb_updated_at before update on "better_supabase"."activities"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What activities declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_activities"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"activities","level":4,"operations":{"read":"activities.read","write":"activities.write","manage":"activities.manage","readRestricted":"activities.read_restricted"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_activities"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_activities"() to service_role;
+
 -- blocks.activities.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -3149,7 +3204,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block activities@6 managed
--- @bsb-hash sha256:84f65cd700a890d564a9c59356eef239a5c77f0ceb85e0e1ee65b69e5821adea
+-- @bsb-hash sha256:5664aacba29545c9e29b3057949c8a2ead04303a4cfc33519626ad4fe2f0d401
 -- Calls, emails, meetings, notes and tasks logged on one or more registered records, with an owner, a due time and an outcome, a record's timeline, its next step and a member's open tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3868,6 +3923,19 @@ create trigger bsb_updated_at before update on "better_supabase"."activities"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What activities declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_activities"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"activities","level":4,"operations":{"read":"activities.read","write":"activities.write","manage":"activities.manage","readRestricted":"activities.read_restricted"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_activities"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_activities"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block-data activities
@@ -3885,7 +3953,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block activities@6 managed
--- @bsb-hash sha256:3ec1ff3551e875b473897b3a1f4b64bd1af5c9c3f7995404996d22e576b532cd
+-- @bsb-hash sha256:c8da66f4c15c3142675e3cecd45881a21b47a64b96e74a7f47ffe2e04bb1d2fa
 -- Calls, emails, meetings, notes and tasks logged on one or more registered records, with an owner, a due time and an outcome, a record's timeline, its next step and a member's open tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4606,6 +4674,19 @@ create index "activity_subjects_tenant_idx" on "better_supabase"."activity_subje
 create trigger bsb_updated_at before update on "better_supabase"."activities"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What activities declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_activities"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"activities","level":4,"operations":{"read":"activities.read","write":"activities.write","manage":"activities.manage","readRestricted":"activities.read_restricted"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_activities"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_activities"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_094_activities.sql
 -- better-supabase module: activities

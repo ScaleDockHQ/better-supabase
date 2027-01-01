@@ -1,6 +1,6 @@
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:309284c2a8a29177d2013d03b20ce4f3bfe0ae9c4bd0d2ec5f2c05196b1216e5
+-- @bsb-hash sha256:6bbba49f34924f20688830c74b1ee5b1c951ca72733b20bcc2aaabae40bb3fda
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5955,6 +5955,49 @@ create trigger bsb_updated_at
   before update on "better_supabase"."discount_rules"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What catalog declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_catalog"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"catalog","level":3,"operations":{"manage":"catalog.manage","read":"catalog.read"},"tables":[
+  {"name":"better_supabase.products","table":"\"better_supabase\".\"products\"","tenant":"tenant_id"},
+  {"name":"better_supabase.product_options","table":"\"better_supabase\".\"product_options\"","tenant":"tenant_id"},
+  {"name":"better_supabase.product_option_values","table":"\"better_supabase\".\"product_option_values\"","tenant":"tenant_id"},
+  {"name":"better_supabase.product_variants","table":"\"better_supabase\".\"product_variants\"","tenant":"tenant_id"},
+  {"name":"better_supabase.product_variant_values","table":"\"better_supabase\".\"product_variant_values\"","tenant":"tenant_id"},
+  {"name":"better_supabase.catalog_price_lists","table":"\"better_supabase\".\"catalog_price_lists\"","tenant":"tenant_id"},
+  {"name":"better_supabase.product_prices","table":"\"better_supabase\".\"product_prices\"","tenant":"tenant_id"},
+  {"name":"better_supabase.catalog_categories","table":"\"better_supabase\".\"catalog_categories\"","tenant":"tenant_id"},
+  {"name":"better_supabase.product_categories","table":"\"better_supabase\".\"product_categories\"","tenant":"tenant_id"},
+  {"name":"better_supabase.product_collections","table":"\"better_supabase\".\"product_collections\"","tenant":"tenant_id"},
+  {"name":"better_supabase.collection_products","table":"\"better_supabase\".\"collection_products\"","tenant":"tenant_id"},
+  {"name":"better_supabase.catalog_storefronts","table":"\"better_supabase\".\"catalog_storefronts\"","tenant":"tenant_id"},
+  {"name":"better_supabase.catalog_channels","table":"\"better_supabase\".\"catalog_channels\"","tenant":"tenant_id"},
+  {"name":"better_supabase.catalog_channel_products","table":"\"better_supabase\".\"catalog_channel_products\"","tenant":"tenant_id"},
+  {"name":"better_supabase.product_translations","table":"\"better_supabase\".\"product_translations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.product_variant_translations","table":"\"better_supabase\".\"product_variant_translations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.product_media","table":"\"better_supabase\".\"product_media\"","tenant":"tenant_id"},
+  {"name":"better_supabase.product_identifiers","table":"\"better_supabase\".\"product_identifiers\"","tenant":"tenant_id"},
+  {"name":"better_supabase.product_relations","table":"\"better_supabase\".\"product_relations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.supplier_items","table":"\"better_supabase\".\"supplier_items\"","tenant":"tenant_id"},
+  {"name":"better_supabase.supplier_item_mappings","table":"\"better_supabase\".\"supplier_item_mappings\"","tenant":"tenant_id"},
+  {"name":"better_supabase.product_bundle_items","table":"\"better_supabase\".\"product_bundle_items\"","tenant":"tenant_id"},
+  {"name":"better_supabase.discount_groups","table":"\"better_supabase\".\"discount_groups\"","tenant":"tenant_id"},
+  {"name":"better_supabase.discount_group_parties","table":"\"better_supabase\".\"discount_group_parties\"","tenant":"tenant_id"},
+  {"name":"better_supabase.discount_rules","table":"\"better_supabase\".\"discount_rules\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_catalog"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_catalog"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

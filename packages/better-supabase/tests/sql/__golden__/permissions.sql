@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:5bbe63692548e2df85b148a566d1a8cbd0c8cf6fd1f718b1542a0a5d4377560f
+-- @bsb-hash sha256:ab8c757ed07a32590add48eb654b51be2b5b7d34b111681f919d69a2b0c64a3e
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -167,18 +167,31 @@ $$;
 
 -- The permission key an operation (<module>.<action>, or a name in
 -- authorization.operations) checks, after renames and the provider's table.
--- Null for an operation nobody declared, which callers refuse.
+-- Each block's own manifest (block_manifest_<block>) holds its keys. Null for an
+-- operation nobody declared, which callers refuse.
 create or replace function better_supabase.operation_permission(op text)
 returns text
-language sql
-immutable
+language plpgsql
+stable
+security definer
 set search_path = ''
 as $$
-  select case op
-    when 'permissions.explain' then 'members.read'
-    when 'permissions.listRoles' then 'members.read'
-    when 'permissions.setOverride' then 'roles.manage'
-  end
+declare
+  v_name text;
+  v_key text;
+begin
+  v_name := 'block_manifest_' || replace(split_part(op, '.', 1), '-', '_');
+  if not exists (
+    select 1 from pg_catalog.pg_proc p
+    where p.pronamespace = 'better_supabase'::regnamespace and p.proname = v_name and p.pronargs = 0
+      and p.proowner = (select o.proowner from pg_catalog.pg_proc o where o.oid = to_regprocedure('better_supabase.operation_permission(text)'))
+  ) then
+    return null;
+  end if;
+  execute pg_catalog.format('select better_supabase.%I() -> ''operations'' ->> $1', v_name)
+    into v_key using substr(op, strpos(op, '.') + 1);
+  return v_key;
+end;
 $$;
 
 -- The roles model (blocks.permissions.roles): each role's permission keys.
@@ -653,6 +666,19 @@ grant execute on function better_supabase.can_assign_as(uuid, uuid, text) to ser
 --     end if;
 --     return jsonb_set(event, '{claims,permissions}', keys);
 
+-- What permissions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_permissions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"permissions","level":2,"operations":{"listRoles":"members.read","setOverride":"roles.manage","explain":"members.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_permissions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_permissions"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block-data permissions
@@ -670,7 +696,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:bf7e514c8d3323ae2ad5a5719e9202746672789a889817ceea8d57208bf95573
+-- @bsb-hash sha256:ac88e1c3576082c94a5dd38456d27a0047c530bd85bdd6f8934d7f5083d5ee5d
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -837,517 +863,31 @@ $$;
 
 -- The permission key an operation (<module>.<action>, or a name in
 -- authorization.operations) checks, after renames and the provider's table.
--- Null for an operation nobody declared, which callers refuse.
+-- Each block's own manifest (block_manifest_<block>) holds its keys. Null for an
+-- operation nobody declared, which callers refuse.
 create or replace function better_supabase.operation_permission(op text)
 returns text
-language sql
-immutable
+language plpgsql
+stable
+security definer
 set search_path = ''
 as $$
-  select case op
-    when 'access-requests.create' then 'access_requests.create'
-    when 'access-requests.emergency' then 'access_requests.emergency'
-    when 'access-requests.manage' then 'access_requests.manage'
-    when 'access-requests.read' then 'access_requests.read'
-    when 'access-requests.review' then 'access_requests.review'
-    when 'accounting.close' then 'accounting.close'
-    when 'accounting.consolidate' then 'accounting.consolidate'
-    when 'accounting.manage' then 'accounting.manage'
-    when 'accounting.post' then 'accounting.post'
-    when 'accounting.read' then 'accounting.read'
-    when 'accounting.write' then 'accounting.write'
-    when 'acknowledgements.acknowledge' then 'acknowledgements.acknowledge'
-    when 'acknowledgements.manage' then 'acknowledgements.manage'
-    when 'acknowledgements.read' then 'acknowledgements.read'
-    when 'activities.manage' then 'activities.manage'
-    when 'activities.read' then 'activities.read'
-    when 'activities.readRestricted' then 'activities.read_restricted'
-    when 'activities.write' then 'activities.write'
-    when 'advisories.publish' then 'advisories.publish'
-    when 'advisories.read' then 'advisories.read'
-    when 'advisories.write' then 'advisories.write'
-    when 'agent-checkout.manage' then 'agent_checkout.manage'
-    when 'agent-checkout.read' then 'agent_checkout.read'
-    when 'agent-checkout.write' then 'agent_checkout.write'
-    when 'agents.create' then 'agents.write'
-    when 'agents.moderate' then 'agents.moderate'
-    when 'agents.publish' then 'agents.publish'
-    when 'agents.read' then 'agents.read'
-    when 'ai-chat.create' then 'ai_chat.create'
-    when 'ai-chat.manage' then 'ai_chat.manage'
-    when 'ai-chat.moderate' then 'ai_chat.moderate'
-    when 'ai-chat.read' then 'ai_chat.read'
-    when 'ai-chat.share' then 'ai_chat.share'
-    when 'ai-files.manage' then 'ai_files.manage'
-    when 'ai-files.upload' then 'ai_files.upload'
-    when 'ai-keys.manage' then 'ai_keys.manage'
-    when 'ai-keys.use' then 'ai_keys.use'
-    when 'ai-schedules.create' then 'ai_schedules.write'
-    when 'ai-schedules.manage' then 'ai_schedules.manage'
-    when 'announcements.manage' then 'announcements.manage'
-    when 'api-keys.manage' then 'api_keys.manage'
-    when 'api-keys.own' then 'api_keys.own'
-    when 'appraisals.manage' then 'appraisals.manage'
-    when 'appraisals.read' then 'appraisals.read'
-    when 'appraisals.review' then 'appraisals.review'
-    when 'approvals.manage' then 'approvals.manage'
-    when 'approvals.read' then 'approvals.read'
-    when 'approvals.request' then 'approvals.request'
-    when 'assets.assign' then 'assets.assign'
-    when 'assets.manage' then 'assets.manage'
-    when 'assets.read' then 'assets.read'
-    when 'assignment.assign' then 'assignment.assign'
-    when 'assignment.manage' then 'assignment.manage'
-    when 'assignment.read' then 'assignment.read'
-    when 'attachments.manage' then 'attachments.manage'
-    when 'attachments.read' then 'attachments.read'
-    when 'attachments.upload' then 'attachments.upload'
-    when 'attendance.manage' then 'attendance.manage'
-    when 'attendance.read' then 'attendance.read'
-    when 'attendance.record' then 'attendance.record'
-    when 'audit.read' then 'audit.read'
-    when 'audit.readAll' then 'audit.read'
-    when 'audit.revert' then 'audit.revert'
-    when 'automations.manage' then 'automations.manage'
-    when 'automations.publish' then 'automations.publish'
-    when 'automations.read' then 'automations.read'
-    when 'automations.write' then 'automations.write'
-    when 'banking.import' then 'banking.import'
-    when 'banking.manage' then 'banking.manage'
-    when 'banking.read' then 'banking.read'
-    when 'banking.reconcile' then 'banking.reconcile'
-    when 'billable-time.approve' then 'billable_time.approve'
-    when 'billable-time.invoice' then 'billable_time.invoice'
-    when 'billable-time.manage' then 'billable_time.manage'
-    when 'billable-time.read' then 'billable_time.read'
-    when 'billing.acceptContract' then 'billing.contracts.accept'
-    when 'billing.commissionStatus' then 'billing.commission.status'
-    when 'billing.manage' then 'billing.manage'
-    when 'billing.offerContract' then 'billing.contracts.offer'
-    when 'billing.read' then 'billing.read'
-    when 'billing.readAll' then 'billing.read'
-    when 'bookings.create' then 'bookings.create'
-    when 'bookings.manage' then 'bookings.manage'
-    when 'bookings.read' then 'bookings.read'
-    when 'bulk-actions.run' then 'bulk_actions.run'
-    when 'calendar.manage' then 'calendar.manage'
-    when 'calendar.read' then 'calendar.read'
-    when 'calendar.write' then 'calendar.write'
-    when 'campaigns.manage' then 'campaigns.manage'
-    when 'campaigns.read' then 'campaigns.read'
-    when 'campaigns.send' then 'campaigns.send'
-    when 'campaigns.write' then 'campaigns.write'
-    when 'care-plans.evaluate' then 'care_plans.evaluate'
-    when 'care-plans.manage' then 'care_plans.manage'
-    when 'care-plans.publish' then 'care_plans.publish'
-    when 'care-plans.read' then 'care_plans.read'
-    when 'care-plans.write' then 'care_plans.write'
-    when 'cases.close' then 'cases.close'
-    when 'cases.create' then 'cases.create'
-    when 'cases.manage' then 'cases.manage'
-    when 'cases.read' then 'cases.read'
-    when 'cases.write' then 'cases.write'
-    when 'catalog.manage' then 'catalog.manage'
-    when 'catalog.read' then 'catalog.read'
-    when 'channels.create' then 'channels.create'
-    when 'channels.manage' then 'channels.manage'
-    when 'channels.read' then 'messages.read'
-    when 'clinical-decision-support.manage' then 'clinical_decision_support.manage'
-    when 'clinical-decision-support.read' then 'clinical_decision_support.read'
-    when 'clinical-decision-support.write' then 'clinical_decision_support.write'
-    when 'collections.read' then 'collections.read'
-    when 'collections.share' then 'collections.share'
-    when 'collections.write' then 'collections.write'
-    when 'comments.create' then 'messages.send'
-    when 'comments.moderate' then 'messages.moderate'
-    when 'comments.read' then 'messages.read'
-    when 'commissions.manage' then 'commissions.manage'
-    when 'commissions.read' then 'commissions.read'
-    when 'commissions.write' then 'commissions.write'
-    when 'compliance.collect' then 'compliance.collect'
-    when 'compliance.manage' then 'compliance.manage'
-    when 'compliance.read' then 'compliance.read'
-    when 'connections.manage' then 'connections.manage'
-    when 'connections.read' then 'connections.read'
-    when 'connectors.manage' then 'connectors.manage'
-    when 'connectors.read' then 'connectors.read'
-    when 'connectors.use' then 'connectors.use'
-    when 'consents.manage' then 'consents.manage'
-    when 'consents.read' then 'consents.read'
-    when 'consents.record' then 'consents.record'
-    when 'contacts.approveSupplier' then 'contacts.approve_supplier'
-    when 'contacts.manage' then 'contacts.manage'
-    when 'contacts.read' then 'contacts.read'
-    when 'contacts.write' then 'contacts.write'
-    when 'content.publish' then 'content.publish'
-    when 'content.read' then 'content.read'
-    when 'content.write' then 'content.write'
-    when 'contracts.manage' then 'contracts.manage'
-    when 'contracts.override' then 'contracts.override'
-    when 'contracts.read' then 'contracts.read'
-    when 'contracts.revise' then 'contracts.revise'
-    when 'contracts.write' then 'contracts.write'
-    when 'courses.enroll' then 'courses.enroll'
-    when 'courses.manage' then 'courses.manage'
-    when 'courses.read' then 'courses.read'
-    when 'credits.grant' then 'credits.grant'
-    when 'credits.manage' then 'credits.manage'
-    when 'credits.read' then 'credits.read'
-    when 'custom-fields.manage' then 'custom_fields.manage'
-    when 'custom-fields.read' then 'custom_fields.read'
-    when 'custom-fields.sensitive' then 'custom_fields.read_sensitive'
-    when 'custom-objects.manage' then 'custom_objects.manage'
-    when 'custom-objects.read' then 'custom_objects.read'
-    when 'custom-objects.write' then 'custom_objects.write'
-    when 'dam.read' then 'dam.read'
-    when 'dam.write' then 'dam.write'
-    when 'data-lifecycle.cancelDelete' then 'organization.delete'
-    when 'data-lifecycle.delete' then 'organization.delete'
-    when 'data-lifecycle.export' then 'data_lifecycle.export'
-    when 'deadlines.manage' then 'deadlines.manage'
-    when 'deadlines.read' then 'deadlines.read'
-    when 'deadlines.write' then 'deadlines.write'
-    when 'deals.manage' then 'deals.manage'
-    when 'deals.read' then 'deals.read'
-    when 'deals.write' then 'deals.write'
-    when 'dispatch.manage' then 'dispatch.manage'
-    when 'dispatch.read' then 'dispatch.read'
-    when 'dispatch.work' then 'dispatch.work'
-    when 'document-lifecycle.amend' then 'document_lifecycle.amend'
-    when 'document-lifecycle.cancel' then 'document_lifecycle.cancel'
-    when 'document-lifecycle.read' then 'document_lifecycle.read'
-    when 'document-lifecycle.submit' then 'document_lifecycle.submit'
-    when 'document-links.close' then 'document_links.close'
-    when 'document-links.link' then 'document_links.link'
-    when 'document-links.read' then 'document_links.read'
-    when 'document-templates.manage' then 'document_templates.manage'
-    when 'document-templates.read' then 'document_templates.read'
-    when 'documents.manage' then 'documents.manage'
-    when 'documents.read' then 'documents.read'
-    when 'documents.suggest' then 'documents.suggest'
-    when 'documents.write' then 'documents.write'
-    when 'domains.manage' then 'domains.manage'
-    when 'domains.read' then 'domains.read'
-    when 'donations.manage' then 'donations.manage'
-    when 'donations.read' then 'donations.read'
-    when 'drive.create' then 'drive.create'
-    when 'drive.manage' then 'drive.manage'
-    when 'drive.read' then 'drive.read'
-    when 'duplicates.manage' then 'duplicates.manage'
-    when 'duplicates.merge' then 'duplicates.merge'
-    when 'duplicates.read' then 'duplicates.read'
-    when 'e-prescribing.manage' then 'e_prescribing.manage'
-    when 'e-prescribing.read' then 'e_prescribing.read'
-    when 'e-prescribing.sign' then 'e_prescribing.sign'
-    when 'e-prescribing.write' then 'e_prescribing.write'
-    when 'employees.read' then 'employees.read'
-    when 'employees.readSensitive' then 'employees.read_sensitive'
-    when 'employees.write' then 'employees.write'
-    when 'enrichment.read' then 'enrichment.read'
-    when 'enrichment.run' then 'enrichment.run'
-    when 'enrollments.enroll' then 'enrollments.enroll'
-    when 'enrollments.manage' then 'enrollments.manage'
-    when 'enrollments.read' then 'enrollments.read'
-    when 'expenses.approve' then 'expenses.approve'
-    when 'expenses.manage' then 'expenses.manage'
-    when 'expenses.read' then 'expenses.read'
-    when 'expenses.submit' then 'expenses.submit'
-    when 'field-encryption.manage' then 'field_encryption.manage'
-    when 'field-history.read' then 'field_history.read'
-    when 'financing.manage' then 'financing.manage'
-    when 'financing.read' then 'financing.read'
-    when 'flags.manage' then 'flags.manage'
-    when 'forecasts.read' then 'forecasts.read'
-    when 'forecasts.snapshot' then 'forecasts.snapshot'
-    when 'forms.manage' then 'forms.manage'
-    when 'forms.read' then 'forms.read'
-    when 'forms.review' then 'forms.review'
-    when 'forms.submit' then 'forms.submit'
-    when 'funding.approve' then 'funding.approve'
-    when 'funding.claim' then 'funding.claim'
-    when 'funding.manage' then 'funding.manage'
-    when 'funding.read' then 'funding.read'
-    when 'funding.register' then 'funding.register'
-    when 'funding.write' then 'funding.write'
-    when 'goals.manage' then 'goals.manage'
-    when 'goals.read' then 'goals.read'
-    when 'guests.manage' then 'guests.manage'
-    when 'guests.read' then 'guests.read'
-    when 'hiring.manage' then 'hiring.manage'
-    when 'hiring.read' then 'hiring.read'
-    when 'hiring.write' then 'hiring.write'
-    when 'impersonation.read' then 'impersonation.read'
-    when 'impersonation.revoke' then 'impersonation.revoke'
-    when 'impersonation.start' then 'impersonation.start'
-    when 'imports.manage' then 'imports.manage'
-    when 'inbox.assign' then 'inbox.assign'
-    when 'inbox.manage' then 'inbox.manage'
-    when 'inbox.read' then 'inbox.read'
-    when 'inbox.reply' then 'inbox.reply'
-    when 'incidents.manage' then 'incidents.manage'
-    when 'incidents.read' then 'incidents.read'
-    when 'incidents.write' then 'incidents.write'
-    when 'incoming-webhooks.create' then 'webhooks.manage'
-    when 'incoming-webhooks.delete' then 'webhooks.manage'
-    when 'incoming-webhooks.read' then 'webhooks.read'
-    when 'incoming-webhooks.update' then 'webhooks.manage'
-    when 'inspections.manage' then 'inspections.manage'
-    when 'inspections.read' then 'inspections.read'
-    when 'inspections.write' then 'inspections.write'
-    when 'inventory.manage' then 'inventory.manage'
-    when 'inventory.purchase' then 'inventory.purchase'
-    when 'inventory.read' then 'inventory.read'
-    when 'inventory.reserve' then 'inventory.reserve'
-    when 'invitations.invite' then 'members.invite'
-    when 'invitations.invitePlatform' then 'platform.invite'
-    when 'invitations.read' then 'members.invite'
-    when 'invitations.revoke' then 'members.invite'
-    when 'invoices.approve' then 'invoices.approve'
-    when 'invoices.collect' then 'invoices.collect'
-    when 'invoices.manage' then 'invoices.manage'
-    when 'invoices.overrideMatch' then 'invoices.override_match'
-    when 'invoices.purchase' then 'invoices.purchase'
-    when 'invoices.read' then 'invoices.read'
-    when 'invoices.send' then 'invoices.send'
-    when 'invoices.write' then 'invoices.write'
-    when 'knowledge.manage' then 'knowledge.manage'
-    when 'knowledge.read' then 'knowledge.read'
-    when 'knowledge.write' then 'knowledge.write'
-    when 'leases.maintain' then 'leases.maintain'
-    when 'leases.manage' then 'leases.manage'
-    when 'leases.read' then 'leases.read'
-    when 'leave.approve' then 'leave.approve'
-    when 'leave.manage' then 'leave.manage'
-    when 'leave.read' then 'leave.read'
-    when 'leave.request' then 'leave.request'
-    when 'ledger.manage' then 'ledger.manage'
-    when 'ledger.post' then 'ledger.post'
-    when 'ledger.read' then 'ledger.read'
-    when 'legal-entities.manage' then 'legal_entities.manage'
-    when 'legal-entities.read' then 'legal_entities.read'
-    when 'lims.manage' then 'lims.manage'
-    when 'lims.read' then 'lims.read'
-    when 'lims.write' then 'lims.write'
-    when 'mail-sync.connect' then 'mail_sync.connect'
-    when 'mail-sync.manage' then 'mail_sync.manage'
-    when 'mail-sync.read' then 'mail_sync.read'
-    when 'mail-sync.send' then 'mail_sync.send'
-    when 'maintenance.manage' then 'maintenance.manage'
-    when 'maintenance.read' then 'maintenance.read'
-    when 'maintenance.record' then 'maintenance.record'
-    when 'manufacturing.manage' then 'manufacturing.manage'
-    when 'manufacturing.produce' then 'manufacturing.produce'
-    when 'manufacturing.read' then 'manufacturing.read'
-    when 'manufacturing.write' then 'manufacturing.write'
-    when 'medications.administer' then 'medications.administer'
-    when 'medications.manage' then 'medications.manage'
-    when 'medications.prescribe' then 'medications.prescribe'
-    when 'medications.read' then 'medications.read'
-    when 'meetings.manage' then 'meetings.manage'
-    when 'meetings.read' then 'meetings.read'
-    when 'meetings.write' then 'meetings.write'
-    when 'memory.manage' then 'memory.manage'
-    when 'memory.read' then 'memory.read'
-    when 'messaging.moderate' then 'messages.moderate'
-    when 'messaging.read' then 'messages.read'
-    when 'messaging.send' then 'messages.send'
-    when 'metrics.manage' then 'metrics.manage'
-    when 'metrics.read' then 'metrics.read'
-    when 'moderation.ban' then 'moderation.ban'
-    when 'moderation.manage' then 'moderation.manage'
-    when 'moderation.read' then 'moderation.read'
-    when 'moderation.report' then 'moderation.report'
-    when 'notifications.read' then 'notifications.read'
-    when 'notifications.send' then 'notifications.send'
-    when 'numbering.assign' then 'numbering.assign'
-    when 'numbering.read' then 'numbering.read'
-    when 'observations.manage' then 'observations.manage'
-    when 'observations.read' then 'observations.read'
-    when 'observations.record' then 'observations.record'
-    when 'onboarding.complete' then 'onboarding.complete'
-    when 'onboarding.read' then 'onboarding.read'
-    when 'option-sets.manage' then 'option_sets.manage'
-    when 'option-sets.read' then 'option_sets.read'
-    when 'orders.manage' then 'orders.manage'
-    when 'orders.overrideCredit' then 'orders.override_credit'
-    when 'orders.prepare' then 'orders.prepare'
-    when 'orders.read' then 'orders.read'
-    when 'organizations.delete' then 'organization.delete'
-    when 'organizations.listMembers' then 'members.read'
-    when 'organizations.removeMember' then 'members.remove'
-    when 'organizations.suspendMember' then 'members.remove'
-    when 'organizations.transferOwnership' then 'organization.transfer_ownership'
-    when 'organizations.update' then 'organization.update'
-    when 'organizations.updateRole' then 'members.update_role'
-    when 'owner-statements.manage' then 'owner_statements.manage'
-    when 'owner-statements.read' then 'owner_statements.read'
-    when 'partners.assign' then 'partners.assign'
-    when 'partners.disable' then 'partners.disable'
-    when 'partners.read' then 'partners.read'
-    when 'passes.checkIn' then 'passes.check_in'
-    when 'passes.manage' then 'passes.manage'
-    when 'passes.read' then 'passes.read'
-    when 'payments.manage' then 'payments.manage'
-    when 'payments.read' then 'payments.read'
-    when 'payments.write' then 'payments.write'
-    when 'payroll-export.export' then 'payroll_export.export'
-    when 'payroll-export.read' then 'payroll_export.read'
-    when 'periods.manage' then 'periods.manage'
-    when 'periods.postClosing' then 'periods.post_closing'
-    when 'periods.read' then 'periods.read'
-    when 'periods.write' then 'periods.write'
-    when 'permissions.explain' then 'members.read'
-    when 'permissions.listRoles' then 'members.read'
-    when 'permissions.setOverride' then 'roles.manage'
-    when 'pipelines.manage' then 'pipelines.manage'
-    when 'pipelines.read' then 'pipelines.read'
-    when 'posts.manage' then 'posts.manage'
-    when 'posts.moderate' then 'posts.moderate'
-    when 'posts.read' then 'posts.read'
-    when 'posts.write' then 'posts.write'
-    when 'print-formats.manage' then 'print_formats.manage'
-    when 'print-formats.print' then 'print_formats.print'
-    when 'print-formats.read' then 'print_formats.read'
-    when 'project-budgets.manage' then 'project_budgets.manage'
-    when 'project-budgets.read' then 'project_budgets.read'
-    when 'projects.manage' then 'initiatives.manage'
-    when 'projects.read' then 'initiatives.read'
-    when 'promotions.manage' then 'promotions.manage'
-    when 'promotions.read' then 'promotions.read'
-    when 'public-holidays.manage' then 'public_holidays.manage'
-    when 'public-holidays.read' then 'public_holidays.read'
-    when 'qualifications.grant' then 'qualifications.grant'
-    when 'qualifications.manage' then 'qualifications.manage'
-    when 'qualifications.read' then 'qualifications.read'
-    when 'quotes.manage' then 'quotes.manage'
-    when 'quotes.read' then 'quotes.read'
-    when 'quotes.write' then 'quotes.write'
-    when 'reactions.create' then 'reactions.create'
-    when 'reactions.manage' then 'reactions.manage'
-    when 'reactions.read' then 'reactions.read'
-    when 'referrals.manage' then 'referrals.manage'
-    when 'referrals.read' then 'referrals.read'
-    when 'referrals.write' then 'referrals.write'
-    when 'relations.manage' then 'relations.manage'
-    when 'relations.read' then 'relations.read'
-    when 'reminders.manage' then 'reminders.manage'
-    when 'reminders.read' then 'reminders.read'
-    when 'rentals.manage' then 'rentals.manage'
-    when 'rentals.read' then 'rentals.read'
-    when 'reports.export' then 'reports.export'
-    when 'reports.manage' then 'reports.manage'
-    when 'reports.read' then 'reports.read'
-    when 'reports.write' then 'reports.write'
-    when 'reviews.manage' then 'reviews.manage'
-    when 'rfqs.manage' then 'rfqs.manage'
-    when 'rfqs.read' then 'rfqs.read'
-    when 'rfqs.write' then 'rfqs.write'
-    when 'risks.assess' then 'risks.assess'
-    when 'risks.manage' then 'risks.manage'
-    when 'risks.read' then 'risks.read'
-    when 'risks.write' then 'risks.write'
-    when 'row-scopes.manage' then 'row_scopes.manage'
-    when 'saved-views.publish' then 'saved_views.publish'
-    when 'saved-views.read' then 'saved_views.read'
-    when 'saved-views.share' then 'saved_views.share'
-    when 'scores.compute' then 'scores.compute'
-    when 'scores.manage' then 'scores.manage'
-    when 'scores.read' then 'scores.read'
-    when 'search.read' then 'search.read'
-    when 'segments.read' then 'segments.read'
-    when 'segments.write' then 'segments.write'
-    when 'sequences.enroll' then 'sequences.enroll'
-    when 'sequences.manage' then 'sequences.manage'
-    when 'sequences.read' then 'sequences.read'
-    when 'service-accounts.manage' then 'service_accounts.manage'
-    when 'service-accounts.read' then 'service_accounts.read'
-    when 'settings.platform' then 'settings.manage'
-    when 'settings.read' then 'settings.read'
-    when 'settings.update' then 'settings.update'
-    when 'share-links.create' then 'share_links.create'
-    when 'share-links.read' then 'share_links.read'
-    when 'shifts.manage' then 'shifts.manage'
-    when 'shifts.read' then 'shifts.read'
-    when 'shifts.request' then 'shifts.request'
-    when 'shifts.write' then 'shifts.write'
-    when 'shipments.manage' then 'shipments.manage'
-    when 'shipments.read' then 'shipments.read'
-    when 'sick-leave.manage' then 'sick_leave.manage'
-    when 'sick-leave.read' then 'sick_leave.read'
-    when 'sick-leave.report' then 'sick_leave.report'
-    when 'signatures.manage' then 'signatures.manage'
-    when 'signatures.read' then 'signatures.read'
-    when 'signatures.request' then 'signatures.request'
-    when 'sla.manage' then 'sla.manage'
-    when 'sla.read' then 'sla.read'
-    when 'sso.manage' then 'sso.manage'
-    when 'stored-value.manage' then 'stored_value.manage'
-    when 'stored-value.read' then 'stored_value.read'
-    when 'stored-value.redeem' then 'stored_value.redeem'
-    when 'subjects.manage' then 'subjects.manage'
-    when 'subscriptions.collect' then 'subscriptions.collect'
-    when 'subscriptions.manage' then 'subscriptions.manage'
-    when 'subscriptions.read' then 'subscriptions.read'
-    when 'sync.manage' then 'sync.manage'
-    when 'sync.read' then 'sync.read'
-    when 'sync.request' then 'sync.request'
-    when 'tags.apply' then 'tags.apply'
-    when 'tags.manage' then 'tags.manage'
-    when 'tags.read' then 'tags.read'
-    when 'tasks.manage' then 'tasks.manage'
-    when 'tasks.read' then 'tasks.read'
-    when 'tasks.share' then 'tasks.share'
-    when 'tasks.write' then 'tasks.write'
-    when 'tax.manage' then 'tax.manage'
-    when 'tax.read' then 'tax.read'
-    when 'teams.manage' then 'teams.manage'
-    when 'teams.read' then 'teams.read'
-    when 'telephony.manage' then 'telephony.manage'
-    when 'telephony.read' then 'telephony.read'
-    when 'telephony.write' then 'telephony.write'
-    when 'templates.apply' then 'templates.apply'
-    when 'templates.manage' then 'templates.manage'
-    when 'templates.read' then 'templates.read'
-    when 'tills.manage' then 'tills.manage'
-    when 'tills.read' then 'tills.read'
-    when 'tills.write' then 'tills.write'
-    when 'time-entries.approve' then 'time_entries.approve'
-    when 'time-entries.manage' then 'time_entries.manage'
-    when 'time-entries.read' then 'time_entries.read'
-    when 'time-entries.track' then 'time_entries.track'
-    when 'time-rules.manage' then 'time_rules.manage'
-    when 'time-rules.read' then 'time_rules.read'
-    when 'time-rules.run' then 'time_rules.run'
-    when 'timeline.read' then 'timeline.read'
-    when 'trash.create' then 'trash.create'
-    when 'trash.manage' then 'trash.manage'
-    when 'trash.read' then 'trash.read'
-    when 'trash.restore' then 'trash.restore'
-    when 'usage.read' then 'usage.read'
-    when 'usage.record' then 'usage.record'
-    when 'versions.create' then 'versions.create'
-    when 'versions.manage' then 'versions.manage'
-    when 'versions.read' then 'versions.read'
-    when 'versions.restore' then 'versions.restore'
-    when 'waitlist.invite' then 'waitlist.invite'
-    when 'waitlist.manage' then 'waitlist.manage'
-    when 'warehouse.manage' then 'warehouse.manage'
-    when 'warehouse.pick' then 'warehouse.pick'
-    when 'warehouse.read' then 'warehouse.read'
-    when 'warranty.decide' then 'warranty.decide'
-    when 'warranty.read' then 'warranty.read'
-    when 'warranty.write' then 'warranty.write'
-    when 'webhooks.manage' then 'webhooks.manage'
-    when 'webhooks.read' then 'webhooks.read'
-    when 'workflow-editor.manage' then 'workflow_editor.manage'
-    when 'workflow-editor.publish' then 'workflow_editor.publish'
-    when 'workflow-editor.read' then 'workflow_editor.read'
-    when 'workflow-editor.run' then 'workflow_editor.run'
-    when 'workflow-editor.write' then 'workflow_editor.write'
-    when 'workflows.manage' then 'workflows.manage'
-    when 'workflows.read' then 'workflows.read'
-    when 'workflows.run' then 'workflows.run'
-  end
+declare
+  v_name text;
+  v_key text;
+begin
+  v_name := 'block_manifest_' || replace(split_part(op, '.', 1), '-', '_');
+  if not exists (
+    select 1 from pg_catalog.pg_proc p
+    where p.pronamespace = 'better_supabase'::regnamespace and p.proname = v_name and p.pronargs = 0
+      and p.proowner = (select o.proowner from pg_catalog.pg_proc o where o.oid = to_regprocedure('better_supabase.operation_permission(text)'))
+  ) then
+    return null;
+  end if;
+  execute pg_catalog.format('select better_supabase.%I() -> ''operations'' ->> $1', v_name)
+    into v_key using substr(op, strpos(op, '.') + 1);
+  return v_key;
+end;
 $$;
 
 -- The roles model (blocks.permissions.roles): each role's permission keys.
@@ -1822,6 +1362,22 @@ grant execute on function better_supabase.can_assign_as(uuid, uuid, text) to ser
 --     end if;
 --     return jsonb_set(event, '{claims,permissions}', keys);
 
+-- What permissions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_permissions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"permissions","level":2,"operations":{"listRoles":"members.read","setOverride":"roles.manage","explain":"members.read"},"tables":[
+  {"name":"better_supabase.permission_overrides","table":"\"better_supabase\".\"permission_overrides\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.platform_roles","table":"\"better_supabase\".\"platform_roles\"","user":"user_id","restore":false}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_permissions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_permissions"() to service_role;
+
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block-data permissions
@@ -1839,7 +1395,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:ac9bac954e1c856ae1b9102ffe9caa2c1ba5a2fdad516018983af21e554c3655
+-- @bsb-hash sha256:12386e454ee4a19933926d769556c91da80363ec82ba1f3c4bec2e6d593622c5
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2010,18 +1566,31 @@ $$;
 
 -- The permission key an operation (<module>.<action>, or a name in
 -- authorization.operations) checks, after renames and the provider's table.
--- Null for an operation nobody declared, which callers refuse.
+-- Each block's own manifest (block_manifest_<block>) holds its keys. Null for an
+-- operation nobody declared, which callers refuse.
 create or replace function better_supabase.operation_permission(op text)
 returns text
-language sql
-immutable
+language plpgsql
+stable
+security definer
 set search_path = ''
 as $$
-  select case op
-    when 'permissions.explain' then 'members.read'
-    when 'permissions.listRoles' then 'members.read'
-    when 'permissions.setOverride' then 'roles.manage'
-  end
+declare
+  v_name text;
+  v_key text;
+begin
+  v_name := 'block_manifest_' || replace(split_part(op, '.', 1), '-', '_');
+  if not exists (
+    select 1 from pg_catalog.pg_proc p
+    where p.pronamespace = 'better_supabase'::regnamespace and p.proname = v_name and p.pronargs = 0
+      and p.proowner = (select o.proowner from pg_catalog.pg_proc o where o.oid = to_regprocedure('better_supabase.operation_permission(text)'))
+  ) then
+    return null;
+  end if;
+  execute pg_catalog.format('select better_supabase.%I() -> ''operations'' ->> $1', v_name)
+    into v_key using substr(op, strpos(op, '.') + 1);
+  return v_key;
+end;
 $$;
 
 -- The roles model (blocks.permissions.roles): each role's permission keys.
@@ -2496,6 +2065,19 @@ grant execute on function better_supabase.can_assign_as(uuid, uuid, text) to ser
 --     end if;
 --     return jsonb_set(event, '{claims,permissions}', keys);
 
+-- What permissions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_permissions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"permissions","level":2,"operations":{"listRoles":"members.read","setOverride":"roles.manage","explain":"members.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_permissions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_permissions"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block-data permissions
@@ -2513,7 +2095,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:03e79c639e898babbc61e00e9079eaf39faa5e845a4116634ac82c5ad143cd0f
+-- @bsb-hash sha256:0e0579309e8c00d7a034bde0999781ce329090867b76546c630a4918c14fb97a
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2679,18 +2261,31 @@ $$;
 
 -- The permission key an operation (<module>.<action>, or a name in
 -- authorization.operations) checks, after renames and the provider's table.
--- Null for an operation nobody declared, which callers refuse.
+-- Each block's own manifest (block_manifest_<block>) holds its keys. Null for an
+-- operation nobody declared, which callers refuse.
 create or replace function better_supabase.operation_permission(op text)
 returns text
-language sql
-immutable
+language plpgsql
+stable
+security definer
 set search_path = ''
 as $$
-  select case op
-    when 'permissions.explain' then 'members.read'
-    when 'permissions.listRoles' then 'members.read'
-    when 'permissions.setOverride' then 'roles.manage'
-  end
+declare
+  v_name text;
+  v_key text;
+begin
+  v_name := 'block_manifest_' || replace(split_part(op, '.', 1), '-', '_');
+  if not exists (
+    select 1 from pg_catalog.pg_proc p
+    where p.pronamespace = 'better_supabase'::regnamespace and p.proname = v_name and p.pronargs = 0
+      and p.proowner = (select o.proowner from pg_catalog.pg_proc o where o.oid = to_regprocedure('better_supabase.operation_permission(text)'))
+  ) then
+    return null;
+  end if;
+  execute pg_catalog.format('select better_supabase.%I() -> ''operations'' ->> $1', v_name)
+    into v_key using substr(op, strpos(op, '.') + 1);
+  return v_key;
+end;
 $$;
 
 -- The roles model (blocks.permissions.roles): each role's permission keys.
@@ -3165,6 +2760,19 @@ grant execute on function better_supabase.can_assign_as(uuid, uuid, text) to ser
 --     end if;
 --     return jsonb_set(event, '{claims,permissions}', keys);
 
+-- What permissions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_permissions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"permissions","level":2,"operations":{"listRoles":"members.read","setOverride":"roles.manage","explain":"members.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_permissions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_permissions"() to service_role;
+
 -- blocks.permissions.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -3302,7 +2910,7 @@ grant execute on function "api"."interactive_only_role"(text) to anon, authentic
 create or replace function "api"."operation_permission"(op text)
 returns text
 language sql
-immutable
+stable
 security invoker
 set search_path = ''
 as $$ select "better_supabase"."operation_permission"($1) $$;
@@ -3466,7 +3074,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:5bbe63692548e2df85b148a566d1a8cbd0c8cf6fd1f718b1542a0a5d4377560f
+-- @bsb-hash sha256:ab8c757ed07a32590add48eb654b51be2b5b7d34b111681f919d69a2b0c64a3e
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3632,18 +3240,31 @@ $$;
 
 -- The permission key an operation (<module>.<action>, or a name in
 -- authorization.operations) checks, after renames and the provider's table.
--- Null for an operation nobody declared, which callers refuse.
+-- Each block's own manifest (block_manifest_<block>) holds its keys. Null for an
+-- operation nobody declared, which callers refuse.
 create or replace function better_supabase.operation_permission(op text)
 returns text
-language sql
-immutable
+language plpgsql
+stable
+security definer
 set search_path = ''
 as $$
-  select case op
-    when 'permissions.explain' then 'members.read'
-    when 'permissions.listRoles' then 'members.read'
-    when 'permissions.setOverride' then 'roles.manage'
-  end
+declare
+  v_name text;
+  v_key text;
+begin
+  v_name := 'block_manifest_' || replace(split_part(op, '.', 1), '-', '_');
+  if not exists (
+    select 1 from pg_catalog.pg_proc p
+    where p.pronamespace = 'better_supabase'::regnamespace and p.proname = v_name and p.pronargs = 0
+      and p.proowner = (select o.proowner from pg_catalog.pg_proc o where o.oid = to_regprocedure('better_supabase.operation_permission(text)'))
+  ) then
+    return null;
+  end if;
+  execute pg_catalog.format('select better_supabase.%I() -> ''operations'' ->> $1', v_name)
+    into v_key using substr(op, strpos(op, '.') + 1);
+  return v_key;
+end;
 $$;
 
 -- The roles model (blocks.permissions.roles): each role's permission keys.
@@ -4118,6 +3739,19 @@ grant execute on function better_supabase.can_assign_as(uuid, uuid, text) to ser
 --     end if;
 --     return jsonb_set(event, '{claims,permissions}', keys);
 
+-- What permissions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_permissions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"permissions","level":2,"operations":{"listRoles":"members.read","setOverride":"roles.manage","explain":"members.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_permissions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_permissions"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block-data permissions
@@ -4135,7 +3769,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:38ad9026dcc4296cb53ef9bc5782bccee57224e03cc9d73e3e09d090575a5611
+-- @bsb-hash sha256:76dbe63f961b1ace1c4b91e87caa0a01b58eeae6539871451a79ae409fb430f7
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4301,18 +3935,31 @@ $$;
 
 -- The permission key an operation (<module>.<action>, or a name in
 -- authorization.operations) checks, after renames and the provider's table.
--- Null for an operation nobody declared, which callers refuse.
+-- Each block's own manifest (block_manifest_<block>) holds its keys. Null for an
+-- operation nobody declared, which callers refuse.
 create or replace function better_supabase.operation_permission(op text)
 returns text
-language sql
-immutable
+language plpgsql
+stable
+security definer
 set search_path = ''
 as $$
-  select case op
-    when 'permissions.explain' then 'members.read'
-    when 'permissions.listRoles' then 'members.read'
-    when 'permissions.setOverride' then 'roles.manage'
-  end
+declare
+  v_name text;
+  v_key text;
+begin
+  v_name := 'block_manifest_' || replace(split_part(op, '.', 1), '-', '_');
+  if not exists (
+    select 1 from pg_catalog.pg_proc p
+    where p.pronamespace = 'better_supabase'::regnamespace and p.proname = v_name and p.pronargs = 0
+      and p.proowner = (select o.proowner from pg_catalog.pg_proc o where o.oid = to_regprocedure('better_supabase.operation_permission(text)'))
+  ) then
+    return null;
+  end if;
+  execute pg_catalog.format('select better_supabase.%I() -> ''operations'' ->> $1', v_name)
+    into v_key using substr(op, strpos(op, '.') + 1);
+  return v_key;
+end;
 $$;
 
 -- The roles model (blocks.permissions.roles): each role's permission keys.
@@ -4786,6 +4433,19 @@ grant execute on function better_supabase.can_assign_as(uuid, uuid, text) to ser
 --       keys := '{}'::jsonb;
 --     end if;
 --     return jsonb_set(event, '{claims,permissions}', keys);
+
+-- What permissions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_permissions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"permissions","level":2,"operations":{"listRoles":"members.read","setOverride":"roles.manage","explain":"members.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_permissions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_permissions"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions

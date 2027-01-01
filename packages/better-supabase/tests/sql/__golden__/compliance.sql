@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_126_compliance.sql
 -- better-supabase module: compliance
 -- @bsb-block compliance@4 managed
--- @bsb-hash sha256:e116ec8f6712fd8364473f158398924ac2a6618d4e9db80127368af4fcee2b1c
+-- @bsb-hash sha256:33d9e8dc0907caed32d8439834ec188aa5af8ef67c1758472c6984293686dd84
 -- Compliance frameworks and their controls, evidence linked to controls (attachments or notes, with a validity date), recurring evidence tasks with assignees and an overdue state, a status rollup per framework, and policies published as frozen versions that members acknowledge through the acknowledgements block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1819,6 +1819,19 @@ create trigger bsb_updated_at before update on "better_supabase"."compliance_pol
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What compliance declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_compliance"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"compliance","level":5,"operations":{"read":"compliance.read","manage":"compliance.manage","collect":"compliance.collect"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_compliance"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_compliance"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_126_compliance.sql
 -- better-supabase module: compliance
 -- @bsb-block-data compliance
@@ -1858,7 +1871,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_126_compliance.sql
 -- better-supabase module: compliance
 -- @bsb-block compliance@4 managed
--- @bsb-hash sha256:abd0d8deef58b0e6c8dcc4db093fcbab52828c18e1c557ba0cd460fc4043350f
+-- @bsb-hash sha256:20f8c840d2fe7ee4daad593307b41b39a24b2521bcf5940f3f0e8d7b90ab4060
 -- Compliance frameworks and their controls, evidence linked to controls (attachments or notes, with a validity date), recurring evidence tasks with assignees and an overdue state, a status rollup per framework, and policies published as frozen versions that members acknowledge through the acknowledgements block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3768,6 +3781,25 @@ create trigger bsb_updated_at before update on "better_supabase"."compliance_pol
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What compliance declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_compliance"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"compliance","level":5,"operations":{"read":"compliance.read","manage":"compliance.manage","collect":"compliance.collect"},"tables":[
+  {"name":"better_supabase.control_frameworks","table":"\"better_supabase\".\"control_frameworks\"","tenant":"tenant_id"},
+  {"name":"better_supabase.controls","table":"\"better_supabase\".\"controls\"","tenant":"tenant_id"},
+  {"name":"better_supabase.control_evidence","table":"\"better_supabase\".\"control_evidence\"","user":"collected_by","tenant":"tenant_id"},
+  {"name":"better_supabase.evidence_tasks","table":"\"better_supabase\".\"evidence_tasks\"","tenant":"tenant_id"},
+  {"name":"better_supabase.compliance_policies","table":"\"better_supabase\".\"compliance_policies\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_compliance"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_compliance"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.controls deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"control","event_prefix":"control"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.control_frameworks deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"control_framework","event_prefix":"control_framework"}');
@@ -3813,7 +3845,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_126_compliance.sql
 -- better-supabase module: compliance
 -- @bsb-block compliance@4 managed
--- @bsb-hash sha256:84718f24c24015e555b5e6182688a70e8db5c40c07cdfe23dc4e889dbe18ee90
+-- @bsb-hash sha256:916c311798819c078b444d257efcbb63ad145029f332f0958ec4945090041f36
 -- Compliance frameworks and their controls, evidence linked to controls (attachments or notes, with a validity date), recurring evidence tasks with assignees and an overdue state, a status rollup per framework, and policies published as frozen versions that members acknowledge through the acknowledgements block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5636,6 +5668,19 @@ create trigger bsb_updated_at before update on "app_private"."compliance_policie
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What compliance declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_compliance"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"compliance","level":5,"operations":{"read":"compliance.read","manage":"compliance.manage","collect":"compliance.collect"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_compliance"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_compliance"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_126_compliance.sql
 -- better-supabase module: compliance
 -- @bsb-block-data compliance
@@ -5675,7 +5720,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_126_compliance.sql
 -- better-supabase module: compliance
 -- @bsb-block compliance@4 managed
--- @bsb-hash sha256:21a2c8c73bce1f7c0a89d23c8a3a53e1ea076f304c7833af38322eb083a48860
+-- @bsb-hash sha256:5a6f6df1af502832b3f7dc543bd08181ed47081fb2f847e2d715d70d1c2a9fdc
 -- Compliance frameworks and their controls, evidence linked to controls (attachments or notes, with a validity date), recurring evidence tasks with assignees and an overdue state, a status rollup per framework, and policies published as frozen versions that members acknowledge through the acknowledgements block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7493,6 +7538,19 @@ create trigger bsb_updated_at before update on "better_supabase"."compliance_pol
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What compliance declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_compliance"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"compliance","level":5,"operations":{"read":"compliance.read","manage":"compliance.manage","collect":"compliance.collect"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_compliance"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_compliance"() to service_role;
+
 -- blocks.compliance.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -7773,7 +7831,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_126_compliance.sql
 -- better-supabase module: compliance
 -- @bsb-block compliance@4 managed
--- @bsb-hash sha256:33313d34379d48c1b7b2cd8a038e7962eb840c6a32bb8b7a5943efce2bd1e60e
+-- @bsb-hash sha256:aba0e812899f94577637de2f051b68c7e0312ef1558c68db4b38ac9e913bf276
 -- Compliance frameworks and their controls, evidence linked to controls (attachments or notes, with a validity date), recurring evidence tasks with assignees and an overdue state, a status rollup per framework, and policies published as frozen versions that members acknowledge through the acknowledgements block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9579,6 +9637,19 @@ create trigger bsb_updated_at before update on "better_supabase"."compliance_pol
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What compliance declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_compliance"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"compliance","level":5,"operations":{"read":"compliance.read","manage":"compliance.manage","collect":"compliance.collect"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_compliance"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_compliance"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_126_compliance.sql
 -- better-supabase module: compliance
 -- @bsb-block-data compliance
@@ -9618,7 +9689,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_126_compliance.sql
 -- better-supabase module: compliance
 -- @bsb-block compliance@4 managed
--- @bsb-hash sha256:ad39500e13f33f4ff1f7f6d69d8b29350b3c2c973be208bca5d92171471c7f6e
+-- @bsb-hash sha256:74ed6c059115a0f9879c426d488009e4739a0a75889c41deab9c603b5bd1933b
 -- Compliance frameworks and their controls, evidence linked to controls (attachments or notes, with a validity date), recurring evidence tasks with assignees and an overdue state, a status rollup per framework, and policies published as frozen versions that members acknowledge through the acknowledgements block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11435,6 +11506,19 @@ create trigger bsb_updated_at before update on "better_supabase"."evidence_tasks
 create trigger bsb_updated_at before update on "better_supabase"."compliance_policies"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What compliance declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_compliance"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"compliance","level":5,"operations":{"read":"compliance.read","manage":"compliance.manage","collect":"compliance.collect"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_compliance"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_compliance"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_126_compliance.sql
 -- better-supabase module: compliance

@@ -1,6 +1,6 @@
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
--- @bsb-hash sha256:e9a9b7f98a52985820524fb3f21199a3c07051680351fa44628e16e749112000
+-- @bsb-hash sha256:f4f821e4c1a1ef79e8993690aca959c385df5dcfaf3817c57d061c1345bb05d6
 -- Report definitions as plain JSON over declared entities (filter tree, row and column groupings with date buckets, measures, sort, limit), compiled to SQL that runs with the caller's row level security, pivots, dashboards of number cards and charts, and exports through the queue that run as the requester.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1397,6 +1397,28 @@ create trigger bsb_updated_at
   before update on "better_supabase"."report_dashboards"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What reports declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_reports"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"reports","level":3,"operations":{"read":"reports.read","write":"reports.write","manage":"reports.manage","export":"reports.export"},"tables":[
+  {"name":"better_supabase.reports","table":"\"better_supabase\".\"reports\"","user":"owner_id","tenant":"tenant_id"},
+  {"name":"better_supabase.report_dashboards","table":"\"better_supabase\".\"report_dashboards\"","user":"owner_id","tenant":"tenant_id"},
+  {"name":"better_supabase.report_panels","table":"\"better_supabase\".\"report_panels\"","tenant":"tenant_id"},
+  {"name":"better_supabase.report_exports","table":"\"better_supabase\".\"report_exports\"","user":"requested_by","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_reports"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_reports"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

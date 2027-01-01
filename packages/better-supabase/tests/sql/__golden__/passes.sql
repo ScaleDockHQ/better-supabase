@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_118_passes.sql
 -- better-supabase module: passes
 -- @bsb-block passes@3 managed
--- @bsb-hash sha256:1c63809c3ae25bb6e2c1d7bda80836381dd6a543bd3c4b2601d3c5b31d1b5147
+-- @bsb-hash sha256:f8c131a4de9f15fa4cd0bc19d26ee1f71817ef203bae527afde579f13185b952
 -- Admission passes on QR codes and NFC tags, signed with the signing-keys block: a ticket for a booking or a pass with a number of uses for a resource, a log of every scan, class credits that pay for bookings and come back on an early cancellation, and drop-ins counted against the resource's capacity with its bookings.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -579,6 +579,19 @@ create trigger bsb_updated_at before update on "better_supabase"."passes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What passes declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_passes"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"passes","level":3,"operations":{"read":"passes.read","manage":"passes.manage","checkIn":"passes.check_in"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_passes"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_passes"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_118_passes.sql
 -- better-supabase module: passes
 -- @bsb-block-data passes
@@ -596,7 +609,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_118_passes.sql
 -- better-supabase module: passes
 -- @bsb-block passes@3 managed
--- @bsb-hash sha256:d6396b64a3b39b6f6b7313cd90104ccec84def378aeb133f2cb599da89a505a5
+-- @bsb-hash sha256:9443667534ace4773a4516185e31dbfdf7c929ada724d7024c11f679e5ac8761
 -- Admission passes on QR codes and NFC tags, signed with the signing-keys block: a ticket for a booking or a pass with a number of uses for a resource, a log of every scan, class credits that pay for bookings and come back on an early cancellation, and drop-ins counted against the resource's capacity with its bookings.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1275,6 +1288,22 @@ create trigger bsb_updated_at before update on "better_supabase"."passes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What passes declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_passes"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"passes","level":3,"operations":{"read":"passes.read","manage":"passes.manage","checkIn":"passes.check_in"},"tables":[
+  {"name":"better_supabase.passes","table":"\"better_supabase\".\"passes\"","user":"holder_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.pass_check_ins","table":"\"better_supabase\".\"pass_check_ins\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_passes"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_passes"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.passes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"pass","event_prefix":"pass"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.pass_check_ins deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"pass_check_in","event_prefix":"pass_check_in"}');
@@ -1296,7 +1325,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_118_passes.sql
 -- better-supabase module: passes
 -- @bsb-block passes@3 managed
--- @bsb-hash sha256:eca8b9313b67792789d346f448951fc4f39260a39781b4427502613bff994fcd
+-- @bsb-hash sha256:5f21b229d87ae4df6d5c41cc364795a131fc1389030cf2d025e685f3f5757c26
 -- Admission passes on QR codes and NFC tags, signed with the signing-keys block: a ticket for a booking or a pass with a number of uses for a resource, a log of every scan, class credits that pay for bookings and come back on an early cancellation, and drop-ins counted against the resource's capacity with its bookings.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1879,6 +1908,19 @@ create trigger bsb_updated_at before update on "app_private"."passes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What passes declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_passes"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"passes","level":3,"operations":{"read":"passes.read","manage":"passes.manage","checkIn":"passes.check_in"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_passes"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_passes"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_118_passes.sql
 -- better-supabase module: passes
 -- @bsb-block-data passes
@@ -1896,7 +1938,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_118_passes.sql
 -- better-supabase module: passes
 -- @bsb-block passes@3 managed
--- @bsb-hash sha256:40042f5be1ba2816074d374976ee289276eb051b3d6a870ddb8cae05b5719e50
+-- @bsb-hash sha256:badbe14fc8d0cb428f627eab92be4f2646750cd0daa4dd74d60726bc0ab1c6ce
 -- Admission passes on QR codes and NFC tags, signed with the signing-keys block: a ticket for a booking or a pass with a number of uses for a resource, a log of every scan, class credits that pay for bookings and come back on an early cancellation, and drop-ins counted against the resource's capacity with its bookings.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2474,6 +2516,19 @@ create trigger bsb_updated_at before update on "better_supabase"."passes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What passes declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_passes"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"passes","level":3,"operations":{"read":"passes.read","manage":"passes.manage","checkIn":"passes.check_in"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_passes"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_passes"() to service_role;
+
 -- blocks.passes.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -2572,7 +2627,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_118_passes.sql
 -- better-supabase module: passes
 -- @bsb-block passes@3 managed
--- @bsb-hash sha256:04cfd377a61685a16ece55d0bb7c4981f4e581f59d565746e171e6d6a6f06371
+-- @bsb-hash sha256:8f9fd6effa4e7ffe7c936228f8752fd45c4673c735f743eb7b6dff2ce4f2b0aa
 -- Admission passes on QR codes and NFC tags, signed with the signing-keys block: a ticket for a booking or a pass with a number of uses for a resource, a log of every scan, class credits that pay for bookings and come back on an early cancellation, and drop-ins counted against the resource's capacity with its bookings.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3143,6 +3198,19 @@ create trigger bsb_updated_at before update on "better_supabase"."passes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What passes declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_passes"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"passes","level":3,"operations":{"read":"passes.read","manage":"passes.manage","checkIn":"passes.check_in"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_passes"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_passes"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_118_passes.sql
 -- better-supabase module: passes
 -- @bsb-block-data passes
@@ -3160,7 +3228,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_118_passes.sql
 -- better-supabase module: passes
 -- @bsb-block passes@3 managed
--- @bsb-hash sha256:3971183dfefb886ea658272a920bf023502210c17d8a58aab280293ab08fbd7d
+-- @bsb-hash sha256:365adb2ad6574e8f8d8034f8b5967da3c8f59afd51b474c9c49e0f36a28b0a5b
 -- Admission passes on QR codes and NFC tags, signed with the signing-keys block: a ticket for a booking or a pass with a number of uses for a resource, a log of every scan, class credits that pay for bookings and come back on an early cancellation, and drop-ins counted against the resource's capacity with its bookings.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3737,6 +3805,19 @@ grant execute on function "better_supabase"."list_pass_check_ins"(uuid, timestam
 create trigger bsb_updated_at before update on "better_supabase"."passes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What passes declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_passes"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"passes","level":3,"operations":{"read":"passes.read","manage":"passes.manage","checkIn":"passes.check_in"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_passes"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_passes"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_118_passes.sql
 -- better-supabase module: passes

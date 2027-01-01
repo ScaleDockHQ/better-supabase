@@ -100,10 +100,14 @@ export const genCommand: AnyCommand = defineCliCommand({
         );
       }
 
-      if (args.snapshot === undefined && !context.config.source.snapshot) {
+      if (
+        args.snapshot === undefined &&
+        !context.config.source.snapshot &&
+        context.config.source.sql !== true
+      ) {
         throw new CliError(
           "usage",
-          "--offline needs a saved snapshot: pass --snapshot <file> or set source.snapshot in the config.",
+          "--offline needs a schema on disk: pass --snapshot <file>, or set database.source.snapshot or database.source.sql in the config.",
           { flag: "--offline" },
         );
       }

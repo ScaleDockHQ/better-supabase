@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block telephony@1 managed
--- @bsb-hash sha256:838c20081834ccd091c214cf809af6080de6fb556bbf2881269efe7598f46ec9
+-- @bsb-hash sha256:6169def2c1b2726872d5a5a7de3565e92ec00104bcc94a049dae50fe2015975d
 -- Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -707,6 +707,19 @@ create trigger bsb_updated_at before update on "better_supabase"."phone_numbers"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What telephony declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_telephony"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"telephony","level":4,"operations":{"read":"telephony.read","write":"telephony.write","manage":"telephony.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_telephony"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_telephony"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block-data telephony
@@ -724,7 +737,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block telephony@1 managed
--- @bsb-hash sha256:967add4bb12ab3ef50beb94e48d8cb4f8260a09e995d14d4ae6728fa283f210c
+-- @bsb-hash sha256:f95f6a35d93a1f51631d098d03a740c27c1e7e413e19b2ea28774ff3203db282
 -- Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1457,6 +1470,22 @@ create trigger bsb_updated_at before update on "better_supabase"."phone_numbers"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What telephony declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_telephony"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"telephony","level":4,"operations":{"read":"telephony.read","write":"telephony.write","manage":"telephony.manage"},"tables":[
+  {"name":"better_supabase.calls","table":"\"better_supabase\".\"calls\"","user":"user_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.phone_numbers","table":"\"better_supabase\".\"phone_numbers\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_telephony"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_telephony"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.calls deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"call","event_prefix":"call"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.phone_numbers deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"phone_number","event_prefix":"phone_number"}');
@@ -1478,7 +1507,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block telephony@1 managed
--- @bsb-hash sha256:b1909f36527d88beac51d7fb3e6dea13d83271dda32b1604177c53bd627a828c
+-- @bsb-hash sha256:cacd3a96075d32ca899a9942801556221b63bd33210a44e7c7fef5e39606d046
 -- Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2189,6 +2218,19 @@ create trigger bsb_updated_at before update on "app_private"."phone_numbers"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What telephony declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_telephony"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"telephony","level":4,"operations":{"read":"telephony.read","write":"telephony.write","manage":"telephony.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_telephony"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_telephony"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block-data telephony
@@ -2206,7 +2248,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block telephony@1 managed
--- @bsb-hash sha256:409012edfa2ff75c45b8a11643f8b8a47383879ea94166c756fac504498d4804
+-- @bsb-hash sha256:9edef5800c697ef8912768ed3f3d956397458fe3709127e96ede3e6999534c6d
 -- Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2912,6 +2954,19 @@ create trigger bsb_updated_at before update on "better_supabase"."phone_numbers"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What telephony declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_telephony"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"telephony","level":4,"operations":{"read":"telephony.read","write":"telephony.write","manage":"telephony.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_telephony"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_telephony"() to service_role;
+
 -- blocks.telephony.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -3018,7 +3073,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block telephony@1 managed
--- @bsb-hash sha256:77b71ca4837c4fe7cd0553431813c2c1129ae5cffd12b1ee9ba7c4a0c00195cc
+-- @bsb-hash sha256:5861e45db28214672ef4c7c4962e29832c27c1a9b63041bf0f13142b2c8ed9f4
 -- Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3719,6 +3774,19 @@ create trigger bsb_updated_at before update on "better_supabase"."phone_numbers"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What telephony declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_telephony"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"telephony","level":4,"operations":{"read":"telephony.read","write":"telephony.write","manage":"telephony.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_telephony"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_telephony"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block-data telephony
@@ -3736,7 +3804,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block telephony@1 managed
--- @bsb-hash sha256:35ff39d0adbf96317f804ed0eaa0a5ecddbc8e7735982bce67f8d661954e9154
+-- @bsb-hash sha256:11588bab41b4305056d6dfca202bca35ec8323cf3d92d975939fb1ebd5fc4bea
 -- Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4441,6 +4509,19 @@ create trigger bsb_updated_at before update on "better_supabase"."calls"
 create trigger bsb_updated_at before update on "better_supabase"."phone_numbers"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What telephony declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_telephony"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"telephony","level":4,"operations":{"read":"telephony.read","write":"telephony.write","manage":"telephony.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_telephony"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_telephony"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony

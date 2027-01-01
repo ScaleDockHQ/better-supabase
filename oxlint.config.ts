@@ -31,8 +31,8 @@ export const ignorePatterns: string[] = [
   "tests/init-fixture/**",
   "**/.cursor/**",
   "**/generated.ts",
-  "**/generated.meta.*",
-  "**/generated.functions.*",
+  "**/lib/supabase/contract.*",
+  "**/{contract,*.contract}.{js,d.ts}",
   "**/generated-*.ts",
   // The files the zod, nuqs and factories generators write next to generated.ts.
   "**/generated.{zod,nuqs,factories,valibot}.ts",

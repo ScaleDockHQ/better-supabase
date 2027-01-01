@@ -2,7 +2,7 @@
 
 Written by `node scripts/check-example-generated.ts --write`; do not edit by hand.
 
-207 generated modules, 78 imported by app code or tests, 129 not.
+206 generated modules, 78 imported by app code or tests, 128 not.
 
 | Module                              | Importers |
 | ----------------------------------- | --------- |
@@ -25,14 +25,13 @@ Written by `node scripts/check-example-generated.ts --write`; do not edit by han
 | blocks/tasks-block                  | 0         |
 | client                              | 17        |
 | client-app                          | 1         |
+| contract                            | 0         |
 | core                                | 1         |
 | database.types                      | 0         |
 | durable-cache-store                 | 0         |
 | generated                           | 1         |
 | generated-schema                    | 0         |
 | generated.factories                 | 1         |
-| generated.functions                 | 0         |
-| generated.meta                      | 0         |
 | generated.nuqs                      | 1         |
 | generated.tags                      | 168       |
 | generated.zod                       | 1         |

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_144_risks.sql
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
--- @bsb-hash sha256:fb7e5ae0db343574e47932c7539c91b2e66ccf331d5c88493b2711e4de33b78a
+-- @bsb-hash sha256:425df1c12232e9804c91198ac16fc4df58eae1a8f17a44acff92d0fa90e408be
 -- A risk register per organization: risks numbered RSK-0001, scored on a configurable likelihood by impact matrix before and after controls, with an assessment history snapshotted in versions, treatment, scheduled reviews, barriers linked through relations, and a heatmap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1357,6 +1357,19 @@ create trigger bsb_updated_at before update on "better_supabase"."risks"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What risks declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_risks"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"risks","level":4,"operations":{"read":"risks.read","write":"risks.write","assess":"risks.assess","manage":"risks.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_risks"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_risks"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_144_risks.sql
 -- better-supabase module: risks
 -- @bsb-block-data risks
@@ -1374,7 +1387,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_144_risks.sql
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
--- @bsb-hash sha256:b89174f5a95d5f396b33258b50987e799d8c0ea3814720e307eda84f75ddaa90
+-- @bsb-hash sha256:e7103bda48728d98eb989f9aff3a9276394bde52a3fb7deffe41ee752fd3d121
 -- A risk register per organization: risks numbered RSK-0001, scored on a configurable likelihood by impact matrix before and after controls, with an assessment history snapshotted in versions, treatment, scheduled reviews, barriers linked through relations, and a heatmap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2890,6 +2903,23 @@ create trigger bsb_updated_at before update on "better_supabase"."risks"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What risks declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_risks"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"risks","level":4,"operations":{"read":"risks.read","write":"risks.write","assess":"risks.assess","manage":"risks.manage"},"tables":[
+  {"name":"better_supabase.risk_matrices","table":"\"better_supabase\".\"risk_matrices\"","tenant":"tenant_id"},
+  {"name":"better_supabase.risks","table":"\"better_supabase\".\"risks\"","tenant":"tenant_id"},
+  {"name":"better_supabase.risk_assessments","table":"\"better_supabase\".\"risk_assessments\"","user":"assessed_by","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_risks"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_risks"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.risks deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"risk","event_prefix":"risk","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.risk_matrices deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"risk_matrix","event_prefix":"risk_matrix"}');
@@ -2912,7 +2942,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_144_risks.sql
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
--- @bsb-hash sha256:bf75e5a002c13f719d9df967e727b99785dcbb81ad3f23b3c48096a6a6eb0c56
+-- @bsb-hash sha256:f095dbf3e6792d5d4fc00b49f71cdc02c1ab6d55acd00d720f19ddea0fd83c8f
 -- A risk register per organization: risks numbered RSK-0001, scored on a configurable likelihood by impact matrix before and after controls, with an assessment history snapshotted in versions, treatment, scheduled reviews, barriers linked through relations, and a heatmap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4273,6 +4303,19 @@ create trigger bsb_updated_at before update on "app_private"."risks"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What risks declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_risks"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"risks","level":4,"operations":{"read":"risks.read","write":"risks.write","assess":"risks.assess","manage":"risks.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_risks"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_risks"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_144_risks.sql
 -- better-supabase module: risks
 -- @bsb-block-data risks
@@ -4290,7 +4333,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_144_risks.sql
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
--- @bsb-hash sha256:a209f05f7825da2897054bae56cacc63f5bd7c40e3104b6fef6a8de29e8cac6d
+-- @bsb-hash sha256:32cbe51f3e9461c01d2e33e55aa78b2474de204d428cac6e3550b9e497ad308d
 -- A risk register per organization: risks numbered RSK-0001, scored on a configurable likelihood by impact matrix before and after controls, with an assessment history snapshotted in versions, treatment, scheduled reviews, barriers linked through relations, and a heatmap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5646,6 +5689,19 @@ create trigger bsb_updated_at before update on "better_supabase"."risks"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What risks declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_risks"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"risks","level":4,"operations":{"read":"risks.read","write":"risks.write","assess":"risks.assess","manage":"risks.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_risks"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_risks"() to service_role;
+
 -- blocks.risks.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5811,7 +5867,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_144_risks.sql
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
--- @bsb-hash sha256:e1a7c6af59b656ba8010afcdf13e70b68756dcd6104bcb5abcf316175cc2cf41
+-- @bsb-hash sha256:bd1c41554dfeb0b0628531df341e16134a08f928dda7f729e5ab5bb9696e0b8d
 -- A risk register per organization: risks numbered RSK-0001, scored on a configurable likelihood by impact matrix before and after controls, with an assessment history snapshotted in versions, treatment, scheduled reviews, barriers linked through relations, and a heatmap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7155,6 +7211,19 @@ create trigger bsb_updated_at before update on "better_supabase"."risks"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What risks declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_risks"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"risks","level":4,"operations":{"read":"risks.read","write":"risks.write","assess":"risks.assess","manage":"risks.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_risks"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_risks"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_144_risks.sql
 -- better-supabase module: risks
 -- @bsb-block-data risks
@@ -7172,7 +7241,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_144_risks.sql
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
--- @bsb-hash sha256:e51de09ec9b00055eb2d80c9452c2ace6baf73eddf692b74265cbb88385881a6
+-- @bsb-hash sha256:4b80f2b2af9c843f0530396b7239a8c0af5b11b87af2bd1724bb7849d66ebbbd
 -- A risk register per organization: risks numbered RSK-0001, scored on a configurable likelihood by impact matrix before and after controls, with an assessment history snapshotted in versions, treatment, scheduled reviews, barriers linked through relations, and a heatmap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8527,6 +8596,19 @@ create trigger bsb_updated_at before update on "better_supabase"."risk_matrices"
 create trigger bsb_updated_at before update on "better_supabase"."risks"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What risks declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_risks"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"risks","level":4,"operations":{"read":"risks.read","write":"risks.write","assess":"risks.assess","manage":"risks.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_risks"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_risks"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_144_risks.sql
 -- better-supabase module: risks

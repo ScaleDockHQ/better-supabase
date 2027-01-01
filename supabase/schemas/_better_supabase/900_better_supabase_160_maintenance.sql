@@ -1,6 +1,6 @@
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
--- @bsb-hash sha256:ce2e99d97ec06cf1615256a779b6f5444770b706f2f5d50b9e864395c2c31740
+-- @bsb-hash sha256:ed0ae0661275de7749e8cd9c03fb42916762b9296c249932aef8484a77200335
 -- Preventive maintenance plans that fall due by time, by a meter or by an RRULE, meter readings, calibration records, and the dispatch work orders the plans open with their spare parts. Technicians and calibrations can require qualifications.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2905,6 +2905,29 @@ create trigger bsb_updated_at
   before update on "better_supabase"."maintenance_plans"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What maintenance declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_maintenance"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"maintenance","level":4,"operations":{"read":"maintenance.read","record":"maintenance.record","manage":"maintenance.manage"},"tables":[
+  {"name":"better_supabase.maintenance_plans","table":"\"better_supabase\".\"maintenance_plans\"","tenant":"tenant_id"},
+  {"name":"better_supabase.maintenance_plan_parts","table":"\"better_supabase\".\"maintenance_plan_parts\"","tenant":"tenant_id"},
+  {"name":"better_supabase.maintenance_meters","table":"\"better_supabase\".\"maintenance_meters\"","tenant":"tenant_id"},
+  {"name":"better_supabase.maintenance_meter_readings","table":"\"better_supabase\".\"maintenance_meter_readings\"","user":"read_by","tenant":"tenant_id"},
+  {"name":"better_supabase.maintenance_calibrations","table":"\"better_supabase\".\"maintenance_calibrations\"","user":"performed_by","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_maintenance"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_maintenance"() to service_role;
 
 create trigger "bsb_search_maintenance_plan_index"
   after insert or delete on "better_supabase"."maintenance_plans"

@@ -1,6 +1,6 @@
 -- better-supabase module: print-formats
 -- @bsb-block print-formats@1 managed
--- @bsb-hash sha256:b111bff17087c656dc33b4d11b53a0de86c45d7e015dd8335d38b29bb6428f13
+-- @bsb-hash sha256:2163420eef73496ba38abdbbe8aa2544b3e7632bcb4f8b9a838ea8b913f148fd
 -- Letterheads per legal entity, print formats per document type, entity and locale with paper, margins and CSS, and a record of every PDF that was made with the format and letterhead as they were, so editing a letterhead never changes a document that was already issued.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -773,6 +773,27 @@ create trigger bsb_updated_at
   before update on "better_supabase"."print_formats"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What print-formats declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_print_formats"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"print-formats","level":5,"operations":{"read":"print_formats.read","manage":"print_formats.manage","print":"print_formats.print"},"tables":[
+  {"name":"better_supabase.letterheads","table":"\"better_supabase\".\"letterheads\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.print_formats","table":"\"better_supabase\".\"print_formats\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.printed_documents","table":"\"better_supabase\".\"printed_documents\"","user":"printed_by","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_print_formats"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_print_formats"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

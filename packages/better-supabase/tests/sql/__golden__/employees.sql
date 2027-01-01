@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_102_employees.sql
 -- better-supabase module: employees
 -- @bsb-block employees@4 managed
--- @bsb-hash sha256:ce0713d1cb56c828847295ee8ff75e1e5293e6e0544f5cf74f902d62f4714c83
+-- @bsb-hash sha256:9869c0a40c8bb9085c2f5352d03cd2377a5ccfff694344c0e46689ea4bbaf531
 -- Employees with or without an account, a manager, team, job title, employment type and status, an org chart, offboarding, and private details and contracts behind employees.view_sensitive. With time-entries, time entries carry the employee_id of their member.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1113,6 +1113,19 @@ create trigger bsb_updated_at before update on "better_supabase"."employee_priva
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What employees declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_employees"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"employees","level":3,"operations":{"read":"employees.read","write":"employees.write","readSensitive":"employees.read_sensitive"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_employees"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_employees"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_102_employees.sql
 -- better-supabase module: employees
 -- @bsb-block-data employees
@@ -1130,7 +1143,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_102_employees.sql
 -- better-supabase module: employees
 -- @bsb-block employees@4 managed
--- @bsb-hash sha256:50c5b323ef15004311cd75a6ac89ed6529116e3499a743078618ff5703e5dc04
+-- @bsb-hash sha256:1053ea5669adeeea7efe1c1128e3f9fae5ce49833087c2f6bbe95e0db2d7c64f
 -- Employees with or without an account, a manager, team, job title, employment type and status, an org chart, offboarding, and private details and contracts behind employees.view_sensitive. With time-entries, time entries carry the employee_id of their member.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2483,6 +2496,23 @@ create trigger bsb_updated_at before update on "better_supabase"."employee_priva
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What employees declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_employees"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"employees","level":3,"operations":{"read":"employees.read","write":"employees.write","readSensitive":"employees.read_sensitive"},"tables":[
+  {"name":"better_supabase.employees","table":"\"better_supabase\".\"employees\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.employee_private_details","table":"\"better_supabase\".\"employee_private_details\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.employee_contracts","table":"\"better_supabase\".\"employee_contracts\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_employees"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_employees"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.employees deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"employee","event_prefix":"employee"}');
 
@@ -2503,7 +2533,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_102_employees.sql
 -- better-supabase module: employees
 -- @bsb-block employees@4 managed
--- @bsb-hash sha256:6a6cb7bcdec7f1972d5b94dd1b1ebda69f69f8e9285adaa282ba93bf13bd1844
+-- @bsb-hash sha256:c9db7a14c58773482ecce711058b478635664af5123cb35c38d415c4c90a738e
 -- Employees with or without an account, a manager, team, job title, employment type and status, an org chart, offboarding, and private details and contracts behind employees.view_sensitive. With time-entries, time entries carry the employee_id of their member.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3620,6 +3650,19 @@ create trigger bsb_updated_at before update on "app_private"."employee_private_d
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What employees declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_employees"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"employees","level":3,"operations":{"read":"employees.read","write":"employees.write","readSensitive":"employees.read_sensitive"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_employees"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_employees"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_102_employees.sql
 -- better-supabase module: employees
 -- @bsb-block-data employees
@@ -3637,7 +3680,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_102_employees.sql
 -- better-supabase module: employees
 -- @bsb-block employees@4 managed
--- @bsb-hash sha256:d50646545724993f70294bd81a4800f69f3161dfad31d05b09c80e24607f40c9
+-- @bsb-hash sha256:6fbcb9e2d8f63b87ed382c7fd9b64c6fd87bd1ad69a2944600bd5b306eb9d2ed
 -- Employees with or without an account, a manager, team, job title, employment type and status, an org chart, offboarding, and private details and contracts behind employees.view_sensitive. With time-entries, time entries carry the employee_id of their member.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4749,6 +4792,19 @@ create trigger bsb_updated_at before update on "better_supabase"."employee_priva
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What employees declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_employees"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"employees","level":3,"operations":{"read":"employees.read","write":"employees.write","readSensitive":"employees.read_sensitive"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_employees"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_employees"() to service_role;
+
 -- blocks.employees.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -4884,7 +4940,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_102_employees.sql
 -- better-supabase module: employees
 -- @bsb-block employees@4 managed
--- @bsb-hash sha256:9ac23e22b87b348e37b9f4d125e926337ee03caf4fde5dda62767d9bdbe91d64
+-- @bsb-hash sha256:f35054da0a3164f138383866e52428e650a3732a5b4986c2b0f77b3d7d446589
 -- Employees with or without an account, a manager, team, job title, employment type and status, an org chart, offboarding, and private details and contracts behind employees.view_sensitive. With time-entries, time entries carry the employee_id of their member.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5952,6 +6008,19 @@ create trigger bsb_updated_at before update on "better_supabase"."employee_priva
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What employees declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_employees"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"employees","level":3,"operations":{"read":"employees.read","write":"employees.write","readSensitive":"employees.read_sensitive"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_employees"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_employees"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_102_employees.sql
 -- better-supabase module: employees
 -- @bsb-block-data employees
@@ -5969,7 +6038,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_102_employees.sql
 -- better-supabase module: employees
 -- @bsb-block employees@4 managed
--- @bsb-hash sha256:3fb38a7ff58c7b1184aacfe83af638d55da35ff5c18e0e5126b5200bff50004a
+-- @bsb-hash sha256:1f753e0d15b335e67afcbdaff8414755f7e542e6b1f50c8f64683d503f442879
 -- Employees with or without an account, a manager, team, job title, employment type and status, an org chart, offboarding, and private details and contracts behind employees.view_sensitive. With time-entries, time entries carry the employee_id of their member.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7080,6 +7149,19 @@ create trigger bsb_updated_at before update on "better_supabase"."employees"
 create trigger bsb_updated_at before update on "better_supabase"."employee_private_details"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What employees declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_employees"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"employees","level":3,"operations":{"read":"employees.read","write":"employees.write","readSensitive":"employees.read_sensitive"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_employees"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_employees"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_102_employees.sql
 -- better-supabase module: employees

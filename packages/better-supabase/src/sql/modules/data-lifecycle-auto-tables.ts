@@ -94,11 +94,10 @@ export function autoTablesOf(ctx: BlockSqlContext): AutoTables | undefined {
 /** The catalog query that lists `auto` tables, minus the explicit ones. */
 export function autoTablesSql(
   auto: AutoTables,
-  explicit: readonly { readonly name: string }[],
+  app: readonly { readonly name: string }[],
+  manifests: string,
 ): string {
-  const names = [...new Set(explicit.map((entry) => entry.name))].map(
-    sqlString,
-  );
+  const names = [...new Set(app.map((entry) => entry.name))].map(sqlString);
 
   const excluded = auto.exclude.map(
     (pattern) =>
@@ -112,7 +111,11 @@ export function autoTablesSql(
   join pg_catalog.pg_attribute a on a.attrelid = c.oid and a.attname = ${sqlString(column)} and not a.attisdropped
   where c.relkind in ('r', 'p')
     and n.nspname in (${auto.schemas.map(sqlString).join(", ")})
-    and not c.relispartition${
+    and not c.relispartition
+    and n.nspname || '.' || c.relname not in (
+      select t.value ->> 'name' from ${manifests} s, jsonb_array_elements(s.manifest -> 'tables') t
+      where t.value ?| array['user', 'tenant']
+    )${
       names.length > 0
         ? `
     and n.nspname || '.' || c.relname not in (${names.join(", ")})`

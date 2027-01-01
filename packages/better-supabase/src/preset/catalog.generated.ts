@@ -15449,6 +15449,14 @@ export const PRESET_CATALOG: PresetCatalog = {
           "manage": "owner_statements.manage"
         }
       }
+    },
+    {
+      "name": "database-signature",
+      "title": "Which contract the database matches",
+      "category": "database",
+      "requires": [],
+      "integrates": [],
+      "manifest": "database-signature"
     }
   ],
   "manifests": [
@@ -19764,6 +19772,16 @@ export const PRESET_CATALOG: PresetCatalog = {
           ]
         }
       }
+    },
+    {
+      "name": "database-signature",
+      "sql": [
+        "database-signature"
+      ],
+      "category": "database",
+      "client": null,
+      "consumes": {},
+      "provides": []
     },
     {
       "name": "data-lifecycle",

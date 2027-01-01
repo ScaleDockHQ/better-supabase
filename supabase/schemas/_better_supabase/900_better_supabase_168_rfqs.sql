@@ -1,6 +1,6 @@
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:c02ff3dcbe2af98509c70b60df467bc2fee677abd29b9ed79b14a0063974db8d
+-- @bsb-hash sha256:8c40878d73e9c833b3ab898f5dc31f3b45eae0ac7aa5c016bf60971cfa26b8ef
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1664,6 +1664,27 @@ create trigger bsb_updated_at
   before update on "better_supabase"."rfq_quotes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What rfqs declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_rfqs"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"rfqs","level":4,"operations":{"read":"rfqs.read","write":"rfqs.write","manage":"rfqs.manage"},"tables":[
+  {"name":"better_supabase.rfqs","table":"\"better_supabase\".\"rfqs\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.rfq_lines","table":"\"better_supabase\".\"rfq_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.rfq_suppliers","table":"\"better_supabase\".\"rfq_suppliers\"","tenant":"tenant_id"},
+  {"name":"better_supabase.rfq_quotes","table":"\"better_supabase\".\"rfq_quotes\"","user":"submitted_by","tenant":"tenant_id"},
+  {"name":"better_supabase.rfq_quote_lines","table":"\"better_supabase\".\"rfq_quote_lines\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute on function better_supabase."block_manifest_rfqs"() from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_rfqs"() to service_role;
 
 create trigger "bsb_search_rfq_index"
   after insert or delete on "better_supabase"."rfqs"

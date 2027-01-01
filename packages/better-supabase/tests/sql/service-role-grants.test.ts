@@ -6,6 +6,7 @@ import type { CreatedTable } from "../fixtures/sql-invariants.ts";
 import { resolveInstances } from "../../src/config/instances.ts";
 import { SQL_MODULES } from "../../src/sql/registry.ts";
 import { renderBlocks } from "../../src/sql/render.ts";
+import { readLifecycle } from "../fixtures/lifecycle-rows.ts";
 import { createdTables } from "../fixtures/sql-invariants.ts";
 
 /**
@@ -55,6 +56,7 @@ const EXEMPT: Readonly<Record<string, string>> = {
   // No tenant or user rows.
   "better_supabase.audited_tables": "which tables are audited",
   "better_supabase.blocks": "which blocks are installed; read only",
+  "better_supabase.database_signatures": "only the owner signs the database",
   "better_supabase.declared_defaults": "defaults from the config; read only",
   "better_supabase.http_requests": "the outgoing request log; read only",
   "better_supabase.rate_limit_rules": "written through set_rate_limit",
@@ -104,20 +106,6 @@ interface LifecycleRow {
   readonly exported: boolean;
 }
 
-/** The rows of the rendered `data_lifecycle_tables()`. */
-const ROW =
-  /^\s*(?:select \* from \(values)?\s*\('(user|organization)', '([^']+)', '[^']+', '[^']+', (true|false), .*, (true|false)\)/gm;
-
-const lifecycleRows = (sql: string): readonly LifecycleRow[] =>
-  [...sql.matchAll(ROW)].map(
-    ([, subject = "", table = "", purge, exported]) => ({
-      subject,
-      table,
-      purge: purge === "true",
-      exported: exported === "true",
-    }),
-  );
-
 /** The inbox requires the teams block, so it never creates teams of its own. */
 const NEVER_CREATED: readonly string[] = [
   "better_supabase.inbox_team_members",
@@ -141,7 +129,11 @@ describe("service_role table grants", { timeout: 60_000 }, () => {
       .join("\n");
 
     tables = await createdTables(sql, "service_role");
-    lifecycle = lifecycleRows(sql);
+    lifecycle = await readLifecycle<LifecycleRow>(
+      NAMES,
+      { modules: OPTIONS, instances: INSTANCES },
+      "select subject, name as table, purge, exported from better_supabase.data_lifecycle_tables()",
+    );
   }, 60_000);
 
   it("lets the purge and the exports reach every table they name", () => {

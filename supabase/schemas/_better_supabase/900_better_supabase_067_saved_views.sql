@@ -1,6 +1,6 @@
 -- better-supabase module: saved-views
 -- @bsb-block saved-views@3 managed
--- @bsb-hash sha256:de02e81ef16e848057c44b4221991314946462b37911fe379202831e8c40df68
+-- @bsb-hash sha256:8675a93f2b4fa40630158042b228b3dc0f5e5fdea4c011619a96787de8c04c24
 -- Named, ranked list states (filters, sort, columns, grouping, density) for one user, a team or the whole tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1328,6 +1328,26 @@ create trigger bsb_updated_at
   before update on "better_supabase"."saved_view_preferences"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What saved-views declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_saved_views"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"saved-views","level":3,"operations":{"read":"saved_views.read","share":"saved_views.share","publish":"saved_views.publish"},"tables":[
+  {"name":"better_supabase.shared_views","table":"\"better_supabase\".\"shared_views\"","tenant":"tenant_id"},
+  {"name":"better_supabase.saved_view_preferences","table":"\"better_supabase\".\"saved_view_preferences\"","user":"user_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_saved_views"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_saved_views"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_165_lims.sql
 -- better-supabase module: lims
 -- @bsb-block lims@1 managed
--- @bsb-hash sha256:a798ef9fd02786957973ac2e48eb2cd70eba28c9a640fecac399ff8a676617b9
+-- @bsb-hash sha256:bb59f7ceaa78caba213f8a91a5f2896a15b65f8e998bf73115378523501cf344
 -- Samples, test methods with specification limits, results through forms, a nonconformity case for every out of specification result and instruments from assets that must hold a valid qualification.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1198,6 +1198,19 @@ create trigger bsb_updated_at before update on "better_supabase"."lims_samples"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What lims declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_lims"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"lims","level":4,"operations":{"read":"lims.read","write":"lims.write","manage":"lims.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_lims"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_lims"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_165_lims.sql
 -- better-supabase module: lims
 -- @bsb-block-data lims
@@ -1215,7 +1228,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_165_lims.sql
 -- better-supabase module: lims
 -- @bsb-block lims@1 managed
--- @bsb-hash sha256:f27344eda3e5d25dfa3e647501d556d4bc04159295bd5161dc8add2382d8cc71
+-- @bsb-hash sha256:ffcaf0ba7a150c7be1f2b9313b7048f02ed84725a6e6a74fbd71ed9d95a08b87
 -- Samples, test methods with specification limits, results through forms, a nonconformity case for every out of specification result and instruments from assets that must hold a valid qualification.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2507,6 +2520,23 @@ create trigger bsb_updated_at before update on "better_supabase"."lims_samples"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What lims declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_lims"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"lims","level":4,"operations":{"read":"lims.read","write":"lims.write","manage":"lims.manage"},"tables":[
+  {"name":"better_supabase.lims_methods","table":"\"better_supabase\".\"lims_methods\"","tenant":"tenant_id"},
+  {"name":"better_supabase.lims_samples","table":"\"better_supabase\".\"lims_samples\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.lims_results","table":"\"better_supabase\".\"lims_results\"","user":"tested_by","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_lims"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_lims"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.lims_samples deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"lims_sample","event_prefix":"lims_sample"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.lims_methods deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"lims_method","event_prefix":"lims_method","archive_column":"archived_at"}');
@@ -2529,7 +2559,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_165_lims.sql
 -- better-supabase module: lims
 -- @bsb-block lims@1 managed
--- @bsb-hash sha256:3c10eb3b179ee663dbff0943ab0659cc73cfd2b3e0dd4e26cc501b9f4b8ee15b
+-- @bsb-hash sha256:6e7bdf157161cafe3684c730e9f7c9602e9b0f1a64eed26063c2554692cabf33
 -- Samples, test methods with specification limits, results through forms, a nonconformity case for every out of specification result and instruments from assets that must hold a valid qualification.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3731,6 +3761,19 @@ create trigger bsb_updated_at before update on "app_private"."lims_samples"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What lims declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_lims"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"lims","level":4,"operations":{"read":"lims.read","write":"lims.write","manage":"lims.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_lims"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_lims"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_165_lims.sql
 -- better-supabase module: lims
 -- @bsb-block-data lims
@@ -3748,7 +3791,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_165_lims.sql
 -- better-supabase module: lims
 -- @bsb-block lims@1 managed
--- @bsb-hash sha256:e271c99fed1dd6da0d8d47eb2471ed214027c797a44fcca1797b7c6ae4193899
+-- @bsb-hash sha256:4b4d51a2b8130cfcb347634a5ccb2d0c462e2ac0941a845c2d074893625688e1
 -- Samples, test methods with specification limits, results through forms, a nonconformity case for every out of specification result and instruments from assets that must hold a valid qualification.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4945,6 +4988,19 @@ create trigger bsb_updated_at before update on "better_supabase"."lims_samples"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What lims declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_lims"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"lims","level":4,"operations":{"read":"lims.read","write":"lims.write","manage":"lims.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_lims"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_lims"() to service_role;
+
 -- blocks.lims.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5108,7 +5164,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_165_lims.sql
 -- better-supabase module: lims
 -- @bsb-block lims@1 managed
--- @bsb-hash sha256:4d34edb6284b5edf668033803923082cb9c0057d484c873d36e7b3f8234734f4
+-- @bsb-hash sha256:f670b7e65dba4f31ff7ef0265f15b2d4eee62595f4ee8c4335cdf60c87829a5b
 -- Samples, test methods with specification limits, results through forms, a nonconformity case for every out of specification result and instruments from assets that must hold a valid qualification.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6298,6 +6354,19 @@ create trigger bsb_updated_at before update on "better_supabase"."lims_samples"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What lims declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_lims"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"lims","level":4,"operations":{"read":"lims.read","write":"lims.write","manage":"lims.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_lims"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_lims"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_165_lims.sql
 -- better-supabase module: lims
 -- @bsb-block-data lims
@@ -6315,7 +6384,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_165_lims.sql
 -- better-supabase module: lims
 -- @bsb-block lims@1 managed
--- @bsb-hash sha256:e3d048e6ea60f6ebe3a5f1e5d04f3fa6f256db71a7429adc2937f8023b042ae8
+-- @bsb-hash sha256:b0e0bfd99446b8723730fd0552f89208047fe804d9cdce8cb1bb271df6e533e8
 -- Samples, test methods with specification limits, results through forms, a nonconformity case for every out of specification result and instruments from assets that must hold a valid qualification.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7511,6 +7580,19 @@ create trigger bsb_updated_at before update on "better_supabase"."lims_methods"
 create trigger bsb_updated_at before update on "better_supabase"."lims_samples"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What lims declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_lims"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"lims","level":4,"operations":{"read":"lims.read","write":"lims.write","manage":"lims.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_lims"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_lims"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_165_lims.sql
 -- better-supabase module: lims

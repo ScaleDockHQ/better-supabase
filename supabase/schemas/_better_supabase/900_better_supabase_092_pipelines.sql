@@ -1,6 +1,6 @@
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
--- @bsb-hash sha256:5a077b592444eba6386a4678402462d44991dd5cd359788a645947867028b0b5
+-- @bsb-hash sha256:027f51bb23c82d0bb4cd5ef0ce7de2979088df4bf7ef2f6e9b2fae805c5ca3a1
 -- Tenant-editable pipelines for any registered subject: ordered stages whose categories map to open, success or failure, a stage history with time in stage, board totals per currency and a status mapping that runs through state-machine.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2800,6 +2800,28 @@ create trigger bsb_updated_at
   before update on "better_supabase"."pipeline_stages"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What pipelines declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_pipelines"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"pipelines","level":4,"operations":{"read":"pipelines.read","manage":"pipelines.manage"},"tables":[
+  {"name":"better_supabase.pipelines","table":"\"better_supabase\".\"pipelines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.pipeline_stages","table":"\"better_supabase\".\"pipeline_stages\"","tenant":"tenant_id"},
+  {"name":"better_supabase.pipeline_transitions","table":"\"better_supabase\".\"pipeline_transitions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.pipeline_stage_history","table":"\"better_supabase\".\"pipeline_stage_history\"","user":"actor_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_pipelines"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_pipelines"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

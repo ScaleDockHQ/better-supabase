@@ -6,8 +6,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { BetterSupabaseConfig } from "../../src/config/index.ts";
 
+import {
+  buildContract,
+  serializeContract,
+} from "../../src/cli/contract/document.ts";
 import { run } from "../../src/cli/core/run.ts";
-import { emitMeta } from "../../src/cli/gen/emit.ts";
 import { buildModel } from "../../src/cli/gen/model.ts";
 import {
   parseCheckNotNull,
@@ -760,22 +763,26 @@ describe("CHECK not null", () => {
   });
 });
 
-describe("metadata module", () => {
+describe("contract file", () => {
   it("writes one line per table and function and parses back to the metadata", async () => {
     const model = buildModel(
       await getFixtureSnapshot(),
       resolveConfig({ gen: { casing: "camel" } }, fixtures),
     );
 
-    const { js } = emitMeta(model);
-    const body = js.slice(js.indexOf("export default ") + 15, -2);
+    const body = serializeContract(
+      buildContract(model.meta, { hash: "sha256:0", objects: {} }),
+    );
 
-    expect(JSON.parse(body)).toEqual(JSON.parse(JSON.stringify(model.meta)));
+    expect(JSON.parse(body)).toHaveProperty(
+      "schema",
+      JSON.parse(JSON.stringify(model.meta)),
+    );
 
     const lines = body.split("\n");
 
     expect(
-      lines.filter((line) => line.startsWith('    "customers": {')),
+      lines.filter((line) => line.startsWith('      "customers": {')),
     ).toHaveLength(1);
     expect(lines.length).toBeLessThan(
       Object.keys(model.meta.tables).length +
@@ -1022,7 +1029,7 @@ describe("gen", () => {
     ).toBe(0);
 
     const generated = await readFile(
-      join(dir, "src/db/generated.meta.js"),
+      join(dir, "src/db/contract.json"),
       "utf-8",
     );
 

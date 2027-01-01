@@ -11,11 +11,20 @@ import type {
 import type { Snapshot } from "../introspect/types.ts";
 
 import { blockTables } from "../../sql/index.ts";
+import { getBlockOwners } from "../contract/block-owners.ts";
+import {
+  buildContract,
+  contractFiles,
+  contractPaths,
+} from "../contract/document.ts";
+import { storageOf } from "../contract/storage.ts";
 import { importPath } from "../core/io.ts";
 import { runGenerators } from "../generators/run.ts";
 import {
   cachedDatabaseTypes,
+  cachedStorage,
   cachedTypesModule,
+  snapshotDigests,
   typesModuleKey,
 } from "../introspect/cache.ts";
 import { METADATA_GAPS } from "../introspect/from-metadata.ts";
@@ -29,7 +38,7 @@ import {
   appMappingTags,
   appSchemaTexts,
 } from "../sql-layout.ts";
-import { apiTypeSchemas } from "./api-schemas.ts";
+import { apiTypeSchemas, contractScope } from "./api-schemas.ts";
 import {
   emitBlockConfig,
   emitBlockConfigModule,
@@ -43,13 +52,9 @@ import { emitConstants } from "./constants.ts";
 import { deprecationWarnings } from "./deprecations.ts";
 import { emitFunctionWrappers } from "./emit-wrappers.ts";
 import {
-  emitFunctions,
-  emitFunctionsTypes,
-  emitMeta,
   emitModule,
   emitRuntime,
   emitSchemaModule,
-  metaPaths,
   schemaModulePath,
 } from "./emit.ts";
 import { emitEntityPages, existingIndexesOf } from "./entity-pages.ts";
@@ -244,14 +249,13 @@ export async function render(
     ...(defaultSchema === undefined ? {} : { defaultSchema }),
   };
 
+  const digests = snapshotDigests(snapshot);
+
   const databaseTypes = await cachedDatabaseTypes(
     config.root,
-    [typegenOptions, await oxfmtInstalled(), snapshot.generator],
+    [typegenOptions, await oxfmtInstalled(), digests.generator],
     () => generateDatabaseTypes(snapshot.generator, typegenOptions),
   );
-
-  const metaFiles = metaPaths(config.output);
-  const functionsDts = metaFiles.js.replace(/\.meta\.js$/, ".functions.d.ts");
 
   const split =
     config.gen.tableModules !== false &&
@@ -267,43 +271,33 @@ export async function render(
     ),
     importPathFor: (from: string) =>
       importPath(output, resolve(config.root, from)),
-    metaImport: `./${basename(metaFiles.js)}`,
+    contractImport: `./${basename(contractPaths(config.output).js)}`,
     extensions: options.extensions === false ? [] : schemaExtensions(config),
     ...(modules === undefined ? {} : { tables: modules }),
     ...(options.inlineMeta ? { inlineMeta: true } : {}),
     ...runtime,
   };
 
-  const lazyServerTables = split && config.gen.serverTables !== "eager";
+  const owners = await getBlockOwners(declared);
+  const scope = { ...contractScope(config), owners };
 
-  const meta = emitMeta(model, {
-    types: `./${basename(metaFiles.dts)}`,
-    splitTables: split,
-    splitFunctions: lazyServerTables,
-    ...runtime,
-  });
+  // The owners are a `Map`, which JSON writes as `{}`, so the key lists them.
+  const storage = await cachedStorage(
+    config.root,
+    [digests, contractScope(config), [...owners]],
+    () => storageOf(snapshot, scope, model.catalog),
+  );
 
   const mapper = config.gen.contentMapper === true;
 
   const files: GeneratedFile[] = [
     { path: config.output, contents: "" },
-    { path: metaFiles.js, contents: meta.js },
-    { path: metaFiles.dts, contents: meta.dts },
-    ...(lazyServerTables
-      ? [
-          {
-            path: metaFiles.js.replace(/\.meta\.js$/, ".functions.js"),
-            contents: emitFunctions(
-              model.meta.functions,
-              `./${basename(functionsDts)}`,
-            ),
-          },
-          {
-            path: functionsDts,
-            contents: emitFunctionsTypes(runtime.runtimeImport),
-          },
-        ]
-      : []),
+    ...contractFiles(
+      buildContract(model.meta, storage),
+      storage,
+      config.output,
+      runtime.runtimeImport ?? "better-supabase",
+    ),
   ];
 
   files.splice(
@@ -479,10 +473,9 @@ export async function render(
   if (modules) {
     files.push({
       path: schemaModulePath(config.output),
-      contents: emitSchemaModule(model, modules, {
+      contents: emitSchemaModule(model, {
         ...withValidators,
         generated: `./${basename(config.output)}`,
-        lazyServerTables,
       }),
     });
   }

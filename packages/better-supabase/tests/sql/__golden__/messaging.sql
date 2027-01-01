@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_129_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
--- @bsb-hash sha256:afcf7ec6f40ee6444fa7dfe47792cc18f3828cd4b85454674c0af041e2b2c937
+-- @bsb-hash sha256:1f86c697dcbcdca7bc435182896ce0ffdbe6c94917e2b1734f664a17804a9591
 -- Conversations and messages shared by channels, record discussions and the inbox: channels, direct and group messages, one conversation per record, members with read markers and notification levels, threads, mentions, edits with history, pins, resolved threads, scheduled sends, files and reactions. Members, the tenant or the record's readers read a conversation; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2015,6 +2015,19 @@ create trigger bsb_updated_at before update on "better_supabase"."thread_summari
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What messaging declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_messaging"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"messaging","level":4,"operations":{"read":"messages.read","send":"messages.send","moderate":"messages.moderate"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_messaging"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_messaging"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_129_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block-data messaging
@@ -2032,7 +2045,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_129_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
--- @bsb-hash sha256:3d533fad4e3d81e7b710c6b1dc222abdd7e59e0d95f36b967a358216b00b6df5
+-- @bsb-hash sha256:24a09be869770deb18bc32145bb57c53a542dbc8a50cd31a6ece15bb9808f691
 -- Conversations and messages shared by channels, record discussions and the inbox: channels, direct and group messages, one conversation per record, members with read markers and notification levels, threads, mentions, edits with history, pins, resolved threads, scheduled sends, files and reactions. Members, the tenant or the record's readers read a conversation; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4341,6 +4354,27 @@ create trigger bsb_updated_at before update on "better_supabase"."thread_summari
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What messaging declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_messaging"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"messaging","level":4,"operations":{"read":"messages.read","send":"messages.send","moderate":"messages.moderate"},"tables":[
+  {"name":"better_supabase.conversations","table":"\"better_supabase\".\"conversations\"","user":"created_by","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.conversation_members","table":"\"better_supabase\".\"conversation_members\"","user":"user_id","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.messages","table":"\"better_supabase\".\"messages\"","user":"author_id","tenant":"tenant_id"},
+  {"name":"better_supabase.message_edits","table":"\"better_supabase\".\"message_edits\"","user":"edited_by","tenant":"tenant_id"},
+  {"name":"better_supabase.thread_reads","table":"\"better_supabase\".\"thread_reads\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.message_record_mentions","table":"\"better_supabase\".\"message_record_mentions\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.thread_summaries","table":"\"better_supabase\".\"thread_summaries\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_messaging"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_messaging"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.messages deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"message","event_prefix":"message"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.conversations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"conversation","event_prefix":"conversation","archive_column":"archived_at"}');
@@ -4362,7 +4396,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_129_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
--- @bsb-hash sha256:72972c3be781446fd2d0554221f0778328bb8f4c84b3591a99e217fd24929566
+-- @bsb-hash sha256:ec9cc4094927b731095784148927350782d015a60dd0380402399e206fcd2cdc
 -- Conversations and messages shared by channels, record discussions and the inbox: channels, direct and group messages, one conversation per record, members with read markers and notification levels, threads, mentions, edits with history, pins, resolved threads, scheduled sends, files and reactions. Members, the tenant or the record's readers read a conversation; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6381,6 +6415,19 @@ create trigger bsb_updated_at before update on "app_private"."thread_summaries"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What messaging declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_messaging"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"messaging","level":4,"operations":{"read":"messages.read","send":"messages.send","moderate":"messages.moderate"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_messaging"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_messaging"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_129_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block-data messaging
@@ -6398,7 +6445,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_129_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
--- @bsb-hash sha256:6958ffefd6344c0608ac2ad51d06c56a513009e2199360305e02840a830012b9
+-- @bsb-hash sha256:2ef205211e9c2bc9f4fbadccb32f3dd5a4eae0b8d5de6a9f3d25c3a5678c29cb
 -- Conversations and messages shared by channels, record discussions and the inbox: channels, direct and group messages, one conversation per record, members with read markers and notification levels, threads, mentions, edits with history, pins, resolved threads, scheduled sends, files and reactions. Members, the tenant or the record's readers read a conversation; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8412,6 +8459,19 @@ create trigger bsb_updated_at before update on "better_supabase"."thread_summari
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What messaging declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_messaging"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"messaging","level":4,"operations":{"read":"messages.read","send":"messages.send","moderate":"messages.moderate"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_messaging"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_messaging"() to service_role;
+
 -- blocks.messaging.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -8712,7 +8772,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_129_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
--- @bsb-hash sha256:a536a3ddc69e896b006c4b1fa1701ccd9c1229f0acc552ddb50f4bfb1c007d13
+-- @bsb-hash sha256:834ef8ae5fc3e964e744cf2fb8fc119e03c1f0daf4ce06fa5e7dd5d74ba38dd0
 -- Conversations and messages shared by channels, record discussions and the inbox: channels, direct and group messages, one conversation per record, members with read markers and notification levels, threads, mentions, edits with history, pins, resolved threads, scheduled sends, files and reactions. Members, the tenant or the record's readers read a conversation; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10715,6 +10775,19 @@ create trigger bsb_updated_at before update on "better_supabase"."thread_summari
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What messaging declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_messaging"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"messaging","level":4,"operations":{"read":"messages.read","send":"messages.send","moderate":"messages.moderate"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_messaging"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_messaging"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_129_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block-data messaging
@@ -10732,7 +10805,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_129_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
--- @bsb-hash sha256:e0afdb3168ae4b5769ffff8ba5709308cc2b889916ab32ec19aed0faf52d51c8
+-- @bsb-hash sha256:5281faf6bab0b10549a21bbd7de4dfbcc374ea4d297f810d24715da289a272b2
 -- Conversations and messages shared by channels, record discussions and the inbox: channels, direct and group messages, one conversation per record, members with read markers and notification levels, threads, mentions, edits with history, pins, resolved threads, scheduled sends, files and reactions. Members, the tenant or the record's readers read a conversation; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12745,6 +12818,19 @@ create trigger bsb_updated_at before update on "better_supabase"."conversations"
 create trigger bsb_updated_at before update on "better_supabase"."thread_summaries"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What messaging declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_messaging"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"messaging","level":4,"operations":{"read":"messages.read","send":"messages.send","moderate":"messages.moderate"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_messaging"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_messaging"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_129_messaging.sql
 -- better-supabase module: messaging

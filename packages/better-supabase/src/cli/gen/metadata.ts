@@ -14,6 +14,7 @@ import { standardSchema } from "../../generators/standard-schema/index.ts";
 import { valibot } from "../../generators/valibot/index.ts";
 import { zod } from "../../generators/zod/index.ts";
 import { EMITS } from "../commands/shared-args.ts";
+import { contractPaths } from "../contract/document.ts";
 import { CliError, errorText } from "../core/errors.ts";
 import { readStdin } from "../core/io.ts";
 import { fromMetadata } from "../introspect/from-metadata.ts";
@@ -21,7 +22,6 @@ import {
   MetadataRejectedError,
   parseMetadataDocument,
 } from "../introspect/typegen.ts";
-import { metaPaths } from "./emit.ts";
 import { generationNotices, UNFORMATTED } from "./notices.ts";
 import { render } from "./render.ts";
 import { refuseRowConditionedBuckets, runGen } from "./run.ts";
@@ -106,7 +106,7 @@ async function renderEmit(
   const own = new Set([
     config.databaseTypesOutput,
     config.output,
-    ...Object.values(metaPaths(config.output)),
+    ...Object.values<string>({ ...contractPaths(config.output) }),
   ]);
 
   const picked =

@@ -1,6 +1,6 @@
 -- better-supabase module: teams
 -- @bsb-block teams@3 managed
--- @bsb-hash sha256:e97b32a7fe0de18a3de525c8fd94ed11ff7ad3b874dcb1c0458b24ee886d65c2
+-- @bsb-hash sha256:d69ceba9f41f83d96cb93aa815a883c7a7ea6b078ee451309a8569f2b971193d
 -- Tenant teams and their members. Inbox assignment uses these rows instead of its own team tables.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -731,3 +731,18 @@ create policy bsb_tenant_scope_delete on "public"."team_members"
   using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- public.teams keeps updated_at current with its own trigger teams_set_updated_at.
+
+-- What teams declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_teams"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"teams","level":3,"operations":{"manage":"teams.manage","read":"teams.read"}}'::jsonb
+$$;
+
+revoke execute on function better_supabase."block_manifest_teams"() from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_teams"() to service_role;

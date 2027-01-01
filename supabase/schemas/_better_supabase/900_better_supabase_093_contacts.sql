@@ -1,6 +1,6 @@
 -- better-supabase module: contacts
 -- @bsb-block contacts@4 managed
--- @bsb-hash sha256:42c122461d1ca6700091d04708395bd07e083df61ab7062b4a9b37790eea3056
+-- @bsb-hash sha256:91220ab3d0a8387fce096a841e924e87138b650121b45056c015a0513dd3912e
 -- Companies and people an organization works with: lifecycle stages, owners, party roles (customer, supplier and so on), payment terms with early-payment discounts and credit restrictions, credit limits with a soft or hard block, a language, delivery preferences per document type and a supplier status, who works where with a role and a primary contact, each person's addresses on channels (the inbox's contacts), domain and email dedupe, merges and keyset-paged search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3510,6 +3510,33 @@ create trigger bsb_updated_at
   before update on "better_supabase"."party_channels"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What contacts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_contacts"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"contacts","level":3,"operations":{"read":"contacts.read","write":"contacts.write","manage":"contacts.manage","approveSupplier":"contacts.approve_supplier"},"tables":[
+  {"name":"better_supabase.companies","table":"\"better_supabase\".\"companies\"","tenant":"tenant_id"},
+  {"name":"better_supabase.people","table":"\"better_supabase\".\"people\"","tenant":"tenant_id"},
+  {"name":"better_supabase.company_people","table":"\"better_supabase\".\"company_people\"","tenant":"tenant_id"},
+  {"name":"better_supabase.payment_terms","table":"\"better_supabase\".\"payment_terms\"","tenant":"tenant_id"},
+  {"name":"better_supabase.document_delivery_preferences","table":"\"better_supabase\".\"document_delivery_preferences\"","tenant":"tenant_id"},
+  {"name":"better_supabase.person_identities","table":"\"better_supabase\".\"person_identities\"","tenant":"tenant_id"},
+  {"name":"better_supabase.party_locations","table":"\"better_supabase\".\"party_locations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.party_bank_accounts","table":"\"better_supabase\".\"party_bank_accounts\"","tenant":"tenant_id"},
+  {"name":"better_supabase.party_channels","table":"\"better_supabase\".\"party_channels\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_contacts"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_contacts"() to service_role;
 
 create trigger "bsb_search_company_index"
   after insert or delete on "better_supabase"."companies"

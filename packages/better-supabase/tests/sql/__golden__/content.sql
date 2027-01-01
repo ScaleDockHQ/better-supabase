@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block content@3 managed
--- @bsb-hash sha256:4c1f67f171e02795590876f2b210a2e15725d1eb065eac48a524372e6e5317b4
+-- @bsb-hash sha256:8990380ab34caab1a431d6e892fa66db7de2c07daf4b2325143f4de3fd727467
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1047,6 +1047,19 @@ create trigger bsb_updated_at before update on "better_supabase"."content_entrie
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What content declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_content"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"content","level":4,"operations":{"read":"content.read","write":"content.write","publish":"content.publish"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_content"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_content"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block-data content
@@ -1064,7 +1077,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block content@3 managed
--- @bsb-hash sha256:504a95c37284c0cfe1f8642b8062e0f6023016b6bc71c1a79c862d6a89e3af42
+-- @bsb-hash sha256:c7f85ef5a141e2c30b8756457b559417a75d89ce8bb79ff78d7ac7449e0860d1
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2184,6 +2197,21 @@ create trigger bsb_updated_at before update on "better_supabase"."content_entrie
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What content declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_content"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"content","level":4,"operations":{"read":"content.read","write":"content.write","publish":"content.publish"},"tables":[
+  {"name":"better_supabase.content_entries","table":"\"better_supabase\".\"content_entries\"","user":"author_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_content"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_content"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.content_entries deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"content_entry","event_prefix":"content_entry"}');
 
@@ -2204,7 +2232,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block content@3 managed
--- @bsb-hash sha256:87bd02e85bbd7dc48ee5974c492826eaf23f01a1c01240e2bf59bf6535f288bf
+-- @bsb-hash sha256:3245448d16f8f3a245cf3b54fe1475e9b436deb4ca4d53754ff9269c21660a5d
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3255,6 +3283,19 @@ create trigger bsb_updated_at before update on "app_private"."content_entries"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What content declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_content"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"content","level":4,"operations":{"read":"content.read","write":"content.write","publish":"content.publish"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_content"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_content"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block-data content
@@ -3272,7 +3313,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block content@3 managed
--- @bsb-hash sha256:017defe89cc8fd47f5c190b28194e6da95e122024f06d091e5387d445ff2cda0
+-- @bsb-hash sha256:76811ef4bba269e3f7e502d1c01e69eb9a8ffb3c838b0e0c996f416d4ca09b9c
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4318,6 +4359,19 @@ create trigger bsb_updated_at before update on "better_supabase"."content_entrie
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What content declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_content"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"content","level":4,"operations":{"read":"content.read","write":"content.write","publish":"content.publish"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_content"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_content"() to service_role;
+
 -- blocks.content.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -4442,7 +4496,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block content@3 managed
--- @bsb-hash sha256:a9c0c0d201c064cb4a1feee5f24e424e8679e04c636955218c175aa3e3acccd2
+-- @bsb-hash sha256:173fc18ba98b01c5a2c6d5cfd31965231c1fb2d1071a30b896283fce8c3a676a
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5477,6 +5531,19 @@ create trigger bsb_updated_at before update on "better_supabase"."content_entrie
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What content declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_content"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"content","level":4,"operations":{"read":"content.read","write":"content.write","publish":"content.publish"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_content"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_content"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block-data content
@@ -5494,7 +5561,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block content@3 managed
--- @bsb-hash sha256:02feed87dbdc825f56fc3c78d99709aa4ba82015d208502191f589225c302ee8
+-- @bsb-hash sha256:9e4ce277cc9366a9159984a761ef380c8db811e288db82ef57aaea718e8b15df
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6539,6 +6606,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."content_entries" as 
 create trigger bsb_updated_at before update on "better_supabase"."content_entries"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What content declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_content"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"content","level":4,"operations":{"read":"content.read","write":"content.write","publish":"content.publish"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_content"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_content"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_142_content.sql
 -- better-supabase module: content

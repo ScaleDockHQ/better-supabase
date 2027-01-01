@@ -185,6 +185,25 @@ export class BlockSession {
       $$`);
     }
 
+    // A project has the manifest of each block it installed and no other. The
+    // fixture has them all, so its other blocks would join this render's
+    // exports, restores and purge.
+    if (names.includes("data-lifecycle")) {
+      await this.client.query(`do $$
+        declare
+          v_name text;
+        begin
+          for v_name in
+            select p.proname from pg_proc p
+            where p.pronamespace = 'better_supabase'::regnamespace
+              and p.proname like 'block\\_manifest\\_%'
+          loop
+            execute format('drop function better_supabase.%I()', v_name);
+          end loop;
+        end
+      $$`);
+    }
+
     if (names.includes("teams") && !names.includes("employees")) {
       await this.client.query(`
         drop function if exists better_supabase.create_team_member(uuid, uuid, uuid) cascade;

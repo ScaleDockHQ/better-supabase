@@ -10,7 +10,9 @@ import { createSupabase } from "../../src/core/define.ts";
 import { ok } from "../../src/core/result.ts";
 import { defineListQuery } from "../../src/list/list-query.ts";
 import { defineSchema, defineTable } from "../../src/schema/define.ts";
-import meta from "../fixtures/generated-camel.meta.js";
+import contract from "../fixtures/generated-camel.contract.js";
+
+const { schema: meta } = contract;
 
 const customers = defineTable(meta.tables["customers"] as never);
 const contacts = defineTable(meta.tables["contacts"] as never);

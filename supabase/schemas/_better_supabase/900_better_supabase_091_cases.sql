@@ -1,6 +1,6 @@
 -- better-supabase module: cases
 -- @bsb-block cases@1 managed
--- @bsb-hash sha256:6666df4847447e4e643ba6a6750a174dc28e5da953293e201f46ff2edd89320e
+-- @bsb-hash sha256:f700d9ace4d74cdf8fbfd3a226e7918beca22e3b1c499860ead14543b9423a3c
 -- Cases per organization: nonconformities, complaints, incidents, near misses, observations, improvements, change requests and audit findings of tenant-editable kinds, numbered per kind, each kind on its own pipeline, with a root cause, containment and corrective actions as work items, an effectiveness check, public intake through forms, and a close guard that refuses to close while a blocker remains.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2338,6 +2338,25 @@ create trigger bsb_updated_at
   before update on "better_supabase"."cases"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What cases declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_cases"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"cases","level":5,"operations":{"read":"cases.read","create":"cases.create","write":"cases.write","close":"cases.close","manage":"cases.manage"},"tables":[
+  {"name":"better_supabase.case_kinds","table":"\"better_supabase\".\"case_kinds\"","tenant":"tenant_id"},
+  {"name":"better_supabase.cases","table":"\"better_supabase\".\"cases\"","tenant":"tenant_id"},
+  {"name":"better_supabase.case_actions","table":"\"better_supabase\".\"case_actions\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute on function better_supabase."block_manifest_cases"() from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_cases"() to service_role;
 
 create trigger "bsb_search_case_index"
   after insert or delete on "better_supabase"."cases"

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:2dc825e29690623ccc470c08b0606de574aa64cea850367c5dacd12e98203cb9
+-- @bsb-hash sha256:6269e53f57847ccc307b7bced9af39b47ec5079b676af3f150fc4e18db40d8c1
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1124,6 +1124,19 @@ create trigger bsb_updated_at before update on "better_supabase"."tax_returns"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What tax declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_tax"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"tax","level":3,"operations":{"read":"tax.read","manage":"tax.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_tax"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_tax"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block-data tax
@@ -1141,7 +1154,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:383d512f1f159a119c69e35133214fa0d61f160a1a8b606976cb5d189247a4a9
+-- @bsb-hash sha256:f53fce19554e35ad09f231905cb2ef5dd2e903535e5fbce5ceed46e0eb511522
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2363,6 +2376,26 @@ create trigger bsb_updated_at before update on "better_supabase"."tax_returns"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What tax declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_tax"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"tax","level":3,"operations":{"read":"tax.read","manage":"tax.manage"},"tables":[
+  {"name":"better_supabase.tax_codes","table":"\"better_supabase\".\"tax_codes\"","tenant":"tenant_id"},
+  {"name":"better_supabase.tax_rates","table":"\"better_supabase\".\"tax_rates\"","tenant":"tenant_id"},
+  {"name":"better_supabase.invoice_tax_lines","table":"\"better_supabase\".\"invoice_tax_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.tax_returns","table":"\"better_supabase\".\"tax_returns\"","tenant":"tenant_id"},
+  {"name":"better_supabase.eu_sales_list_lines","table":"\"better_supabase\".\"eu_sales_list_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.tax_vat_filings","table":"\"better_supabase\".\"tax_vat_filings\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_tax"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_tax"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.tax_codes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"tax_code","event_prefix":"tax_code","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.tax_rates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"tax_rate","event_prefix":"tax_rate"}');
@@ -2385,7 +2418,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:00462cc64afe5099e29f35b35a163655544cfc1fd5c109689760067124b845d8
+-- @bsb-hash sha256:3a4c9df17f3a267c3980d09f336c6c66e13505264a26c452ce6afda02e3efc79
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3513,6 +3546,19 @@ create trigger bsb_updated_at before update on "app_private"."tax_returns"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What tax declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_tax"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"tax","level":3,"operations":{"read":"tax.read","manage":"tax.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_tax"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_tax"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block-data tax
@@ -3530,7 +3576,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:a77a444b847d7becd4b6149527afe8e06614db9c61b9bf3a88d1dc769ca66ad5
+-- @bsb-hash sha256:9ba074b4b161daa34286ce2f77a08c2ade8c658db9c8296373e787b0860cd85b
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4653,6 +4699,19 @@ create trigger bsb_updated_at before update on "better_supabase"."tax_returns"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What tax declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_tax"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"tax","level":3,"operations":{"read":"tax.read","manage":"tax.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_tax"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_tax"() to service_role;
+
 -- blocks.tax.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -4836,7 +4895,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:3446173ee414451eb6baba7ad45c66427437645d8370bdac0b90c614693463c5
+-- @bsb-hash sha256:7ee4e8cbec526d9dca50687c1563f7f804c284653234af27fea205dc76cb168e
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5945,6 +6004,19 @@ create trigger bsb_updated_at before update on "better_supabase"."tax_returns"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What tax declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_tax"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"tax","level":3,"operations":{"read":"tax.read","manage":"tax.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_tax"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_tax"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block-data tax
@@ -5962,7 +6034,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:25c43953c3a61bd5276762c10552ec3bf5a0ea9b33c0fdd0761c74a2e54540f9
+-- @bsb-hash sha256:7035431ee73769a4b51ebac22438ad036f31557f78001f2b144e2d5f99bdf152
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7084,6 +7156,19 @@ create trigger bsb_updated_at before update on "better_supabase"."tax_codes"
 create trigger bsb_updated_at before update on "better_supabase"."tax_returns"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What tax declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_tax"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"tax","level":3,"operations":{"read":"tax.read","manage":"tax.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_tax"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_tax"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_145_tax.sql
 -- better-supabase module: tax

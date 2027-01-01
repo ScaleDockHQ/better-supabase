@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:13bf3ca186ffcc019e4612787a9658894060ddbd5e3d764a4874e21a2f315537
+-- @bsb-hash sha256:1ae5f7b0184ef7cd07b8d6605c35d221a265c3158b2e6c31609e9482202a58c2
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7238,6 +7238,19 @@ create trigger bsb_updated_at before update on "better_supabase"."stock_count_li
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What inventory declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_inventory"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"inventory","level":4,"operations":{"manage":"inventory.manage","read":"inventory.read","reserve":"inventory.reserve","purchase":"inventory.purchase"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_inventory"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_inventory"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block-data inventory
@@ -7255,7 +7268,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:f53c8911a21ec423a8b3d811bb9f50409b3116b11e681cf89db774ecb0193cb8
+-- @bsb-hash sha256:7e1b06b831f66146f94f2d29f2b40e5f3f309c35374d8f94ca11d728fbf7c52f
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14714,6 +14727,44 @@ create trigger bsb_updated_at before update on "better_supabase"."stock_count_li
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What inventory declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_inventory"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"inventory","level":4,"operations":{"manage":"inventory.manage","read":"inventory.read","reserve":"inventory.reserve","purchase":"inventory.purchase"},"tables":[
+  {"name":"better_supabase.inventory_locations","table":"\"better_supabase\".\"inventory_locations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_levels","table":"\"better_supabase\".\"stock_levels\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_reservations","table":"\"better_supabase\".\"stock_reservations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_transfers","table":"\"better_supabase\".\"stock_transfers\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_transfer_lines","table":"\"better_supabase\".\"stock_transfer_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.purchase_orders","table":"\"better_supabase\".\"purchase_orders\"","tenant":"tenant_id"},
+  {"name":"better_supabase.purchase_order_lines","table":"\"better_supabase\".\"purchase_order_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.purchase_order_tax_lines","table":"\"better_supabase\".\"purchase_order_tax_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.purchase_requisitions","table":"\"better_supabase\".\"purchase_requisitions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.purchase_requisition_lines","table":"\"better_supabase\".\"purchase_requisition_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.inventory_receipts","table":"\"better_supabase\".\"inventory_receipts\"","tenant":"tenant_id"},
+  {"name":"better_supabase.inventory_receipt_lines","table":"\"better_supabase\".\"inventory_receipt_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_items","table":"\"better_supabase\".\"stock_items\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_bins","table":"\"better_supabase\".\"stock_bins\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_lots","table":"\"better_supabase\".\"stock_lots\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_serials","table":"\"better_supabase\".\"stock_serials\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_buckets","table":"\"better_supabase\".\"stock_buckets\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_allocations","table":"\"better_supabase\".\"stock_allocations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_counts","table":"\"better_supabase\".\"stock_counts\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_count_lines","table":"\"better_supabase\".\"stock_count_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_requests","table":"\"better_supabase\".\"stock_requests\"","tenant":"tenant_id"},
+  {"name":"better_supabase.purchase_order_line_origins","table":"\"better_supabase\".\"purchase_order_line_origins\"","tenant":"tenant_id"},
+  {"name":"better_supabase.supplier_returns","table":"\"better_supabase\".\"supplier_returns\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_count_rounds","table":"\"better_supabase\".\"stock_count_rounds\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_inventory"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_inventory"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.inventory_locations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"inventory_location","event_prefix":"inventory_location"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.purchase_orders deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"purchase_order","event_prefix":"purchase_order"}');
@@ -14737,7 +14788,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:faa681aa86163ee9d2d4ca443d9906a3f41b03bbfe007401de19fe9277153b1f
+-- @bsb-hash sha256:0a0dd8212b6620e3fe860fa4f18479853ef1e446562d6f139afaadd03f8c0d94
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -21979,6 +22030,19 @@ create trigger bsb_updated_at before update on "app_private"."stock_count_lines"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What inventory declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_inventory"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"inventory","level":4,"operations":{"manage":"inventory.manage","read":"inventory.read","reserve":"inventory.reserve","purchase":"inventory.purchase"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_inventory"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_inventory"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block-data inventory
@@ -21996,7 +22060,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:0481c6547d17e0e825c877a33cdc219efcc8e5ca82c8c64512bafdad9e27eb3c
+-- @bsb-hash sha256:f518aac4345861f6c84c8afb4eb3260be39b65e421af5697bbcb837fa49f0b8c
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -29233,6 +29297,19 @@ create trigger bsb_updated_at before update on "better_supabase"."stock_count_li
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What inventory declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_inventory"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"inventory","level":4,"operations":{"manage":"inventory.manage","read":"inventory.read","reserve":"inventory.reserve","purchase":"inventory.purchase"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_inventory"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_inventory"() to service_role;
+
 -- blocks.inventory.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -30022,7 +30099,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:7a1d9dd49b14371cd8526a375d92d7ebf1925774c9a0679002077a355fd9258b
+-- @bsb-hash sha256:daeff6e26603d50289b46dc63f396c09252b59f9819c97cb25940160f9772cf9
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -37158,6 +37235,19 @@ create trigger bsb_updated_at before update on "better_supabase"."stock_count_li
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What inventory declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_inventory"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"inventory","level":4,"operations":{"manage":"inventory.manage","read":"inventory.read","reserve":"inventory.reserve","purchase":"inventory.purchase"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_inventory"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_inventory"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block-data inventory
@@ -37175,7 +37265,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:b697864984c6b7b45dccd3c9cefc16d6ade4ed9dfd45f682136d30bf2c38f251
+-- @bsb-hash sha256:02a29b738465fedb0241e4841c11eaff8ce960bb36b5113d33f1204a82ce9b56
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -44411,6 +44501,19 @@ create trigger bsb_updated_at before update on "better_supabase"."stock_counts"
 create trigger bsb_updated_at before update on "better_supabase"."stock_count_lines"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What inventory declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_inventory"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"inventory","level":4,"operations":{"manage":"inventory.manage","read":"inventory.read","reserve":"inventory.reserve","purchase":"inventory.purchase"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_inventory"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_inventory"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory

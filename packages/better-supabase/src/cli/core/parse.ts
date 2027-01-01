@@ -1,7 +1,7 @@
 import type { ArgDef, ArgsDef, CommandDef } from "citty";
 
+import type { CommandSpec } from "./command-spec.ts";
 import type { AnyCommand } from "./command.ts";
-import type { CommandSpec } from "./manifest.ts";
 
 import { GLOBAL_ARGS } from "./command.ts";
 import { CliError } from "./errors.ts";

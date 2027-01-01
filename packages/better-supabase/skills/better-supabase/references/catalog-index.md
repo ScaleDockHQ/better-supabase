@@ -23,7 +23,7 @@ Each file lists the blocks of one category with their client, entities, permissi
 | [Automation](catalog-automation.md) | 13 |
 | [Developer platform](catalog-developer-platform.md) | 9 |
 | [Admin & compliance](catalog-admin-and-compliance.md) | 8 |
-| [Database primitives](catalog-database-primitives.md) | 15 |
+| [Database primitives](catalog-database-primitives.md) | 16 |
 
 ## Named presets
 

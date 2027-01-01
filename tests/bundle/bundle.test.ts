@@ -41,6 +41,14 @@ const BASELINE = resolve(import.meta.dirname, "baseline.json");
 const SHIPPED_BASELINE = resolve(import.meta.dirname, "baseline-shipped.json");
 const WORK = resolve(import.meta.dirname, "tmp");
 
+const copyContract = async (): Promise<void> => {
+  await Promise.all(
+    ["contract.js", "contract.json"].map((name) =>
+      copyFile(join(PACKAGE, "tests/fixtures", name), join(WORK, name)),
+    ),
+  );
+};
+
 /**
  * App-shaped imports, bundled and minified the way an app's bundler would. The
  * closure sizes above gzip each unminified file on its own and count every
@@ -49,11 +57,11 @@ const WORK = resolve(import.meta.dirname, "tmp");
  */
 const CONSUMERS = {
   "next + client": `
-import { defineSchema, createSupabase } from "better-supabase";
+import { contractSchema, createSupabase } from "better-supabase";
 import { createClient } from "better-supabase/client";
 import { createNext } from "better-supabase/next";
-import meta from "./generated.meta.js";
-const betterSupabase = createSupabase(defineSchema(meta));
+import contract from "./contract.js";
+const betterSupabase = createSupabase(contractSchema(contract));
 export const next = createNext(betterSupabase);
 export const customers = () =>
   createClient(betterSupabase).db.customers.list({ where: { name: "Acme" } });
@@ -62,38 +70,38 @@ export const customers = () =>
   // each member costs the whole entry today; these entries are the numbers a
   // split of createNext has to beat (the closure of the entry, per member).
   "createNext member: tenant": `
-import { defineSchema, createSupabase } from "better-supabase";
+import { contractSchema, createSupabase } from "better-supabase";
 import { createNext } from "better-supabase/next";
-import meta from "./generated.meta.js";
-const bsb = createNext(createSupabase(defineSchema(meta)), { tenants: { resolve: {} } });
+import contract from "./contract.js";
+const bsb = createNext(createSupabase(contractSchema(contract)), { tenants: { resolve: {} } });
 export const page = (org) => bsb.tenant(org, undefined, { tables: ["customers"] });
 `,
   "createNext member: action": `
-import { defineSchema, createSupabase } from "better-supabase";
+import { contractSchema, createSupabase } from "better-supabase";
 import { createNext } from "better-supabase/next";
-import meta from "./generated.meta.js";
-const bsb = createNext(createSupabase(defineSchema(meta)));
+import contract from "./contract.js";
+const bsb = createNext(createSupabase(contractSchema(contract)));
 export const act = bsb.action({}, async () => null);
 `,
   "next proxy": `
-import { defineSchema, createSupabase } from "better-supabase";
+import { contractSchema, createSupabase } from "better-supabase";
 import { createProxy } from "better-supabase/next/proxy";
-import meta from "./generated.meta.js";
-export const proxy = createProxy(createSupabase(defineSchema(meta)));
+import contract from "./contract.js";
+export const proxy = createProxy(createSupabase(contractSchema(contract)));
 `,
   hono: `
-import { defineSchema, createSupabase } from "better-supabase";
+import { contractSchema, createSupabase } from "better-supabase";
 import { createHono } from "better-supabase/hono";
-import meta from "./generated.meta.js";
-export const hono = createHono(createSupabase(defineSchema(meta)));
+import contract from "./contract.js";
+export const hono = createHono(createSupabase(contractSchema(contract)));
 `,
   "react + query": `
-import { defineSchema, createSupabase } from "better-supabase";
+import { contractSchema, createSupabase } from "better-supabase";
 import { createClient } from "better-supabase/client";
 import { createQueries, invalidateOnMutation } from "better-supabase/query";
 import { BetterSupabaseProvider, createHooks } from "better-supabase/react";
-import meta from "./generated.meta.js";
-const betterSupabase = createSupabase(defineSchema(meta));
+import contract from "./contract.js";
+const betterSupabase = createSupabase(contractSchema(contract));
 const client = createClient(betterSupabase);
 export const hooks = createHooks();
 export const queries = createQueries(betterSupabase, client.db);
@@ -102,7 +110,7 @@ export { BetterSupabaseProvider, invalidateOnMutation };
   // An app that wires blocks into the browser client, as the generated
   // `client.ts` does: every manifest it names ships (ADR 0232).
   "saas client with blocks": `
-import { defineSchema, createSupabase } from "better-supabase";
+import { contractSchema, createSupabase } from "better-supabase";
 import { defineBlocks } from "better-supabase/blocks";
 import { commentsBlock } from "better-supabase/blocks/comments";
 import { metricsBlock } from "better-supabase/blocks/metrics";
@@ -111,8 +119,8 @@ import { permissionsBlock } from "better-supabase/blocks/permissions";
 import { settingsBlock } from "better-supabase/blocks/settings";
 import { trashBlock } from "better-supabase/blocks/trash";
 import { createClient } from "better-supabase/client";
-import meta from "./generated.meta.js";
-const betterSupabase = createSupabase(defineSchema(meta));
+import contract from "./contract.js";
+const betterSupabase = createSupabase(contractSchema(contract));
 const blocks = defineBlocks({}, {
   comments: commentsBlock,
   metrics: metricsBlock,
@@ -131,12 +139,12 @@ export { createCommentsController };
 `,
   // The Expo app: the native client, the native React helpers and PowerSync.
   "client/native + react/native + powersync": `
-import { defineSchema, createSupabase } from "better-supabase";
+import { contractSchema, createSupabase } from "better-supabase";
 import { createNativeClient, syncQueryWithApp } from "better-supabase/client/native";
 import { powersyncEngine } from "better-supabase/powersync";
 import { OfflineBoundary, nativePermissions } from "better-supabase/react/native";
-import meta from "./generated.meta.js";
-const betterSupabase = createSupabase(defineSchema(meta));
+import contract from "./contract.js";
+const betterSupabase = createSupabase(contractSchema(contract));
 export const open = (supabase) =>
   createNativeClient(betterSupabase, supabase, {
     engine: powersyncEngine(supabase),
@@ -868,10 +876,7 @@ describe("bundle", () => {
 
   it("keeps the executor, query builder and account code out of a bundled proxy", async () => {
     await mkdir(WORK, { recursive: true });
-    await copyFile(
-      join(PACKAGE, "tests/fixtures/generated.meta.js"),
-      join(WORK, "generated.meta.js"),
-    );
+    await copyContract();
 
     const file = join(WORK, "proxy-closure.js");
     await writeFile(file, CONSUMERS["next proxy"]);
@@ -922,20 +927,17 @@ describe("bundle", () => {
 
   it("drops the read and route code from an action-only bundle, including lazy chunks", async () => {
     await mkdir(WORK, { recursive: true });
-    await copyFile(
-      join(PACKAGE, "tests/fixtures/generated.meta.js"),
-      join(WORK, "generated.meta.js"),
-    );
+    await copyContract();
 
     const action = (factory: "createNext" | "createNextActions") =>
       shipped(
         `${factory}-customer-action`,
         `
-import { defineSchema, createSupabase } from "better-supabase";
+import { contractSchema, createSupabase } from "better-supabase";
 import { ${factory} } from "better-supabase/next";
 import * as v from "valibot";
-import meta from "./generated.meta.js";
-const bsb = ${factory}(createSupabase(defineSchema(meta)));
+import contract from "./contract.js";
+const bsb = ${factory}(createSupabase(contractSchema(contract)));
 export const save = bsb.action(
   { input: v.object({ id: v.string(), name: v.string() }), requireTenant: true },
   ({ id, name }, { db }) => db.customers.update(id, { name }),
@@ -1040,10 +1042,7 @@ export const save = bsb.action(
   it("keeps what app bundles ship within the min+gzip baseline", async () => {
     const sizes: Record<string, number> = {};
     await mkdir(WORK, { recursive: true });
-    await copyFile(
-      join(PACKAGE, "tests/fixtures/generated.meta.js"),
-      join(WORK, "generated.meta.js"),
-    );
+    await copyContract();
 
     for (const [name, source] of Object.entries(CONSUMERS)) {
       sizes[name] = (await shipped(name, source)).eager;

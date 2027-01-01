@@ -1,6 +1,6 @@
 -- better-supabase module: activities
 -- @bsb-block activities@6 managed
--- @bsb-hash sha256:e79b35c61cecc56501704ce1d87b63e25ca795c25dfcc5e2514235590b49dbfc
+-- @bsb-hash sha256:cba53d08446e63a76b1fa1d696311115c5105b6795738a882b17356a9bb67262
 -- Calls, emails, meetings, notes and tasks logged on one or more registered records, with an owner, a due time and an outcome, a record's timeline, its next step and a member's open tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1952,6 +1952,30 @@ create trigger bsb_updated_at
   before update on "better_supabase"."activity_notes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What activities declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_activities"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"activities","level":4,"operations":{"read":"activities.read","write":"activities.write","manage":"activities.manage","readRestricted":"activities.read_restricted"},"tables":[
+  {"name":"better_supabase.activities","table":"\"better_supabase\".\"activities\"","user":"owner_id","tenant":"tenant_id"},
+  {"name":"better_supabase.activity_subjects","table":"\"better_supabase\".\"activity_subjects\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.activity_recordings","table":"\"better_supabase\".\"activity_recordings\"","tenant":"tenant_id"},
+  {"name":"better_supabase.activity_transcript_segments","table":"\"better_supabase\".\"activity_transcript_segments\"","tenant":"tenant_id"},
+  {"name":"better_supabase.activity_notes","table":"\"better_supabase\".\"activity_notes\"","tenant":"tenant_id"},
+  {"name":"better_supabase.activity_note_actions","table":"\"better_supabase\".\"activity_note_actions\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_activities"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_activities"() to service_role;
 
 create trigger "bsb_search_activity_index"
   after insert or delete on "better_supabase"."activities"

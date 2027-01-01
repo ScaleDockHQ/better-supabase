@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_131_timeline.sql
 -- better-supabase module: timeline
 -- @bsb-block timeline@2 managed
--- @bsb-hash sha256:39b8e4b9198ddf39695b3e2db8f62762fc05055fa8607aacee1e943dbc3713e9
+-- @bsb-hash sha256:311af115550a930b9263da7c0dc73f45b2b4141d38e3fc001e10c6290042e1cf
 -- A timeline_entries feed that activitySink() fills from outbox events, filtered by can_subject and joined with the subject's audit entries, notification deliveries and workflow runs when subjects, audit, notifications and workflows are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -129,6 +129,19 @@ create policy bsb_tenant_scope_update on "better_supabase"."timeline_entries" as
 create policy bsb_tenant_scope_delete on "better_supabase"."timeline_entries" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What timeline declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_timeline"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"timeline","level":3,"operations":{"read":"timeline.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_timeline"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_timeline"() to service_role;
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_131_timeline.sql
 -- better-supabase module: timeline
@@ -147,7 +160,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_131_timeline.sql
 -- better-supabase module: timeline
 -- @bsb-block timeline@2 managed
--- @bsb-hash sha256:a15b3adbeb43e4058506d13e5b0b1492dbc82e7988b77d5ef8966134c21e7d8a
+-- @bsb-hash sha256:1eeeba1cebbc68aab55c26776da8b7fcda4139eb417cc8d89bfd85fe0fb16ca4
 -- A timeline_entries feed that activitySink() fills from outbox events, filtered by can_subject and joined with the subject's audit entries, notification deliveries and workflow runs when subjects, audit, notifications and workflows are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -275,6 +288,21 @@ create policy bsb_tenant_scope_update on "better_supabase"."timeline_entries" as
 create policy bsb_tenant_scope_delete on "better_supabase"."timeline_entries" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What timeline declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_timeline"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"timeline","level":3,"operations":{"read":"timeline.read"},"tables":[
+  {"name":"better_supabase.timeline_entries","table":"\"better_supabase\".\"timeline_entries\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_timeline"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_timeline"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.timeline_entries deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"timeline_entry","event_prefix":"timeline_entry"}');
@@ -296,7 +324,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_131_timeline.sql
 -- better-supabase module: timeline
 -- @bsb-block timeline@2 managed
--- @bsb-hash sha256:d97a2555002097ed226c6d80ba38326119c741beede3444c3269cff3d5d3b6e1
+-- @bsb-hash sha256:ae3cfa8b17dbfcda1e3ec476fa2d7c495be80a198c9c4466ee9a895a459200d2
 -- A timeline_entries feed that activitySink() fills from outbox events, filtered by can_subject and joined with the subject's audit entries, notification deliveries and workflow runs when subjects, audit, notifications and workflows are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -430,6 +458,19 @@ create policy bsb_tenant_scope_delete on "app_private"."timeline_entries" as res
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What timeline declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_timeline"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"timeline","level":3,"operations":{"read":"timeline.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_timeline"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_timeline"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_131_timeline.sql
 -- better-supabase module: timeline
 -- @bsb-block-data timeline
@@ -447,7 +488,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_131_timeline.sql
 -- better-supabase module: timeline
 -- @bsb-block timeline@2 managed
--- @bsb-hash sha256:7cac4458f284033955727d1279c3f30369a85c70d7e17593953aca6b90d1b8f8
+-- @bsb-hash sha256:eb18342274f5d91d192346d8f03f59b031d59969ad375cc6677664c4ea0d87ff
 -- A timeline_entries feed that activitySink() fills from outbox events, filtered by can_subject and joined with the subject's audit entries, notification deliveries and workflow runs when subjects, audit, notifications and workflows are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -576,6 +617,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."timeline_entries" as
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What timeline declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_timeline"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"timeline","level":3,"operations":{"read":"timeline.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_timeline"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_timeline"() to service_role;
+
 -- blocks.timeline.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -616,7 +670,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_131_timeline.sql
 -- better-supabase module: timeline
 -- @bsb-block timeline@2 managed
--- @bsb-hash sha256:354dcc6e28889214b2f57f7368787e50b6ed73296839419a18e7e07e88a6357f
+-- @bsb-hash sha256:8adb8ca67165ffa32b7dfd38bd930cc80bfd865b068d86bcc84e9db6c7235418
 -- A timeline_entries feed that activitySink() fills from outbox events, filtered by can_subject and joined with the subject's audit entries, notification deliveries and workflow runs when subjects, audit, notifications and workflows are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -745,6 +799,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."timeline_entries" as
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What timeline declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_timeline"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"timeline","level":3,"operations":{"read":"timeline.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_timeline"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_timeline"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_131_timeline.sql
 -- better-supabase module: timeline
 -- @bsb-block-data timeline
@@ -762,7 +829,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_131_timeline.sql
 -- better-supabase module: timeline
 -- @bsb-block timeline@2 managed
--- @bsb-hash sha256:19fe49d7969d6c1f5574e6e038a52baa070f59bc8f81416895683b20e1aa40aa
+-- @bsb-hash sha256:08b51841c1354cc122d0f184f44d09e3b1e604ef5862c2a67aae39b7b09d0f56
 -- A timeline_entries feed that activitySink() fills from outbox events, filtered by can_subject and joined with the subject's audit entries, notification deliveries and workflow runs when subjects, audit, notifications and workflows are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -890,6 +957,19 @@ create policy bsb_tenant_scope_update on "better_supabase"."timeline_entries" as
 create policy bsb_tenant_scope_delete on "better_supabase"."timeline_entries" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What timeline declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_timeline"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"timeline","level":3,"operations":{"read":"timeline.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_timeline"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_timeline"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_131_timeline.sql
 -- better-supabase module: timeline

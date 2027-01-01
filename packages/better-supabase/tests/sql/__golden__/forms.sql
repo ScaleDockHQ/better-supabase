@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_086_forms.sql
 -- better-supabase module: forms
 -- @bsb-block forms@3 managed
--- @bsb-hash sha256:2ca5eec555d713dcc760e9fa4186ed0b5d8aab6517741d7c150119ea2ccbf7e9
+-- @bsb-hash sha256:df6ccc57df291d7c199c0d456d68d8ab28e9ffcc7fe4ae711d5f117e06e0a221
 -- Forms with numbered versions (steps and show or skip logic), a draft-07 JSON Schema per version that validates every submission, drafts, public links through share-links with a rate limit and a bot-check hook, handlers that turn a submission into a record, scoring against an answer key respondents can't read, and NPS rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1738,6 +1738,19 @@ create trigger bsb_updated_at before update on "better_supabase"."form_submissio
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What forms declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_forms"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"forms","level":3,"operations":{"read":"forms.read","manage":"forms.manage","submit":"forms.submit","review":"forms.review"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_forms"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_forms"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_086_forms.sql
 -- better-supabase module: forms
 -- @bsb-block-data forms
@@ -1755,7 +1768,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_086_forms.sql
 -- better-supabase module: forms
 -- @bsb-block forms@3 managed
--- @bsb-hash sha256:c9f1e79c97f7ce7041f872fe02943761504e11faaeae1c25c476e1250c540c08
+-- @bsb-hash sha256:adc752bc6fce76bf874b6932670a79947c739b846c732feb90337469b16f674f
 -- Forms with numbered versions (steps and show or skip logic), a draft-07 JSON Schema per version that validates every submission, drafts, public links through share-links with a rate limit and a bot-check hook, handlers that turn a submission into a record, scoring against an answer key respondents can't read, and NPS rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3724,6 +3737,24 @@ create trigger bsb_updated_at before update on "better_supabase"."form_submissio
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What forms declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_forms"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"forms","level":3,"operations":{"read":"forms.read","manage":"forms.manage","submit":"forms.submit","review":"forms.review"},"tables":[
+  {"name":"better_supabase.forms","table":"\"better_supabase\".\"forms\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.form_versions","table":"\"better_supabase\".\"form_versions\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.form_submissions","table":"\"better_supabase\".\"form_submissions\"","user":"respondent_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.form_answer_keys","table":"\"better_supabase\".\"form_answer_keys\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_forms"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_forms"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.forms deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"form","event_prefix":"form"}');
 
@@ -3744,7 +3775,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_086_forms.sql
 -- better-supabase module: forms
 -- @bsb-block forms@3 managed
--- @bsb-hash sha256:d0719a5702857227e629de8e88270f7e653b9361301ebada7a9f79c8d5a36b61
+-- @bsb-hash sha256:55a875ea6778409f12d626b840ad9e059cc41f4c4da9ae0e571e8cc87205e6b9
 -- Forms with numbered versions (steps and show or skip logic), a draft-07 JSON Schema per version that validates every submission, drafts, public links through share-links with a rate limit and a bot-check hook, handlers that turn a submission into a record, scoring against an answer key respondents can't read, and NPS rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5486,6 +5517,19 @@ create trigger bsb_updated_at before update on "app_private"."form_submissions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What forms declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_forms"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"forms","level":3,"operations":{"read":"forms.read","manage":"forms.manage","submit":"forms.submit","review":"forms.review"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_forms"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_forms"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_086_forms.sql
 -- better-supabase module: forms
 -- @bsb-block-data forms
@@ -5503,7 +5547,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_086_forms.sql
 -- better-supabase module: forms
 -- @bsb-block forms@3 managed
--- @bsb-hash sha256:aec3df6ef8883b0ea26112e75ba1f872c2dfa320189881d0dcece0c0e05cbdf8
+-- @bsb-hash sha256:a906313e5bb088037a6b8bc4004ee1f5d9ff455b0b79e969fb52946cd2e174a7
 -- Forms with numbered versions (steps and show or skip logic), a draft-07 JSON Schema per version that validates every submission, drafts, public links through share-links with a rate limit and a bot-check hook, handlers that turn a submission into a record, scoring against an answer key respondents can't read, and NPS rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7240,6 +7284,19 @@ create trigger bsb_updated_at before update on "better_supabase"."form_submissio
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What forms declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_forms"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"forms","level":3,"operations":{"read":"forms.read","manage":"forms.manage","submit":"forms.submit","review":"forms.review"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_forms"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_forms"() to service_role;
+
 -- blocks.forms.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -7413,7 +7470,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_086_forms.sql
 -- better-supabase module: forms
 -- @bsb-block forms@3 managed
--- @bsb-hash sha256:5dd8780ebba5febe8df4945a49cd11baff305c1d65eea8d25766299e4d5f1cc9
+-- @bsb-hash sha256:bd18ef6f16b151c175b79c42d2c01eab67f86eef729f65748f56930ffa884e06
 -- Forms with numbered versions (steps and show or skip logic), a draft-07 JSON Schema per version that validates every submission, drafts, public links through share-links with a rate limit and a bot-check hook, handlers that turn a submission into a record, scoring against an answer key respondents can't read, and NPS rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9146,6 +9203,19 @@ create trigger bsb_updated_at before update on "better_supabase"."form_submissio
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What forms declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_forms"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"forms","level":3,"operations":{"read":"forms.read","manage":"forms.manage","submit":"forms.submit","review":"forms.review"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_forms"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_forms"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_086_forms.sql
 -- better-supabase module: forms
 -- @bsb-block-data forms
@@ -9163,7 +9233,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_086_forms.sql
 -- better-supabase module: forms
 -- @bsb-block forms@3 managed
--- @bsb-hash sha256:081d8149fca4eade2be567baec8d5ef9a104542d62b42a989896e2952de5f7ea
+-- @bsb-hash sha256:9d22854b04d4b17a99de61836597906e552c18c20cd059a1adc26910f3d2166e
 -- Forms with numbered versions (steps and show or skip logic), a draft-07 JSON Schema per version that validates every submission, drafts, public links through share-links with a rate limit and a bot-check hook, handlers that turn a submission into a record, scoring against an answer key respondents can't read, and NPS rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10899,6 +10969,19 @@ create trigger bsb_updated_at before update on "better_supabase"."forms"
 create trigger bsb_updated_at before update on "better_supabase"."form_submissions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What forms declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_forms"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"forms","level":3,"operations":{"read":"forms.read","manage":"forms.manage","submit":"forms.submit","review":"forms.review"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_forms"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_forms"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_086_forms.sql
 -- better-supabase module: forms

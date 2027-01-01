@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:33724826e10bdecd283c3e85969355d66c688c361aa7c553c2ce917996d2e91b
+-- @bsb-hash sha256:803c899d36cfd165e2a1a47fe56fb9156c206b3f091060df726d322e8b4b84c8
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2464,6 +2464,19 @@ create trigger bsb_updated_at before update on "better_supabase"."subscriptions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What subscriptions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_subscriptions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"subscriptions","level":5,"operations":{"read":"subscriptions.read","manage":"subscriptions.manage","collect":"subscriptions.collect"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_subscriptions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_subscriptions"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block-data subscriptions
@@ -2481,7 +2494,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:008903f09c108950b9dd5dda42a5928b6f54079576dfc238b3742223dd9536ce
+-- @bsb-hash sha256:f2e3fcfc5691589343187e4105cd90204b2d0c621133c9c77e139d0b52311ef8
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5124,6 +5137,27 @@ create trigger bsb_updated_at before update on "better_supabase"."subscriptions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What subscriptions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_subscriptions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"subscriptions","level":5,"operations":{"read":"subscriptions.read","manage":"subscriptions.manage","collect":"subscriptions.collect"},"tables":[
+  {"name":"better_supabase.subscription_plans","table":"\"better_supabase\".\"subscription_plans\"","tenant":"tenant_id"},
+  {"name":"better_supabase.subscription_plan_prices","table":"\"better_supabase\".\"subscription_plan_prices\"","tenant":"tenant_id"},
+  {"name":"better_supabase.subscriptions","table":"\"better_supabase\".\"subscriptions\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.subscription_lines","table":"\"better_supabase\".\"subscription_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.subscription_periods","table":"\"better_supabase\".\"subscription_periods\"","tenant":"tenant_id"},
+  {"name":"better_supabase.subscription_events","table":"\"better_supabase\".\"subscription_events\"","tenant":"tenant_id"},
+  {"name":"better_supabase.subscription_changes","table":"\"better_supabase\".\"subscription_changes\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_subscriptions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_subscriptions"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.subscriptions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"subscription","event_prefix":"subscription"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.subscription_plans deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"subscription_plan","event_prefix":"subscription_plan"}');
@@ -5145,7 +5179,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:25283f10acfe69ba84434f06ab033aab8594ebc49470c87d4bab8eb15e609ee2
+-- @bsb-hash sha256:d6de991359c1e71e242358d0e201c55c7f1e642d54fb68d069848a7d5071ae38
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7613,6 +7647,19 @@ create trigger bsb_updated_at before update on "app_private"."subscriptions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What subscriptions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_subscriptions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"subscriptions","level":5,"operations":{"read":"subscriptions.read","manage":"subscriptions.manage","collect":"subscriptions.collect"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_subscriptions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_subscriptions"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block-data subscriptions
@@ -7630,7 +7677,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:94f97057eeab75632c3e4754b1b150994389f3076738c917364578aadd5e7b73
+-- @bsb-hash sha256:0b1f489d3da758d7ddee7e57a0d5aec8d9ed82b3333560f8be92ef0a8c2fc6f8
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10093,6 +10140,19 @@ create trigger bsb_updated_at before update on "better_supabase"."subscriptions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What subscriptions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_subscriptions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"subscriptions","level":5,"operations":{"read":"subscriptions.read","manage":"subscriptions.manage","collect":"subscriptions.collect"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_subscriptions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_subscriptions"() to service_role;
+
 -- blocks.subscriptions.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -10376,7 +10436,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:47657b0040870643cde7fec808b61df2aed77aeffd4ac6dddec40760148fc0bd
+-- @bsb-hash sha256:94504002d825df6a287d3ba5ea083f6eaf857c69a06b99d4bc48abf0689c10eb
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12811,6 +12871,19 @@ create trigger bsb_updated_at before update on "better_supabase"."subscriptions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What subscriptions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_subscriptions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"subscriptions","level":5,"operations":{"read":"subscriptions.read","manage":"subscriptions.manage","collect":"subscriptions.collect"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_subscriptions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_subscriptions"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block-data subscriptions
@@ -12828,7 +12901,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:2ac263515b498fca8430a3d1259317a4d1290e2b2e90750b9590013e6902339e
+-- @bsb-hash sha256:77befd7266e8841c43f3f67385be1c4f858bb3a5255cee62f5fc37c526d1a811
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15290,6 +15363,19 @@ create trigger bsb_updated_at before update on "better_supabase"."subscription_p
 create trigger bsb_updated_at before update on "better_supabase"."subscriptions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What subscriptions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_subscriptions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"subscriptions","level":5,"operations":{"read":"subscriptions.read","manage":"subscriptions.manage","collect":"subscriptions.collect"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_subscriptions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_subscriptions"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions

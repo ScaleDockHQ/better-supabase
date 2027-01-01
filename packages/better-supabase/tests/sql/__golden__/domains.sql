@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_107_domains.sql
 -- better-supabase module: domains
 -- @bsb-block domains@2 managed
--- @bsb-hash sha256:bb8703030ff1c26df1a8e8dbe4c71542af7a7429f1cd7826af73c2769cb5ec44
+-- @bsb-hash sha256:96b510731924f335862ec1e8df851476b7bc0138458dba6851d8b45c3d37f5ce
 -- Hostnames an organization serves its app on: custom domains verified by a DNS TXT record, subdomains of the platform domain, one primary per organization, and resolve_hostname() for the proxy.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -426,6 +426,19 @@ grant execute on function "better_supabase"."set_primary_hostname"(uuid) to auth
 grant execute on function "better_supabase"."delete_hostname"(uuid) to authenticated, service_role;
 grant execute on function "better_supabase"."resolve_hostname"(text) to anon, authenticated, service_role;
 
+-- What domains declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_domains"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"domains","level":3,"operations":{"read":"domains.read","manage":"domains.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_domains"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_domains"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_107_domains.sql
 -- better-supabase module: domains
 -- @bsb-block-data domains
@@ -443,7 +456,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_107_domains.sql
 -- better-supabase module: domains
 -- @bsb-block domains@2 managed
--- @bsb-hash sha256:da31f5bde1ff1542629a782327c3701c7479d486ff9ba0045188f73edab07c16
+-- @bsb-hash sha256:e338fc9f95397782aa2691c2a6dc29fcd66670ebe3dda35864c6fabc7b0cedcd
 -- Hostnames an organization serves its app on: custom domains verified by a DNS TXT record, subdomains of the platform domain, one primary per organization, and resolve_hostname() for the proxy.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -918,6 +931,21 @@ grant execute on function "better_supabase"."set_primary_hostname"(uuid) to auth
 grant execute on function "better_supabase"."delete_hostname"(uuid) to authenticated, service_role;
 grant execute on function "better_supabase"."resolve_hostname"(text) to anon, authenticated, service_role;
 
+-- What domains declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_domains"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"domains","level":3,"operations":{"read":"domains.read","manage":"domains.manage"},"tables":[
+  {"name":"better_supabase.hostnames","table":"\"better_supabase\".\"hostnames\"","tenant":"tenant_id","restore":false}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_domains"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_domains"() to service_role;
+
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_107_domains.sql
 -- better-supabase module: domains
 -- @bsb-block-data domains
@@ -935,7 +963,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_107_domains.sql
 -- better-supabase module: domains
 -- @bsb-block domains@2 managed
--- @bsb-hash sha256:3cf4c386cc610378ab9dc911a473b160e03c11c2467cee3a9ad6123a9e6da0bb
+-- @bsb-hash sha256:d2ddb813b336bf5d44a3beb45479aca1c2a3520a153942f26659470d78565f7e
 -- Hostnames an organization serves its app on: custom domains verified by a DNS TXT record, subdomains of the platform domain, one primary per organization, and resolve_hostname() for the proxy.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1365,6 +1393,19 @@ grant execute on function "app_private"."set_primary_hostname"(uuid) to authenti
 grant execute on function "app_private"."delete_hostname"(uuid) to authenticated, service_role;
 grant execute on function "app_private"."resolve_hostname"(text) to anon, authenticated, service_role;
 
+-- What domains declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_domains"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"domains","level":3,"operations":{"read":"domains.read","manage":"domains.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_domains"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_domains"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_107_domains.sql
 -- better-supabase module: domains
 -- @bsb-block-data domains
@@ -1382,7 +1423,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_107_domains.sql
 -- better-supabase module: domains
 -- @bsb-block domains@2 managed
--- @bsb-hash sha256:c3cfe4e8a48f191697fb731f58a86d4940326568dbffca7ec51fdd74680d0b90
+-- @bsb-hash sha256:7ece5662dabbc6becc0371c7674a1a5df2b6d4da2d52754743ddcbe7137ea262
 -- Hostnames an organization serves its app on: custom domains verified by a DNS TXT record, subdomains of the platform domain, one primary per organization, and resolve_hostname() for the proxy.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1807,6 +1848,19 @@ grant execute on function "better_supabase"."set_primary_hostname"(uuid) to auth
 grant execute on function "better_supabase"."delete_hostname"(uuid) to authenticated, service_role;
 grant execute on function "better_supabase"."resolve_hostname"(text) to anon, authenticated, service_role;
 
+-- What domains declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_domains"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"domains","level":3,"operations":{"read":"domains.read","manage":"domains.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_domains"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_domains"() to service_role;
+
 -- blocks.domains.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -1894,7 +1948,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_107_domains.sql
 -- better-supabase module: domains
 -- @bsb-block domains@2 managed
--- @bsb-hash sha256:8592e049cd2895bee312d44ecccf5fb864c799e4c009572392130f105fd0856b
+-- @bsb-hash sha256:d5a26a6b9fea8616e3b218b57817e893c5547842fa4c2715130b77eb26099c63
 -- Hostnames an organization serves its app on: custom domains verified by a DNS TXT record, subdomains of the platform domain, one primary per organization, and resolve_hostname() for the proxy.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2316,6 +2370,19 @@ grant execute on function "better_supabase"."set_primary_hostname"(uuid) to auth
 grant execute on function "better_supabase"."delete_hostname"(uuid) to authenticated, service_role;
 grant execute on function "better_supabase"."resolve_hostname"(text) to anon, authenticated, service_role;
 
+-- What domains declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_domains"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"domains","level":3,"operations":{"read":"domains.read","manage":"domains.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_domains"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_domains"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_107_domains.sql
 -- better-supabase module: domains
 -- @bsb-block-data domains
@@ -2333,7 +2400,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_107_domains.sql
 -- better-supabase module: domains
 -- @bsb-block domains@2 managed
--- @bsb-hash sha256:ba35b6f815a2cbe913efb3b48477338fdb7324b6f7c133080ef59a8e03fe63b4
+-- @bsb-hash sha256:7940bdcdf2b7c1bc85e0d7ed8730b1d7cefdac7be30021eab62ac30b9ce9a63b
 -- Hostnames an organization serves its app on: custom domains verified by a DNS TXT record, subdomains of the platform domain, one primary per organization, and resolve_hostname() for the proxy.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2757,6 +2824,19 @@ grant execute on function "better_supabase"."verify_hostname"(uuid, uuid) to ser
 grant execute on function "better_supabase"."set_primary_hostname"(uuid) to authenticated, service_role;
 grant execute on function "better_supabase"."delete_hostname"(uuid) to authenticated, service_role;
 grant execute on function "better_supabase"."resolve_hostname"(text) to anon, authenticated, service_role;
+
+-- What domains declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_domains"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"domains","level":3,"operations":{"read":"domains.read","manage":"domains.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_domains"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_domains"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_107_domains.sql
 -- better-supabase module: domains

@@ -1,6 +1,6 @@
 -- better-supabase module: orders
 -- @bsb-block orders@7 managed
--- @bsb-hash sha256:f15ed9ed807d300960410b8852151eeb8ba67e1220c03ea73021a91c6bd61963
+-- @bsb-hash sha256:eb471234eefd92e6d588103b80b3d6b4ab260d908b06bb17b6eed99c8ae6d238
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5257,6 +5257,38 @@ create trigger bsb_updated_at
   before update on "better_supabase"."order_line_preparations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What orders declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_orders"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"orders","level":4,"operations":{"manage":"orders.manage","read":"orders.read","prepare":"orders.prepare","overrideCredit":"orders.override_credit"},"tables":[
+  {"name":"better_supabase.carts","table":"\"better_supabase\".\"carts\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.cart_lines","table":"\"better_supabase\".\"cart_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.order_shipping_rates","table":"\"better_supabase\".\"order_shipping_rates\"","tenant":"tenant_id"},
+  {"name":"better_supabase.orders","table":"\"better_supabase\".\"orders\"","tenant":"tenant_id"},
+  {"name":"better_supabase.order_lines","table":"\"better_supabase\".\"order_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.order_payments","table":"\"better_supabase\".\"order_payments\"","tenant":"tenant_id"},
+  {"name":"better_supabase.order_fulfillments","table":"\"better_supabase\".\"order_fulfillments\"","tenant":"tenant_id"},
+  {"name":"better_supabase.order_fulfillment_lines","table":"\"better_supabase\".\"order_fulfillment_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.order_returns","table":"\"better_supabase\".\"order_returns\"","tenant":"tenant_id"},
+  {"name":"better_supabase.order_return_lines","table":"\"better_supabase\".\"order_return_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.order_refunds","table":"\"better_supabase\".\"order_refunds\"","tenant":"tenant_id"},
+  {"name":"better_supabase.order_kitchen_stations","table":"\"better_supabase\".\"order_kitchen_stations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.order_kitchen_routes","table":"\"better_supabase\".\"order_kitchen_routes\"","tenant":"tenant_id"},
+  {"name":"better_supabase.order_line_preparations","table":"\"better_supabase\".\"order_line_preparations\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_orders"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_orders"() to service_role;
 
 create trigger "bsb_search_order_index"
   after insert or delete on "better_supabase"."orders"

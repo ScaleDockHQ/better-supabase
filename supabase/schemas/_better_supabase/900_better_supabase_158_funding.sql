@@ -1,6 +1,6 @@
 -- better-supabase module: funding
 -- @bsb-block funding@1 managed
--- @bsb-hash sha256:fa071c5d994b01baa79cdc272d949765c5cb8da2705ea4346b0102fcd3bada06
+-- @bsb-hash sha256:51e4400a9bb31c91626f93e6fae998ce3e57c9480a2943573216af30503b3828
 -- Products a funder pays for, awards of units per period to a record from a funder in contacts, care delivered against an award from time entries, bookings or by hand, usage against the award per period, and claims per funder and period with the funder's response per line, rendered and sent through app-supplied formats and channels.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2317,6 +2317,29 @@ create trigger bsb_updated_at
   before update on "better_supabase"."funding_claims"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What funding declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_funding"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"funding","level":4,"operations":{"read":"funding.read","write":"funding.write","register":"funding.register","approve":"funding.approve","claim":"funding.claim","manage":"funding.manage"},"tables":[
+  {"name":"better_supabase.funding_products","table":"\"better_supabase\".\"funding_products\"","tenant":"tenant_id"},
+  {"name":"better_supabase.funding_awards","table":"\"better_supabase\".\"funding_awards\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.funding_deliveries","table":"\"better_supabase\".\"funding_deliveries\"","tenant":"tenant_id"},
+  {"name":"better_supabase.funding_claims","table":"\"better_supabase\".\"funding_claims\"","tenant":"tenant_id"},
+  {"name":"better_supabase.funding_claim_lines","table":"\"better_supabase\".\"funding_claim_lines\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_funding"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_funding"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

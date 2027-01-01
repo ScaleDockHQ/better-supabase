@@ -1,6 +1,6 @@
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@9 managed
--- @bsb-hash sha256:94d14d713e0051a16d57c5eb95605b13acd4838ef84c6385eaf2b5e3a22e1444
+-- @bsb-hash sha256:20b345efdaad437cad798fd4dd16d822d63e22f5173153f8304e217a4ac3ce71
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1204,6 +1204,27 @@ create trigger bsb_updated_at
   before update on "better_supabase"."webhook_deliveries"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What webhooks declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_webhooks"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"webhooks","level":1,"operations":{"manage":"webhooks.manage","read":"webhooks.read"},"tables":[
+  {"name":"better_supabase.webhook_endpoints","table":"\"better_supabase\".\"webhook_endpoints\"","tenant":"tenant_id","omit":["credential_ref"],"credentials":[{"column":"credential_ref"}]},
+  {"name":"better_supabase.webhook_endpoint_secrets","table":"\"better_supabase\".\"webhook_endpoint_secrets\"","tenant":"tenant_id","export":false,"restore":false},
+  {"name":"better_supabase.webhook_deliveries","table":"\"better_supabase\".\"webhook_deliveries\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_webhooks"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_webhooks"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

@@ -1,8 +1,9 @@
 import type { BlockSqlContext } from "../context.ts";
 
-import { sqlIdent } from "../../core/template.ts";
+import { sqlIdent, sqlString } from "../../core/template.ts";
+import { BLOCK_MANIFESTS } from "../block-manifest-sql.ts";
 import { columnRef } from "../shared.ts";
-import { exportOmits } from "./data-lifecycle-credentials.ts";
+import { exportOmits } from "./data-lifecycle-control.ts";
 
 /** An app table in `options.tables`: its user and tenant columns. */
 export interface LifecycleTable {
@@ -41,8 +42,8 @@ function unquoted(ctx: BlockSqlContext, logical: string): string {
   return `${schema}.${name}`;
 }
 
-/** The tables every block instance contributes, then `options.tables`. */
-export function entries(ctx: BlockSqlContext): readonly Entry[] {
+/** The tables every block instance contributes, as its manifest declares them. */
+function moduleEntries(ctx: BlockSqlContext): readonly Entry[] {
   const list: Entry[] = [];
   const modules = ctx.everyInstance();
 
@@ -75,11 +76,16 @@ export function entries(ctx: BlockSqlContext): readonly Entry[] {
     }
   }
 
+  return list;
+}
+
+/** The app's own tables, from `options.tables`. */
+export function appEntries(ctx: BlockSqlContext): readonly Entry[] {
   const where = "blocks.data-lifecycle.options.tables";
   const option = ctx.option("tables");
 
   if (option === undefined || option === "auto") {
-    return list;
+    return [];
   }
 
   const configured: Entry[] = [];
@@ -162,9 +168,62 @@ export function entries(ctx: BlockSqlContext): readonly Entry[] {
     }
   }
 
-  const replaced = new Set(configured.map((entry) => entry.name));
+  return configured;
+}
 
-  return [...list.filter((entry) => !replaced.has(entry.name)), ...configured];
+/**
+ * Every table exports and the purge read. An `options.tables` entry replaces a
+ * module's entry for the same table.
+ */
+export function entries(ctx: BlockSqlContext): readonly Entry[] {
+  const app = appEntries(ctx);
+  const replaced = new Set(app.map((entry) => entry.name));
+
+  return [
+    ...moduleEntries(ctx).filter((entry) => !replaced.has(entry.name)),
+    ...app,
+  ];
+}
+
+/**
+ * The rows `data_lifecycle_tables()` returns: what each block's manifest
+ * declares, users first and the blocks others reference first, then the app's
+ * tables.
+ */
+export function lifecycleRowsSql(ctx: BlockSqlContext): string {
+  const app = appEntries(ctx);
+  const names = [...new Set(app.map((entry) => sqlString(entry.name)))];
+
+  const values = app
+    .map(
+      (entry) =>
+        `(${sqlString(entry.subject)}, ${sqlString(entry.name)}, ${sqlString(entry.table)}, ${sqlString(entry.column)}, ${String(entry.purge)}, ${entry.omit.length === 0 ? "'{}'::text[]" : `array[${entry.omit.map(sqlString).join(", ")}]::text[]`}, ${String(entry.export)})`,
+    )
+    .join(",\n    ");
+
+  const blocks = `select m.* from (
+    select k.subject, t.value ->> 'name', t.value ->> 'table', t.value ->> k.key,
+      coalesce((t.value ->> 'purge')::boolean, true),
+      array(select jsonb_array_elements_text(t.value -> 'omit')),
+      coalesce((t.value ->> 'export')::boolean, true)
+    from (values (1, 'user', 'user'), (2, 'organization', 'tenant')) as k(n, subject, key)
+    cross join ${BLOCK_MANIFESTS} with ordinality as s(block, manifest, n)
+    cross join lateral jsonb_array_elements(s.manifest -> 'tables') with ordinality as t(value, n)
+    where t.value ? k.key${
+      names.length === 0
+        ? ""
+        : `
+      and t.value ->> 'name' not in (${names.join(", ")})`
+    }
+    order by k.n, s.n, t.n
+  ) as m(subject, name, tbl, col, purge, omit, exported)`;
+
+  return app.length === 0
+    ? blocks
+    : `${blocks}
+  union all select * from (values
+    ${values}
+  ) as t(subject, name, tbl, col, purge, omit, exported)`;
 }
 
 export function bucketOf(ctx: BlockSqlContext): string {

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_027_incoming_webhooks.sql
 -- better-supabase module: incoming-webhooks
 -- @bsb-block incoming-webhooks@5 managed
--- @bsb-hash sha256:2e9480880c8660da9226b917d3e68b8b6ca32aa3c6e7e28332ac4fc902c368f9
+-- @bsb-hash sha256:8700b0cec5e830c2ec09034d7be501c5c5ed4ab2efda91d69e739e1fe906b945
 -- Per-tenant trigger URLs with a hashed token, optional Standard Webhooks or HMAC verification, a body size limit, receive counters and the last status; deliveries go to the webhook inbox with the endpoint's tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -480,6 +480,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."incoming_webhooks" a
   for delete to public
   using ("tenant" = any(array(select better_supabase.member_organization_ids())));
 
+-- What incoming-webhooks declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_incoming_webhooks"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"incoming-webhooks","level":3,"operations":{"create":"webhooks.manage","update":"webhooks.manage","delete":"webhooks.manage","read":"webhooks.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_incoming_webhooks"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_incoming_webhooks"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_027_incoming_webhooks.sql
 -- better-supabase module: incoming-webhooks
 -- @bsb-block-data incoming-webhooks
@@ -497,7 +510,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_027_incoming_webhooks.sql
 -- better-supabase module: incoming-webhooks
 -- @bsb-block incoming-webhooks@5 managed
--- @bsb-hash sha256:b8625c8f0c28a2c7196342008db1b44f79e952c9421cb8be09cfb7fc873ea959
+-- @bsb-hash sha256:5f11ad0e3b3e61486ddc698268d993dac8bfcd0c75facf903e508056b21cf6e9
 -- Per-tenant trigger URLs with a hashed token, optional Standard Webhooks or HMAC verification, a body size limit, receive counters and the last status; deliveries go to the webhook inbox with the endpoint's tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1024,6 +1037,21 @@ create policy bsb_tenant_scope_delete on "better_supabase"."incoming_webhooks" a
   for delete to public
   using ("tenant" = any(array(select better_supabase.member_organization_ids())));
 
+-- What incoming-webhooks declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_incoming_webhooks"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"incoming-webhooks","level":3,"operations":{"create":"webhooks.manage","update":"webhooks.manage","delete":"webhooks.manage","read":"webhooks.read"},"tables":[
+  {"name":"better_supabase.incoming_webhooks","table":"\"better_supabase\".\"incoming_webhooks\"","tenant":"tenant","omit":["token_hash","secret","secret_id","previous_secret","previous_secret_id"],"record":{"type":"subject_type","id":"subject_id","tenant":"tenant"}}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_incoming_webhooks"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_incoming_webhooks"() to service_role;
+
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_027_incoming_webhooks.sql
 -- better-supabase module: incoming-webhooks
 -- @bsb-block-data incoming-webhooks
@@ -1041,7 +1069,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_027_incoming_webhooks.sql
 -- better-supabase module: incoming-webhooks
 -- @bsb-block incoming-webhooks@5 managed
--- @bsb-hash sha256:c15e0155ce02d7dcc2b028ac1beffa1442961cd823af49002b7395f4eed8e657
+-- @bsb-hash sha256:eeddb52038935ccf24004fbb909ec612264239355ca292969de8a684d78a7767
 -- Per-tenant trigger URLs with a hashed token, optional Standard Webhooks or HMAC verification, a body size limit, receive counters and the last status; deliveries go to the webhook inbox with the endpoint's tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1525,6 +1553,19 @@ create policy bsb_tenant_scope_delete on "app_private"."incoming_webhooks" as re
   for delete to public
   using ("tenant" = any(array(select better_supabase.member_organization_ids())));
 
+-- What incoming-webhooks declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_incoming_webhooks"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"incoming-webhooks","level":3,"operations":{"create":"webhooks.manage","update":"webhooks.manage","delete":"webhooks.manage","read":"webhooks.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_incoming_webhooks"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_incoming_webhooks"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_027_incoming_webhooks.sql
 -- better-supabase module: incoming-webhooks
 -- @bsb-block-data incoming-webhooks
@@ -1542,7 +1583,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_027_incoming_webhooks.sql
 -- better-supabase module: incoming-webhooks
 -- @bsb-block incoming-webhooks@5 managed
--- @bsb-hash sha256:77aba10a523a52f4f5be949347000ce087a48fb65997e26f796310af7bdbc9f6
+-- @bsb-hash sha256:3284d87d53c11302f3c0027c0eebaace00bab689cf504bc0b52f4926a3861d59
 -- Per-tenant trigger URLs with a hashed token, optional Standard Webhooks or HMAC verification, a body size limit, receive counters and the last status; deliveries go to the webhook inbox with the endpoint's tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2021,6 +2062,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."incoming_webhooks" a
   for delete to public
   using ("tenant" = any(array(select better_supabase.member_organization_ids())));
 
+-- What incoming-webhooks declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_incoming_webhooks"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"incoming-webhooks","level":3,"operations":{"create":"webhooks.manage","update":"webhooks.manage","delete":"webhooks.manage","read":"webhooks.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_incoming_webhooks"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_incoming_webhooks"() to service_role;
+
 -- blocks.incoming-webhooks.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -2128,7 +2182,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_027_incoming_webhooks.sql
 -- better-supabase module: incoming-webhooks
 -- @bsb-block incoming-webhooks@5 managed
--- @bsb-hash sha256:db433411ba83e0565a2aff67eac2895a5a83632944bbd8f641b4f745e8ffbd60
+-- @bsb-hash sha256:bd5e73bbc17b731c302b26f8bcaff6657a423a0188ca341d72ad5c4a3edec6db
 -- Per-tenant trigger URLs with a hashed token, optional Standard Webhooks or HMAC verification, a body size limit, receive counters and the last status; deliveries go to the webhook inbox with the endpoint's tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2543,6 +2597,19 @@ revoke execute on function "better_supabase"."incoming_webhook_by_token"(text) f
 grant execute on function "better_supabase"."incoming_webhook_by_token"(text) to service_role;
 revoke execute on function "better_supabase"."record_incoming_webhook"(uuid, integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."record_incoming_webhook"(uuid, integer) to service_role;
+
+-- What incoming-webhooks declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_incoming_webhooks"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"incoming-webhooks","level":3,"operations":{"create":"webhooks.manage","update":"webhooks.manage","delete":"webhooks.manage","read":"webhooks.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_incoming_webhooks"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_incoming_webhooks"() to service_role;
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_027_incoming_webhooks.sql
 -- better-supabase module: incoming-webhooks

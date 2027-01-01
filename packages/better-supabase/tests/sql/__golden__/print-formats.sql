@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block print-formats@1 managed
--- @bsb-hash sha256:6ac2a5be16f7b5845e9c6a7afb909f1c2bea314d683df9c997c1a58e1bc3cd29
+-- @bsb-hash sha256:18457464d809b84f6ccb05cb2bf463b634734b800007ba8d2e3134d752b32d89
 -- Letterheads per legal entity, print formats per document type, entity and locale with paper, margins and CSS, and a record of every PDF that was made with the format and letterhead as they were, so editing a letterhead never changes a document that was already issued.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -509,6 +509,19 @@ create trigger bsb_updated_at before update on "better_supabase"."print_formats"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What print-formats declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_print_formats"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"print-formats","level":5,"operations":{"read":"print_formats.read","manage":"print_formats.manage","print":"print_formats.print"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_print_formats"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_print_formats"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block-data print-formats
@@ -526,7 +539,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block print-formats@1 managed
--- @bsb-hash sha256:85dcb9c35c5d3c8b3810068745da17787a94af98e453bfb35618c828c082a44b
+-- @bsb-hash sha256:0720fc54f931032f182a53f304d6e915d085eaa0a779b7ffc237dbd485b06054
 -- Letterheads per legal entity, print formats per document type, entity and locale with paper, margins and CSS, and a record of every PDF that was made with the format and letterhead as they were, so editing a letterhead never changes a document that was already issued.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1093,6 +1106,23 @@ create trigger bsb_updated_at before update on "better_supabase"."print_formats"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What print-formats declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_print_formats"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"print-formats","level":5,"operations":{"read":"print_formats.read","manage":"print_formats.manage","print":"print_formats.print"},"tables":[
+  {"name":"better_supabase.letterheads","table":"\"better_supabase\".\"letterheads\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.print_formats","table":"\"better_supabase\".\"print_formats\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.printed_documents","table":"\"better_supabase\".\"printed_documents\"","user":"printed_by","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_print_formats"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_print_formats"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.letterheads deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"letterhead","event_prefix":"letterhead"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.print_formats deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"print_format","event_prefix":"print_format"}');
@@ -1115,7 +1145,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block print-formats@1 managed
--- @bsb-hash sha256:9fc399e2c01b811865ec6a796c7e2304dcb9a28538a62ff69a9a59345b0d22da
+-- @bsb-hash sha256:2e27c4843ab2a4a9310c47420ff97e066b99a3c21873b1b25f7122005577c73c
 -- Letterheads per legal entity, print formats per document type, entity and locale with paper, margins and CSS, and a record of every PDF that was made with the format and letterhead as they were, so editing a letterhead never changes a document that was already issued.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1628,6 +1658,19 @@ create trigger bsb_updated_at before update on "app_private"."print_formats"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What print-formats declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_print_formats"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"print-formats","level":5,"operations":{"read":"print_formats.read","manage":"print_formats.manage","print":"print_formats.print"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_print_formats"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_print_formats"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block-data print-formats
@@ -1645,7 +1688,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block print-formats@1 managed
--- @bsb-hash sha256:d9a248ed5cfa062170d9edbb2c079b8ac1ee66a79c26234143f62cd763f9d815
+-- @bsb-hash sha256:6034e286d13ec735fe3a1b4a4fccf4ba7c38323d5d720e152ce5e4b14306de39
 -- Letterheads per legal entity, print formats per document type, entity and locale with paper, margins and CSS, and a record of every PDF that was made with the format and letterhead as they were, so editing a letterhead never changes a document that was already issued.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2153,6 +2196,19 @@ create trigger bsb_updated_at before update on "better_supabase"."print_formats"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What print-formats declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_print_formats"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"print-formats","level":5,"operations":{"read":"print_formats.read","manage":"print_formats.manage","print":"print_formats.print"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_print_formats"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_print_formats"() to service_role;
+
 -- blocks.print-formats.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -2241,7 +2297,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block print-formats@1 managed
--- @bsb-hash sha256:384730ce1a08ee4c75dd3ceec248719655508880f8f72527f72db7ab965197e4
+-- @bsb-hash sha256:f259480b368e5984ff4d7e6e17e14681c327c0d6c536c99c30f589f66ef4c526
 -- Letterheads per legal entity, print formats per document type, entity and locale with paper, margins and CSS, and a record of every PDF that was made with the format and letterhead as they were, so editing a letterhead never changes a document that was already issued.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2744,6 +2800,19 @@ create trigger bsb_updated_at before update on "better_supabase"."print_formats"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What print-formats declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_print_formats"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"print-formats","level":5,"operations":{"read":"print_formats.read","manage":"print_formats.manage","print":"print_formats.print"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_print_formats"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_print_formats"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block-data print-formats
@@ -2761,7 +2830,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block print-formats@1 managed
--- @bsb-hash sha256:1ae5a731f46393a00413d26258712c1b0e04bbb06f8659612444112789f98bc0
+-- @bsb-hash sha256:b0f8bace6023a8ce743f9a96a3c5dc8f583d97de7207bb19fc9bca783a792089
 -- Letterheads per legal entity, print formats per document type, entity and locale with paper, margins and CSS, and a record of every PDF that was made with the format and letterhead as they were, so editing a letterhead never changes a document that was already issued.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3268,6 +3337,19 @@ create trigger bsb_updated_at before update on "better_supabase"."letterheads"
 create trigger bsb_updated_at before update on "better_supabase"."print_formats"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What print-formats declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_print_formats"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"print-formats","level":5,"operations":{"read":"print_formats.read","manage":"print_formats.manage","print":"print_formats.print"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_print_formats"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_print_formats"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats

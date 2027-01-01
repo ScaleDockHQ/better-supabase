@@ -1,6 +1,6 @@
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:1b3ea580d10fd2be30f49c8d6e674a1d7626a0396e9c4241f49c5d9ccbb018ab
+-- @bsb-hash sha256:7055bfac87f63c19722ce6d9a783b836839dac33371841049c580153c98df122
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4920,6 +4920,32 @@ create trigger bsb_updated_at
   before update on "better_supabase"."import_mappings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What imports declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_imports"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"imports","level":3,"operations":{"manage":"imports.manage"},"tables":[
+  {"name":"better_supabase.import_runs","table":"\"better_supabase\".\"import_runs\"","user":"created_by","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.import_records","table":"\"better_supabase\".\"import_records\"","tenant":"tenant_id","restore":false,"record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.import_chunks","table":"\"better_supabase\".\"import_chunks\"","tenant":"tenant_id","export":false,"restore":false},
+  {"name":"better_supabase.import_pulls","table":"\"better_supabase\".\"import_pulls\"","tenant":"tenant_id","restore":false,"omit":["claim"]},
+  {"name":"better_supabase.import_mappings","table":"\"better_supabase\".\"import_mappings\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.import_refs","table":"\"better_supabase\".\"import_refs\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.import_run_issues","table":"\"better_supabase\".\"import_run_issues\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.import_dry_run_keys","table":"\"better_supabase\".\"import_dry_run_keys\"","tenant":"tenant_id","restore":false,"record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_imports"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_imports"() to service_role;
 
 -- blocks.imports.api: entry points for the Data API.
 create schema if not exists "api";

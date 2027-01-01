@@ -1,6 +1,6 @@
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:801d712cad6b24e16b4a664e6625dfd03f73c74384dd26874c7a0fbe182b4e45
+-- @bsb-hash sha256:2dd199b7a6d929897191bfeb66ef77ad2033e2732528e9f31c933a348b4a3773
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2891,6 +2891,25 @@ create policy bsb_tenant_scope_delete on "better_supabase"."deadlines"
   for delete
   to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What deadlines declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_deadlines"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"deadlines","level":3,"operations":{"read":"deadlines.read","write":"deadlines.write","manage":"deadlines.manage"},"tables":[
+  {"name":"better_supabase.deadlines","table":"\"better_supabase\".\"deadlines\"","user":"satisfied_by","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_deadlines"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_deadlines"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

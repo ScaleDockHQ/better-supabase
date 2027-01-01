@@ -1,6 +1,6 @@
 -- better-supabase module: sequences
 -- @bsb-block sequences@3 managed
--- @bsb-hash sha256:ea33c72058a529d9a93e0b8979e57800f3b92e4efc2721af061795227ea5bdbc
+-- @bsb-hash sha256:ea25631c97976ca6fe666a3b7096c58bda08dc187609944bf06dfd42d3247d34
 -- Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run, as does an unsubscribe or a bounce the notifications block suppressed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1647,6 +1647,25 @@ create trigger bsb_updated_at
   before update on "better_supabase"."sequences"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What sequences declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_sequences"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"sequences","level":4,"operations":{"read":"sequences.read","enroll":"sequences.enroll","manage":"sequences.manage"},"tables":[
+  {"name":"better_supabase.sequences","table":"\"better_supabase\".\"sequences\"","user":"created_by","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_sequences"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_sequences"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

@@ -1,6 +1,6 @@
 -- better-supabase module: attendance
 -- @bsb-block attendance@1 managed
--- @bsb-hash sha256:c4b3968e3ae98746fda797fa206a431a49841da910c24f8258ea4c500b33a654
+-- @bsb-hash sha256:18224d4620434c0326a59a0d0d9b90d2e208bc6da23498540c68019b802622e9
 -- Clock in and clock out records per person with breaks, one open record at a time, corrections with a reason, and daily hours per person that mark public holidays.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -408,6 +408,25 @@ create policy bsb_tenant_scope_delete on "better_supabase"."attendance_records"
   for delete
   to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What attendance declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_attendance"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"attendance","level":3,"operations":{"read":"attendance.read","record":"attendance.record","manage":"attendance.manage"},"tables":[
+  {"name":"better_supabase.attendance_records","table":"\"better_supabase\".\"attendance_records\"","user":"user_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_attendance"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_attendance"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

@@ -1,6 +1,6 @@
 -- better-supabase module: field-encryption
 -- @bsb-block field-encryption@2 managed
--- @bsb-hash sha256:77bdc4051ee6ad3a40dcf434de41f85c908fa6ea6ae7bb4002302aaf37e5cb2a
+-- @bsb-hash sha256:06c5532bfa154bd43cefbd6d7022e9800095ee8deb4357fe30f23e026a80c0df
 -- Encrypts app table columns and custom field values at rest with a data key per tenant, user or app, kept in Supabase Vault as bs:field-key:<owner>. Only security definer read paths that check the caller's scope decrypt; a lookup column keeps an HMAC of the value under the owner's lookup key for equality searches; drop_field_key deletes both keys so the values can no longer be read or found. Members read which of their owners have keys, with the key dates and what they encrypt, through field_key_status(), and rotate_field_key replaces a data key and encrypts its values again.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -366,6 +366,23 @@ $$;
 revoke execute on function "better_supabase"."rotate_field_key"(text) from public, anon;
 
 grant execute on function "better_supabase"."rotate_field_key"(text) to authenticated, service_role;
+
+-- What field-encryption declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_field_encryption"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"field-encryption","level":0,"operations":{"manage":"field_encryption.manage"}}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_field_encryption"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_field_encryption"() to service_role;
 
 -- blocks.field-encryption.api: entry points for the Data API.
 create schema if not exists "api";

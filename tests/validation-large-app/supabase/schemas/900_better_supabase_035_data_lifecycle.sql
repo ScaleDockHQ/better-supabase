@@ -1,6 +1,6 @@
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:fb7de480ef64d521de38370047fd1d09eef6f4296b11786ced3f9454d7067d52
+-- @bsb-hash sha256:49732d54aa0c75da7ee86a419a687f9dfea556b193997d5491ac70427e848dd3
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1744,7 +1744,11 @@ begin
     select t.name, t.tbl, t.col, t.omit, to_regclass(t.tbl) as oid
     from "better_supabase"."data_lifecycle_tables"() t
     where t.subject = 'organization' and t.exported and to_regclass(t.tbl) is not null
-      and t.name <> all (array['better_supabase.api_keys', 'better_supabase.conversation_members', 'better_supabase.drive_drive_grants', 'better_supabase.import_chunks', 'better_supabase.import_dry_run_keys', 'better_supabase.import_records', 'better_supabase.import_refs', 'better_supabase.import_run_issues', 'better_supabase.organization_payment_accounts', 'better_supabase.organization_profiles', 'better_supabase.outbox_consumer_tenants', 'better_supabase.permission_overrides', 'better_supabase.subject_members', 'better_supabase.support_requests', 'better_supabase.support_sessions', 'large_app.audit_logs', 'large_app.file_node_grant', 'large_app.import_runs', 'large_app.organization_invitations', 'large_app.organization_users', 'large_app.share_links', 'large_app.subject_views', 'large_app.team_members', 'large_app.teams', 'large_app.webhook_destination_secrets', 'large_app.workflow_events']::text[])
+      and t.name not in (
+        select b.value ->> 'name'
+        from better_supabase.block_manifests() s, jsonb_array_elements(s.manifest -> 'tables') b
+        where b.value ->> 'restore' = 'false'
+      )
   )
   select coalesce(jsonb_agg(jsonb_build_object(
     'name', l.name,
@@ -1884,6 +1888,50 @@ revoke execute
 
 grant execute on function "better_supabase"."restore_data_row"(uuid, jsonb, text) to service_role;
 
+-- Every installed block's manifest (block_manifest_<block>), the blocks others
+-- reference first. A block adds or drops its own function, so this one never
+-- changes with the installed blocks.
+create or replace function better_supabase.block_manifests()
+  RETURNS TABLE (
+    block    text,
+    manifest jsonb
+  )
+  language plpgsql
+  stable
+  set search_path = ''
+  as $$
+declare
+  v_fn record;
+  v_manifest jsonb;
+  v_manifests jsonb[] := '{}';
+begin
+  for v_fn in
+    select p.proname as name, p.proowner = (select o.proowner from pg_catalog.pg_proc o where o.oid = to_regprocedure('better_supabase.block_manifests()')) as own
+    from pg_catalog.pg_proc p
+    where p.pronamespace = 'better_supabase'::regnamespace
+      and p.proname like 'block\_manifest\_%'
+      and p.pronargs = 0
+  loop
+    -- Leaving one out would leave its tables out of an export or the purge.
+    if not v_fn.own then
+      raise exception 'better_supabase.% has another owner than block_manifests', v_fn.name
+        using errcode = '42501', hint = 'LIFECYCLE_MANIFEST_OWNER';
+    end if;
+    execute pg_catalog.format('select better_supabase.%I()', v_fn.name) into v_manifest;
+    -- An array grows in place; one jsonb document is copied on every append.
+    v_manifests := v_manifests || v_manifest;
+  end loop;
+  return query
+    select s.value ->> 'block', s.value
+    from unnest(v_manifests) as s(value)
+    order by (s.value ->> 'level')::integer, s.value ->> 'block';
+end;
+$$;
+
+revoke execute on function better_supabase.block_manifests() from public, anon, authenticated;
+
+grant execute on function better_supabase.block_manifests() to service_role;
+
 -- What an export reads and the purge clears: subject, display name,
 -- quoted table, column and whether the purge deletes it.
 
@@ -1915,103 +1963,17 @@ create or replace function "better_supabase"."data_lifecycle_tables"()
     ) as omit,
     t.exported
   from (
-  select * from (values
-    ('user', 'large_app.audit_logs', '"large_app"."audit_logs"', 'actor_id', false, '{}'::text[], true),
-    ('user', 'large_app.organization_users', '"large_app"."organization_users"', 'user_id', true, '{}'::text[], true),
-    ('user', 'better_supabase.platform_roles', '"better_supabase"."platform_roles"', 'user_id', true, '{}'::text[], true),
-    ('user', 'large_app.profiles', '"large_app"."profiles"', 'user_id', true, '{}'::text[], true),
-    ('user', 'large_app.notification_recipients', '"large_app"."notification_recipients"', 'recipient_user_id', true, '{}'::text[], true),
-    ('user', 'large_app.notification_subscriptions', '"large_app"."notification_subscriptions"', 'user_id', true, '{}'::text[], true),
-    ('user', 'large_app.notification_preferences', '"large_app"."notification_preferences"', 'user_id', true, '{}'::text[], true),
-    ('user', 'better_supabase.notification_digests', '"better_supabase"."notification_digests"', 'user_id', true, '{}'::text[], true),
-    ('user', 'better_supabase.notification_suppressions', '"better_supabase"."notification_suppressions"', 'user_id', true, '{}'::text[], true),
-    ('user', 'better_supabase.user_settings', '"better_supabase"."user_settings"', 'user_id', true, '{}'::text[], true),
-    ('user', 'large_app.file_node', '"large_app"."file_node"', 'created_by', true, '{}'::text[], true),
-    ('user', 'better_supabase.drive_drives', '"better_supabase"."drive_drives"', 'owner_id', true, '{}'::text[], true),
-    ('user', 'better_supabase.drive_connections', '"better_supabase"."drive_connections"', 'user_id', true, '{}'::text[], true),
-    ('user', 'better_supabase.attachments', '"better_supabase"."attachments"', 'uploaded_by', true, '{}'::text[], true),
-    ('user', 'better_supabase.attachment_versions', '"better_supabase"."attachment_versions"', 'uploaded_by', true, '{}'::text[], true),
-    ('user', 'large_app.teams', '"large_app"."teams"', 'created_by', true, '{}'::text[], true),
-    ('user', 'large_app.team_members', '"large_app"."team_members"', 'user_id', true, '{}'::text[], true),
-    ('user', 'large_app.status_history', '"large_app"."status_history"', 'actor_user_id', true, '{}'::text[], true),
-    ('user', 'large_app.share_links', '"large_app"."share_links"', 'created_by', true, array['token_hash', 'password_hash']::text[], true),
-    ('user', 'large_app.reminders', '"large_app"."reminders"', 'user_id', true, '{}'::text[], true),
-    ('user', 'large_app.import_runs', '"large_app"."import_runs"', 'created_by', true, '{}'::text[], true),
-    ('user', 'better_supabase.subject_members', '"better_supabase"."subject_members"', 'user_id', true, '{}'::text[], true),
-    ('user', 'better_supabase.conversations', '"better_supabase"."conversations"', 'created_by', true, '{}'::text[], true),
-    ('user', 'better_supabase.conversation_members', '"better_supabase"."conversation_members"', 'user_id', true, '{}'::text[], true),
-    ('user', 'better_supabase.messages', '"better_supabase"."messages"', 'author_id', true, '{}'::text[], true),
-    ('user', 'better_supabase.message_edits', '"better_supabase"."message_edits"', 'edited_by', true, '{}'::text[], true),
-    ('user', 'better_supabase.thread_reads', '"better_supabase"."thread_reads"', 'user_id', true, '{}'::text[], true),
-    ('organization', 'large_app.audit_logs', '"large_app"."audit_logs"', 'organization_id', false, '{}'::text[], true),
-    ('organization', 'large_app.organization_users', '"large_app"."organization_users"', 'organization_id', true, '{}'::text[], true),
-    ('organization', 'large_app.organization_invitations', '"large_app"."organization_invitations"', 'organization_id', true, array['token']::text[], true),
-    ('organization', 'better_supabase.permission_overrides', '"better_supabase"."permission_overrides"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.support_sessions', '"better_supabase"."support_sessions"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.support_requests', '"better_supabase"."support_requests"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.organization_profiles', '"better_supabase"."organization_profiles"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.organization_payment_accounts', '"better_supabase"."organization_payment_accounts"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'large_app.workflow_events', '"large_app"."workflow_events"', 'organization_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.outbox_consumer_tenants', '"better_supabase"."outbox_consumer_tenants"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'large_app.notification_events', '"large_app"."notification_events"', 'organization_id', true, '{}'::text[], true),
-    ('organization', 'large_app.notification_recipients', '"large_app"."notification_recipients"', 'organization_id', true, '{}'::text[], true),
-    ('organization', 'large_app.notification_deliveries', '"large_app"."notification_deliveries"', 'organization_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.notification_delivery_events', '"better_supabase"."notification_delivery_events"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'large_app.notification_subscriptions', '"large_app"."notification_subscriptions"', 'organization_id', true, '{}'::text[], true),
-    ('organization', 'large_app.notification_preferences', '"large_app"."notification_preferences"', 'organization_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.notification_digests', '"better_supabase"."notification_digests"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'large_app.webhook_destinations', '"large_app"."webhook_destinations"', 'organization_id', true, '{}'::text[], true),
-    ('organization', 'large_app.webhook_destination_secrets', '"large_app"."webhook_destination_secrets"', 'organization_id', true, '{}'::text[], false),
-    ('organization', 'large_app.webhook_deliveries', '"large_app"."webhook_deliveries"', 'organization_id', true, '{}'::text[], true),
-    ('organization', 'large_app.inbound_webhooks', '"large_app"."inbound_webhooks"', 'organization_id', true, array['token_digest', 'vault_secret_id']::text[], true),
-    ('organization', 'better_supabase.api_keys', '"better_supabase"."api_keys"', 'tenant_id', true, '{}'::text[], false),
-    ('organization', 'better_supabase.organization_settings', '"better_supabase"."organization_settings"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'large_app.file_node', '"large_app"."file_node"', 'organization_id', true, '{}'::text[], true),
-    ('organization', 'large_app.file_node_grant', '"large_app"."file_node_grant"', 'organization_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.drive_drives', '"better_supabase"."drive_drives"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.drive_drive_grants', '"better_supabase"."drive_drive_grants"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.drive_connections', '"better_supabase"."drive_connections"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.drive_node_texts', '"better_supabase"."drive_node_texts"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.comment_tasks', '"better_supabase"."comment_tasks"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.attachments', '"better_supabase"."attachments"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.attachment_document_types', '"better_supabase"."attachment_document_types"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.attachment_versions', '"better_supabase"."attachment_versions"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.retention_policies', '"better_supabase"."retention_policies"', 'tenant_id', true, '{}'::text[], false),
-    ('organization', 'better_supabase.retention_log', '"better_supabase"."retention_log"', 'tenant_id', true, '{}'::text[], false),
-    ('organization', 'better_supabase.data_subject_requests', '"better_supabase"."data_subject_requests"', 'tenant_id', true, '{}'::text[], false),
-    ('organization', 'better_supabase.fiscal_retention_settings', '"better_supabase"."fiscal_retention_settings"', 'tenant_id', true, '{}'::text[], false),
-    ('organization', 'better_supabase.fiscal_retained', '"better_supabase"."fiscal_retained"', 'tenant_id', true, '{}'::text[], false),
-    ('organization', 'better_supabase.fiscal_archive', '"better_supabase"."fiscal_archive"', 'tenant_id', false, '{}'::text[], false),
-    ('organization', 'large_app.organization_number_sequences', '"large_app"."organization_number_sequences"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.number_rules', '"better_supabase"."number_rules"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'large_app.teams', '"large_app"."teams"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'large_app.team_members', '"large_app"."team_members"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'large_app.organization_tags', '"large_app"."organization_tags"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'large_app.status_history', '"large_app"."status_history"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.status_stages', '"better_supabase"."status_stages"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.subject_lifecycles', '"better_supabase"."subject_lifecycles"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.status_action_requests', '"better_supabase"."status_action_requests"', 'tenant_id', true, '{}'::text[], false),
-    ('organization', 'large_app.field_definitions', '"large_app"."field_definitions"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'large_app.field_values', '"large_app"."field_values"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'large_app.share_links', '"large_app"."share_links"', 'tenant_id', true, array['token_hash', 'password_hash']::text[], true),
-    ('organization', 'large_app.subject_views', '"large_app"."subject_views"', 'tenant_id', true, array['viewer']::text[], true),
-    ('organization', 'large_app.recurrence_rules', '"large_app"."recurrence_rules"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'large_app.reminders', '"large_app"."reminders"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'large_app.import_runs', '"large_app"."import_runs"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.import_records', '"better_supabase"."import_records"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.import_chunks', '"better_supabase"."import_chunks"', 'tenant_id', true, '{}'::text[], false),
-    ('organization', 'better_supabase.import_refs', '"better_supabase"."import_refs"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.import_run_issues', '"better_supabase"."import_run_issues"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.import_dry_run_keys', '"better_supabase"."import_dry_run_keys"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.subject_members', '"better_supabase"."subject_members"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.conversations', '"better_supabase"."conversations"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.conversation_members', '"better_supabase"."conversation_members"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.messages', '"better_supabase"."messages"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.message_edits', '"better_supabase"."message_edits"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.thread_reads', '"better_supabase"."thread_reads"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.message_record_mentions', '"better_supabase"."message_record_mentions"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.thread_summaries', '"better_supabase"."thread_summaries"', 'tenant_id', true, '{}'::text[], true)
-  ) as t(subject, name, tbl, col, purge, omit, exported)
+  select m.* from (
+    select k.subject, t.value ->> 'name', t.value ->> 'table', t.value ->> k.key,
+      coalesce((t.value ->> 'purge')::boolean, true),
+      array(select jsonb_array_elements_text(t.value -> 'omit')),
+      coalesce((t.value ->> 'export')::boolean, true)
+    from (values (1, 'user', 'user'), (2, 'organization', 'tenant')) as k(n, subject, key)
+    cross join better_supabase.block_manifests() with ordinality as s(block, manifest, n)
+    cross join lateral jsonb_array_elements(s.manifest -> 'tables') with ordinality as t(value, n)
+    where t.value ? k.key
+    order by k.n, s.n, t.n
+  ) as m(subject, name, tbl, col, purge, omit, exported)
   union all
   select 'organization'::text, n.nspname || '.' || c.relname, format('%I.%I', n.nspname, c.relname), a.attname::text, true, '{}'::text[], true
   from pg_catalog.pg_class c
@@ -2020,7 +1982,10 @@ create or replace function "better_supabase"."data_lifecycle_tables"()
   where c.relkind in ('r', 'p')
     and n.nspname in ('large_app')
     and not c.relispartition
-    and n.nspname || '.' || c.relname not in ('large_app.audit_logs', 'large_app.organization_users', 'better_supabase.platform_roles', 'large_app.profiles', 'large_app.notification_recipients', 'large_app.notification_subscriptions', 'large_app.notification_preferences', 'better_supabase.notification_digests', 'better_supabase.notification_suppressions', 'better_supabase.user_settings', 'large_app.file_node', 'better_supabase.drive_drives', 'better_supabase.drive_connections', 'better_supabase.attachments', 'better_supabase.attachment_versions', 'large_app.teams', 'large_app.team_members', 'large_app.status_history', 'large_app.share_links', 'large_app.reminders', 'large_app.import_runs', 'better_supabase.subject_members', 'better_supabase.conversations', 'better_supabase.conversation_members', 'better_supabase.messages', 'better_supabase.message_edits', 'better_supabase.thread_reads', 'large_app.organization_invitations', 'better_supabase.permission_overrides', 'better_supabase.support_sessions', 'better_supabase.support_requests', 'better_supabase.organization_profiles', 'better_supabase.organization_payment_accounts', 'large_app.workflow_events', 'better_supabase.outbox_consumer_tenants', 'large_app.notification_events', 'large_app.notification_deliveries', 'better_supabase.notification_delivery_events', 'large_app.webhook_destinations', 'large_app.webhook_destination_secrets', 'large_app.webhook_deliveries', 'large_app.inbound_webhooks', 'better_supabase.api_keys', 'better_supabase.organization_settings', 'large_app.file_node_grant', 'better_supabase.drive_drive_grants', 'better_supabase.drive_node_texts', 'better_supabase.comment_tasks', 'better_supabase.attachment_document_types', 'better_supabase.retention_policies', 'better_supabase.retention_log', 'better_supabase.data_subject_requests', 'better_supabase.fiscal_retention_settings', 'better_supabase.fiscal_retained', 'better_supabase.fiscal_archive', 'large_app.organization_number_sequences', 'better_supabase.number_rules', 'large_app.organization_tags', 'better_supabase.status_stages', 'better_supabase.subject_lifecycles', 'better_supabase.status_action_requests', 'large_app.field_definitions', 'large_app.field_values', 'large_app.subject_views', 'large_app.recurrence_rules', 'better_supabase.import_records', 'better_supabase.import_chunks', 'better_supabase.import_refs', 'better_supabase.import_run_issues', 'better_supabase.import_dry_run_keys', 'better_supabase.message_record_mentions', 'better_supabase.thread_summaries')
+    and n.nspname || '.' || c.relname not in (
+      select t.value ->> 'name' from better_supabase.block_manifests() s, jsonb_array_elements(s.manifest -> 'tables') t
+      where t.value ?| array['user', 'tenant']
+    )
     and not (n.nspname || '.' || c.relname like 'large\_app.audit\_%')
     and not (n.nspname || '.' || c.relname like 'large\_app.roles')
     and not (n.nspname || '.' || c.relname like 'large\_app.user\_roles')
@@ -2032,7 +1997,10 @@ create or replace function "better_supabase"."data_lifecycle_tables"()
   where c.relkind in ('r', 'p')
     and n.nspname in ('large_app')
     and not c.relispartition
-    and n.nspname || '.' || c.relname not in ('large_app.audit_logs', 'large_app.organization_users', 'better_supabase.platform_roles', 'large_app.profiles', 'large_app.notification_recipients', 'large_app.notification_subscriptions', 'large_app.notification_preferences', 'better_supabase.notification_digests', 'better_supabase.notification_suppressions', 'better_supabase.user_settings', 'large_app.file_node', 'better_supabase.drive_drives', 'better_supabase.drive_connections', 'better_supabase.attachments', 'better_supabase.attachment_versions', 'large_app.teams', 'large_app.team_members', 'large_app.status_history', 'large_app.share_links', 'large_app.reminders', 'large_app.import_runs', 'better_supabase.subject_members', 'better_supabase.conversations', 'better_supabase.conversation_members', 'better_supabase.messages', 'better_supabase.message_edits', 'better_supabase.thread_reads', 'large_app.organization_invitations', 'better_supabase.permission_overrides', 'better_supabase.support_sessions', 'better_supabase.support_requests', 'better_supabase.organization_profiles', 'better_supabase.organization_payment_accounts', 'large_app.workflow_events', 'better_supabase.outbox_consumer_tenants', 'large_app.notification_events', 'large_app.notification_deliveries', 'better_supabase.notification_delivery_events', 'large_app.webhook_destinations', 'large_app.webhook_destination_secrets', 'large_app.webhook_deliveries', 'large_app.inbound_webhooks', 'better_supabase.api_keys', 'better_supabase.organization_settings', 'large_app.file_node_grant', 'better_supabase.drive_drive_grants', 'better_supabase.drive_node_texts', 'better_supabase.comment_tasks', 'better_supabase.attachment_document_types', 'better_supabase.retention_policies', 'better_supabase.retention_log', 'better_supabase.data_subject_requests', 'better_supabase.fiscal_retention_settings', 'better_supabase.fiscal_retained', 'better_supabase.fiscal_archive', 'large_app.organization_number_sequences', 'better_supabase.number_rules', 'large_app.organization_tags', 'better_supabase.status_stages', 'better_supabase.subject_lifecycles', 'better_supabase.status_action_requests', 'large_app.field_definitions', 'large_app.field_values', 'large_app.subject_views', 'large_app.recurrence_rules', 'better_supabase.import_records', 'better_supabase.import_chunks', 'better_supabase.import_refs', 'better_supabase.import_run_issues', 'better_supabase.import_dry_run_keys', 'better_supabase.message_record_mentions', 'better_supabase.thread_summaries')
+    and n.nspname || '.' || c.relname not in (
+      select t.value ->> 'name' from better_supabase.block_manifests() s, jsonb_array_elements(s.manifest -> 'tables') t
+      where t.value ?| array['user', 'tenant']
+    )
     and not (n.nspname || '.' || c.relname like 'large\_app.audit\_%')
     and not (n.nspname || '.' || c.relname like 'large\_app.roles')
     and not (n.nspname || '.' || c.relname like 'large\_app.user\_roles')
@@ -2050,10 +2018,13 @@ create or replace function "better_supabase"."data_lifecycle_credentials"()
     user_col text
   )
   language sql
-  immutable
+  stable
   set search_path = ''
   as $$
-  select null::text, null::text, null::text, null::text where false
+  select t.value ->> 'name', t.value ->> 'table', c.value ->> 'column', c.value ->> 'user'
+  from better_supabase.block_manifests() s,
+    jsonb_array_elements(s.manifest -> 'tables') t,
+    jsonb_array_elements(t.value -> 'credentials') c
 $$;
 
 -- The credential_refs in the rows a due purge deletes (service role), for
@@ -2095,7 +2066,9 @@ begin
     select c.name, c.tbl, c.col, c.user_col, t.col as tenant_col
     from "better_supabase"."data_lifecycle_credentials"() c
     join "better_supabase"."data_lifecycle_tables"() t on t.subject = 'organization' and t.name = c.name and t.purge
-    where to_regclass(c.tbl) is not null
+    -- A text column (payment_accounts) holds the name of a credential, not a ref.
+    join pg_catalog.pg_attribute r on r.attrelid = to_regclass(c.tbl) and r.attname = c.col
+      and r.atttypid = 'pg_catalog.jsonb'::regtype and not r.attisdropped
     order by c.name, c.col
   loop
     select pg_catalog.format_type(a.atttypid, a.atttypmod) into v_type
@@ -2262,6 +2235,7 @@ declare
   v_arg text;
   v_sealed text[];
   v_plain jsonb;
+  v_entry record;
   v_rows jsonb;
   v_fields jsonb;
   v_parts jsonb := '{}'::jsonb;
@@ -2350,92 +2324,37 @@ begin
   end if;
   v_record := v_record
     - array(select o from "better_supabase"."data_lifecycle_tables"() t, unnest(t.omit) o where t.name = v_name)
+    - array(select jsonb_array_elements_text(t.value -> 'omit')
+        from better_supabase.block_manifests() s, jsonb_array_elements(s.manifest -> 'tables') t
+        where t.value ->> 'name' = v_name)
     - array(select k from jsonb_object_keys(v_record) k where k ~* 'token|secret|_hash|password|api_key|license_key');
   v_parts := jsonb_build_object(v_name, jsonb_build_array(v_record));
-  select coalesce(jsonb_agg((to_jsonb(t.*)) order by t.ctid), '[]'::jsonb) into v_rows
-  from "large_app"."notification_events" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."organization_id"::text = v_tenant::text);
-  if jsonb_array_length(v_rows) > 0 then
-    v_parts := v_parts || jsonb_build_object('large_app.notification_events', v_rows);
-  end if;
-  select coalesce(jsonb_agg((to_jsonb(t.*)) order by t.ctid), '[]'::jsonb) into v_rows
-  from "large_app"."notification_subscriptions" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."organization_id"::text = v_tenant::text);
-  if jsonb_array_length(v_rows) > 0 then
-    v_parts := v_parts || jsonb_build_object('large_app.notification_subscriptions', v_rows);
-  end if;
-  select coalesce(jsonb_agg((to_jsonb(t.*)) order by t.ctid), '[]'::jsonb) into v_rows
-  from "better_supabase"."attachments" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
-  if jsonb_array_length(v_rows) > 0 then
-    v_parts := v_parts || jsonb_build_object('better_supabase.attachments', v_rows);
-  end if;
-  select coalesce(jsonb_agg((to_jsonb(t.*)) order by t.ctid), '[]'::jsonb) into v_rows
-  from "large_app"."status_history" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
-  if jsonb_array_length(v_rows) > 0 then
-    v_parts := v_parts || jsonb_build_object('large_app.status_history', v_rows);
-  end if;
-  select coalesce(jsonb_agg((to_jsonb(t.*)) order by t.ctid), '[]'::jsonb) into v_rows
-  from "better_supabase"."status_stages" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
-  if jsonb_array_length(v_rows) > 0 then
-    v_parts := v_parts || jsonb_build_object('better_supabase.status_stages', v_rows);
-  end if;
-  select coalesce(jsonb_agg((to_jsonb(t.*)) order by t.ctid), '[]'::jsonb) into v_rows
-  from "better_supabase"."subject_lifecycles" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
-  if jsonb_array_length(v_rows) > 0 then
-    v_parts := v_parts || jsonb_build_object('better_supabase.subject_lifecycles', v_rows);
-  end if;
+  for v_entry in
+    select t.value ->> 'name' as name, t.value ->> 'table' as tbl, t.value -> 'record' as rec,
+      array(select jsonb_array_elements_text(t.value -> 'omit')) as omit
+    from better_supabase.block_manifests() s, jsonb_array_elements(s.manifest -> 'tables') t
+    where t.value ? 'record' and to_regclass(t.value ->> 'table') is not null
+      and t.value ->> 'name' <> 'large_app.field_values'
+  loop
+    execute pg_catalog.format(
+      'select coalesce(jsonb_agg((to_jsonb(t.*) - $1) order by t.ctid), ''[]''::jsonb) from %s t where t.%I::text = $2 and t.%I::text = $3%s',
+      v_entry.tbl, v_entry.rec ->> 'type', v_entry.rec ->> 'id',
+      case when v_entry.rec ? 'tenant' then pg_catalog.format(' and ($4 is null or t.%I::text = $4)', v_entry.rec ->> 'tenant') else '' end
+    ) into v_rows
+    using v_entry.omit, request_subject_export.subject_type, request_subject_export.subject_id, v_tenant::text;
+    if jsonb_array_length(v_rows) > 0 then
+      v_parts := v_parts || jsonb_build_object(v_entry.name, v_rows);
+    end if;
+  end loop;
   if v_tenant is not null then
     v_fields := coalesce("better_supabase"."get_field_values"(v_tenant, request_subject_export.subject_type, request_subject_export.subject_id), '[]'::jsonb);
     select coalesce(jsonb_agg(((to_jsonb(t.*)) || jsonb_build_object('value_text', f.value ->> 'text')) order by t.ctid), '[]'::jsonb) into v_rows
     from "large_app"."field_values" t
     join jsonb_array_elements(v_fields) f on f.value ->> 'id' = t."id"::text
-    where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
+    where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and t."tenant_id"::text = v_tenant::text;
     if jsonb_array_length(v_rows) > 0 then
       v_parts := v_parts || jsonb_build_object('large_app.field_values', v_rows);
     end if;
-  end if;
-  select coalesce(jsonb_agg((to_jsonb(t.*) - array['token_hash', 'password_hash']::text[]) order by t.ctid), '[]'::jsonb) into v_rows
-  from "large_app"."share_links" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
-  if jsonb_array_length(v_rows) > 0 then
-    v_parts := v_parts || jsonb_build_object('large_app.share_links', v_rows);
-  end if;
-  select coalesce(jsonb_agg((to_jsonb(t.*) - array['viewer']::text[]) order by t.ctid), '[]'::jsonb) into v_rows
-  from "large_app"."subject_views" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
-  if jsonb_array_length(v_rows) > 0 then
-    v_parts := v_parts || jsonb_build_object('large_app.subject_views', v_rows);
-  end if;
-  select coalesce(jsonb_agg((to_jsonb(t.*)) order by t.ctid), '[]'::jsonb) into v_rows
-  from "large_app"."recurrence_rules" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
-  if jsonb_array_length(v_rows) > 0 then
-    v_parts := v_parts || jsonb_build_object('large_app.recurrence_rules', v_rows);
-  end if;
-  select coalesce(jsonb_agg((to_jsonb(t.*)) order by t.ctid), '[]'::jsonb) into v_rows
-  from "large_app"."reminders" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
-  if jsonb_array_length(v_rows) > 0 then
-    v_parts := v_parts || jsonb_build_object('large_app.reminders', v_rows);
-  end if;
-  select coalesce(jsonb_agg((to_jsonb(t.*)) order by t.ctid), '[]'::jsonb) into v_rows
-  from "better_supabase"."import_records" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
-  if jsonb_array_length(v_rows) > 0 then
-    v_parts := v_parts || jsonb_build_object('better_supabase.import_records', v_rows);
-  end if;
-  select coalesce(jsonb_agg((to_jsonb(t.*)) order by t.ctid), '[]'::jsonb) into v_rows
-  from "better_supabase"."import_dry_run_keys" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
-  if jsonb_array_length(v_rows) > 0 then
-    v_parts := v_parts || jsonb_build_object('better_supabase.import_dry_run_keys', v_rows);
-  end if;
-  select coalesce(jsonb_agg((to_jsonb(t.*)) order by t.ctid), '[]'::jsonb) into v_rows
-  from "better_supabase"."subject_members" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
-  if jsonb_array_length(v_rows) > 0 then
-    v_parts := v_parts || jsonb_build_object('better_supabase.subject_members', v_rows);
-  end if;
-  select coalesce(jsonb_agg((to_jsonb(t.*)) order by t.ctid), '[]'::jsonb) into v_rows
-  from "better_supabase"."conversations" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
-  if jsonb_array_length(v_rows) > 0 then
-    v_parts := v_parts || jsonb_build_object('better_supabase.conversations', v_rows);
-  end if;
-  select coalesce(jsonb_agg((to_jsonb(t.*)) order by t.ctid), '[]'::jsonb) into v_rows
-  from "better_supabase"."message_record_mentions" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
-  if jsonb_array_length(v_rows) > 0 then
-    v_parts := v_parts || jsonb_build_object('better_supabase.message_record_mentions', v_rows);
   end if;
   insert into "better_supabase"."data_exports" ("subject", "tenant_id", "subject_type", "subject_id", "format")
   values ('record', v_tenant, request_subject_export.subject_type, request_subject_export.subject_id, request_subject_export.format)
@@ -2915,6 +2834,7 @@ declare
   v_count bigint;
   v_deleted jsonb := '{}'::jsonb;
   v_pending text[];
+  v_tables jsonb;
   v_left text[];
   v_name text;
   v_pass integer;
@@ -2947,19 +2867,18 @@ begin
   end;
   -- Tables go in reverse order; a table whose rows another table still
   -- references (a restricting foreign key) waits for a later pass.
-  v_pending := array(
-    select t.name from "better_supabase"."data_lifecycle_tables"() t
-    where t.subject = 'organization' and t.purge and to_regclass(t.tbl) is not null
-      and to_regclass(t.tbl) <> to_regclass('"better_supabase"."organization_deletions"') and to_regclass(t.tbl) is distinct from to_regclass('"large_app"."organizations"')
-    order by (row_number() over ()) desc
-  );
+  select coalesce(array_agg(t.name order by t.n desc), '{}'),
+    coalesce(jsonb_object_agg(t.name, jsonb_build_object('tbl', t.tbl, 'col', t.col) order by t.n desc), '{}'::jsonb)
+  into v_pending, v_tables
+  from "better_supabase"."data_lifecycle_tables"() with ordinality as t(subject, name, tbl, col, purge, omit, exported, n)
+  where t.subject = 'organization' and t.purge and to_regclass(t.tbl) is not null
+      and to_regclass(t.tbl) <> to_regclass('"better_supabase"."organization_deletions"') and to_regclass(t.tbl) is distinct from to_regclass('"large_app"."organizations"');
   perform set_config('better_supabase.purge_tenant', purge_organization.tenant::text, true);
   for v_pass in 1..10 loop
     exit when cardinality(v_pending) = 0;
     v_left := '{}';
     foreach v_name in array v_pending loop
-      select * into v_table from "better_supabase"."data_lifecycle_tables"() t
-      where t.subject = 'organization' and t.name = v_name;
+      select x.tbl, x.col into v_table from jsonb_to_record(v_tables -> v_name) as x(tbl text, col text);
       select pg_catalog.format_type(a.atttypid, a.atttypmod) into v_type
       from pg_catalog.pg_attribute a
       where a.attrelid = to_regclass(v_table.tbl) and a.attname = v_table.col and not a.attisdropped;
@@ -3279,3 +3198,27 @@ create trigger bsb_updated_at
   before update on "better_supabase"."fiscal_retention_settings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What data-lifecycle declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_data_lifecycle"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"data-lifecycle","level":3,"operations":{"export":"data_lifecycle.export","delete":"organization.delete","cancelDelete":"organization.delete"},"tables":[
+  {"name":"better_supabase.retention_policies","table":"\"better_supabase\".\"retention_policies\"","tenant":"tenant_id","export":false},
+  {"name":"better_supabase.retention_log","table":"\"better_supabase\".\"retention_log\"","tenant":"tenant_id","export":false},
+  {"name":"better_supabase.data_subject_requests","table":"\"better_supabase\".\"data_subject_requests\"","tenant":"tenant_id","export":false},
+  {"name":"better_supabase.fiscal_retention_settings","table":"\"better_supabase\".\"fiscal_retention_settings\"","tenant":"tenant_id","export":false},
+  {"name":"better_supabase.fiscal_retained","table":"\"better_supabase\".\"fiscal_retained\"","tenant":"tenant_id","export":false},
+  {"name":"better_supabase.fiscal_archive","table":"\"better_supabase\".\"fiscal_archive\"","tenant":"tenant_id","purge":false,"export":false}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_data_lifecycle"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_data_lifecycle"() to service_role;

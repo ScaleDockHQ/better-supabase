@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block time-rules@1 managed
--- @bsb-hash sha256:3b787660535c7232b2a5b6017c2d8e3c8a930291558de13d5700bff466e7d62b
+-- @bsb-hash sha256:8a3bd5fa04e45671a322a4439fc65dca04f669b8f4640147293c2992dee8837d
 -- Profiles of ordered rules that turn logged hours into hour types and wage components by weekday, time band, public holiday and weekly total, with a break rule, a dry run that shows which rule claimed each stretch and how it differs from the last run, reversal by run, and totals that feed payroll export.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -771,6 +771,19 @@ create trigger bsb_updated_at before update on "better_supabase"."time_rule_prof
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What time-rules declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_time_rules"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"time-rules","level":5,"operations":{"read":"time_rules.read","manage":"time_rules.manage","run":"time_rules.run"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_time_rules"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_time_rules"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block-data time-rules
@@ -788,7 +801,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block time-rules@1 managed
--- @bsb-hash sha256:c8cc3aa706d2126ae142dca6d8f7b7bdaf9c837291c00bcdf996ac5506018d99
+-- @bsb-hash sha256:14d69ab31eaa4441a6d7a52123a7db8c1bc1f86c7f0b69d85a2dfdef0be150f3
 -- Profiles of ordered rules that turn logged hours into hour types and wage components by weekday, time band, public holiday and weekly total, with a break rule, a dry run that shows which rule claimed each stretch and how it differs from the last run, reversal by run, and totals that feed payroll export.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1625,6 +1638,24 @@ create trigger bsb_updated_at before update on "better_supabase"."time_rule_prof
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What time-rules declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_time_rules"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"time-rules","level":5,"operations":{"read":"time_rules.read","manage":"time_rules.manage","run":"time_rules.run"},"tables":[
+  {"name":"better_supabase.time_rule_profiles","table":"\"better_supabase\".\"time_rule_profiles\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.time_rules","table":"\"better_supabase\".\"time_rules\"","tenant":"tenant_id"},
+  {"name":"better_supabase.time_rule_runs","table":"\"better_supabase\".\"time_rule_runs\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.time_rule_lines","table":"\"better_supabase\".\"time_rule_lines\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_time_rules"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_time_rules"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.time_rule_profiles deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"time_rule_profile","event_prefix":"time_rule_profile"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.time_rule_runs deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"time_rule_run","event_prefix":"time_rule_run"}');
@@ -1646,7 +1677,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block time-rules@1 managed
--- @bsb-hash sha256:91428cf5e7f1cb9b0a766814734372614769fbf06e4faf048c78f697a8750b05
+-- @bsb-hash sha256:483d67867cc8825d3bc38883c3b91581ba9b3850bff6f7d62d742278dd3c93e7
 -- Profiles of ordered rules that turn logged hours into hour types and wage components by weekday, time band, public holiday and weekly total, with a break rule, a dry run that shows which rule claimed each stretch and how it differs from the last run, reversal by run, and totals that feed payroll export.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2421,6 +2452,19 @@ create trigger bsb_updated_at before update on "app_private"."time_rule_profiles
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What time-rules declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_time_rules"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"time-rules","level":5,"operations":{"read":"time_rules.read","manage":"time_rules.manage","run":"time_rules.run"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_time_rules"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_time_rules"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block-data time-rules
@@ -2438,7 +2482,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block time-rules@1 managed
--- @bsb-hash sha256:e5ce602e014e3ea36e4ef06a51219931958dacac3b4abb85fa33ba48eb5817ff
+-- @bsb-hash sha256:0f694d5e29af4ca9c5eba9cd8d3c5efd5290ffab801bdc2fb50f3092a70b7f63
 -- Profiles of ordered rules that turn logged hours into hour types and wage components by weekday, time band, public holiday and weekly total, with a break rule, a dry run that shows which rule claimed each stretch and how it differs from the last run, reversal by run, and totals that feed payroll export.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3208,6 +3252,19 @@ create trigger bsb_updated_at before update on "better_supabase"."time_rule_prof
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What time-rules declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_time_rules"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"time-rules","level":5,"operations":{"read":"time_rules.read","manage":"time_rules.manage","run":"time_rules.run"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_time_rules"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_time_rules"() to service_role;
+
 -- blocks.time-rules.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -3315,7 +3372,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block time-rules@1 managed
--- @bsb-hash sha256:ec63a13105ccc95d831ab414b7aacb29d8aa8df3e34192e28dc3a42c9d4c278e
+-- @bsb-hash sha256:5ed6b3c3558bdf5ab5140109956d22eedab74f0e06ec5610d2788ecf6658fc7f
 -- Profiles of ordered rules that turn logged hours into hour types and wage components by weekday, time band, public holiday and weekly total, with a break rule, a dry run that shows which rule claimed each stretch and how it differs from the last run, reversal by run, and totals that feed payroll export.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4042,6 +4099,19 @@ create trigger bsb_updated_at before update on "better_supabase"."time_rule_prof
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What time-rules declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_time_rules"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"time-rules","level":5,"operations":{"read":"time_rules.read","manage":"time_rules.manage","run":"time_rules.run"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_time_rules"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_time_rules"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block-data time-rules
@@ -4059,7 +4129,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block time-rules@1 managed
--- @bsb-hash sha256:cc7c213a814d7a323e943c3650d1c9d99a934133c810f373d994c47e14c39885
+-- @bsb-hash sha256:7a71674fa7fa0b8c6771af00304636f3713859895fb68be2d14ae23d48bda33c
 -- Profiles of ordered rules that turn logged hours into hour types and wage components by weekday, time band, public holiday and weekly total, with a break rule, a dry run that shows which rule claimed each stretch and how it differs from the last run, reversal by run, and totals that feed payroll export.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4828,6 +4898,19 @@ create index "time_rules_tenant_idx" on "better_supabase"."time_rules" ("org_id"
 create trigger bsb_updated_at before update on "better_supabase"."time_rule_profiles"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What time-rules declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_time_rules"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"time-rules","level":5,"operations":{"read":"time_rules.read","manage":"time_rules.manage","run":"time_rules.run"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_time_rules"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_time_rules"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules

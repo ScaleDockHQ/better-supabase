@@ -55,6 +55,8 @@ const PURE = new Set([
   join(SRC, "sql/pg-jsonschema.ts"),
   // The `on=` tag reader `gen`, the config loader and doctor BS703 share.
   join(SRC, "sql/on-tag.ts"),
+  // The key order the contract hash is taken over (ADR 1461).
+  join(SRC, "core/canonical-json.ts"),
 ]);
 
 describe("the CLI's library imports", () => {

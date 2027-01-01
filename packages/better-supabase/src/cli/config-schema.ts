@@ -1285,7 +1285,6 @@ const ENTRIES = {
       ),
       contentMapper: v.optional(v.boolean()),
       tableModules: v.optional(v.boolean()),
-      serverTables: v.optional(v.picklist(["lazy", "eager"])),
       descriptions: v.optional(v.boolean()),
       constants: v.optional(v.boolean()),
       types: v.optional(

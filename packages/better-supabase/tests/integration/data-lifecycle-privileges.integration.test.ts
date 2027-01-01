@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -28,27 +28,31 @@ const GUARDED_ROWS = `
   from report, category, member
 `;
 
-const FIXTURE_LIFECYCLE = new URL(
-  "../../../../supabase/schemas/_better_supabase/900_better_supabase_035_data_lifecycle.sql",
+const FIXTURE_SCHEMAS = new URL(
+  "../../../../supabase/schemas/_better_supabase/",
   import.meta.url,
 );
 
 /**
- * The example app's `data_lifecycle_tables()`. Other files commit a render of
- * the block without the example's second tasks instance, which replaces it on
- * the shared stack.
+ * The example app's block manifests, which `data_lifecycle_tables()` reads.
+ * Other files commit a render of the blocks without the example's options,
+ * which replaces them on the shared stack.
  */
-function fixtureLifecycleTables(): string {
-  const [sql] =
-    /create or replace function "better_supabase"\."data_lifecycle_tables"\(\)[\s\S]*?\n\$\$;/.exec(
-      readFileSync(FIXTURE_LIFECYCLE, "utf-8"),
-    ) ?? [];
+function fixtureManifests(): string {
+  const manifests = readdirSync(FIXTURE_SCHEMAS)
+    .filter((file) => file.endsWith(".sql"))
+    .flatMap(
+      (file) =>
+        readFileSync(new URL(file, FIXTURE_SCHEMAS), "utf-8").match(
+          /create or replace function better_supabase\."block_manifest_\w+"\(\)[\s\S]*?\n\$\$;/g,
+        ) ?? [],
+    );
 
-  if (sql === undefined) {
-    throw new Error("The fixture has no data_lifecycle_tables()");
+  if (manifests.length === 0) {
+    throw new Error("The fixture has no block manifests");
   }
 
-  return sql;
+  return manifests.join("\n\n");
 }
 
 /** Tables an option adds, which the example app doesn't install. */
@@ -207,7 +211,7 @@ describe.skipIf(!live)("data lifecycle on every installed block", () => {
 
     try {
       await s.service();
-      await s.client.query(fixtureLifecycleTables());
+      await s.client.query(fixtureManifests());
 
       const { rows: seeded } = await s.client.query<{
         report: string;

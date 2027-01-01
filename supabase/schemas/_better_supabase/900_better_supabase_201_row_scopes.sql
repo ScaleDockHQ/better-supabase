@@ -1,6 +1,6 @@
 -- better-supabase module: row-scopes
 -- @bsb-block row-scopes@1 managed
--- @bsb-hash sha256:e7fcb7a5e41ca7cdebfb80919045267a4154ccda516040e7917e8b68fd24c2ef
+-- @bsb-hash sha256:d5e853c3435b570e3156cfaa9ee81dfb62b256424641b9932d312d0e8e8e86cc
 -- Limits what a user sees inside a tenant by a link value (a branch, a legal entity), by ownership or through a linked record, with a restrictive policy on each scoped record type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -360,6 +360,25 @@ create policy bsb_tenant_scope_delete on "better_supabase"."row_scopes"
   for delete
   to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What row-scopes declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_row_scopes"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"row-scopes","level":4,"operations":{"manage":"row_scopes.manage"},"tables":[
+  {"name":"better_supabase.row_scopes","table":"\"better_supabase\".\"row_scopes\"","user":"user_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_row_scopes"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_row_scopes"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

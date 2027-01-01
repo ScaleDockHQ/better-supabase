@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   CONTROL_MODULES,
   CONTROL_TABLES,
-} from "../../../src/sql/modules/data-lifecycle-restore.ts";
+} from "../../../src/sql/modules/data-lifecycle-control.ts";
 import { SQL_MODULES } from "../../../src/sql/registry.ts";
 
 // A tenant table whose name says it grants, holds or proves access.

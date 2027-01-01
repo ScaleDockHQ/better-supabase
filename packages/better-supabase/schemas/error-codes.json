@@ -4386,6 +4386,9 @@
     "message": "Only the service role sets fiscal retention"
   },
   {
+    "code": "LIFECYCLE_MANIFEST_OWNER"
+  },
+  {
     "code": "LIMS_METHOD_NOT_FOUND",
     "message": "no such test method"
   },

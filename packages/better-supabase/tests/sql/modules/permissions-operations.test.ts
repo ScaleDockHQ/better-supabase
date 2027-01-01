@@ -42,16 +42,10 @@ describe("OPERATIONS", () => {
 });
 
 describe("operation_permission", () => {
-  it("answers the installed modules' operations after renames", () => {
-    const sql = operationFn(
-      accessSql(["permissions", "audit"], {
-        modules: { audit: { permissions: { read: "logs.read" } } },
-      }),
+  it("does not change with the installed blocks", () => {
+    expect(operationFn(accessSql(["permissions", "audit"]))).toBe(
+      operationFn(accessSql(["permissions", "audit", "webhooks"])),
     );
-
-    expect(sql).toContain("when 'audit.read' then 'logs.read'");
-    expect(sql).toContain("when 'audit.revert' then 'audit.revert'");
-    expect(sql).not.toContain("'billing.read'");
   });
 
   it("lets the provider's operations take precedence", () => {

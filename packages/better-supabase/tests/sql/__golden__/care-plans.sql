@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:e7920d6a0002741877ecf916d0fe282c90729bee80d8c4767e0064a1fac47d16
+-- @bsb-hash sha256:6256d4386dc2587ae44734a47dcb5c643df7af1920c4e3ebfcdf3497456c32fd
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1970,6 +1970,19 @@ create trigger bsb_updated_at before update on "better_supabase"."care_plan_acti
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What care-plans declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_care_plans"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"care-plans","level":4,"operations":{"read":"care_plans.read","write":"care_plans.write","evaluate":"care_plans.evaluate","publish":"care_plans.publish","manage":"care_plans.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_care_plans"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_care_plans"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block-data care-plans
@@ -1987,7 +2000,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:37dcc75230cd348085208c319119e687406c824966d28924968c0d7a0a9a448d
+-- @bsb-hash sha256:f4c99233613d92c9c45c30ae8bb085f567bc5473464c9ee1a309a441c7c1f040
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4260,6 +4273,25 @@ create trigger bsb_updated_at before update on "better_supabase"."care_plan_acti
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What care-plans declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_care_plans"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"care-plans","level":4,"operations":{"read":"care_plans.read","write":"care_plans.write","evaluate":"care_plans.evaluate","publish":"care_plans.publish","manage":"care_plans.manage"},"tables":[
+  {"name":"better_supabase.care_plans","table":"\"better_supabase\".\"care_plans\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.care_plan_problems","table":"\"better_supabase\".\"care_plan_problems\"","tenant":"tenant_id"},
+  {"name":"better_supabase.care_plan_goals","table":"\"better_supabase\".\"care_plan_goals\"","tenant":"tenant_id"},
+  {"name":"better_supabase.care_plan_actions","table":"\"better_supabase\".\"care_plan_actions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.care_plan_evaluations","table":"\"better_supabase\".\"care_plan_evaluations\"","user":"author_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_care_plans"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_care_plans"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.care_plans deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"care_plan","event_prefix":"care_plan","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.care_plan_problems deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"care_plan_problem","event_prefix":"care_plan_problem"}');
@@ -4284,7 +4316,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:66a927e5d543583a6e7c2c0203fd5bbfa32998a8a97d34f5b7f28b509c690752
+-- @bsb-hash sha256:4cf7d3ee12170f2bd45ae8bb125c83c30d74d40045d0b9333ed24c863e22deae
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6258,6 +6290,19 @@ create trigger bsb_updated_at before update on "app_private"."care_plan_actions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What care-plans declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_care_plans"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"care-plans","level":4,"operations":{"read":"care_plans.read","write":"care_plans.write","evaluate":"care_plans.evaluate","publish":"care_plans.publish","manage":"care_plans.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_care_plans"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_care_plans"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block-data care-plans
@@ -6275,7 +6320,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:ff60bd1e8fc0e6c5a3bad9f4caf43b99d48dd6aece01b10cbed193a8aba86b77
+-- @bsb-hash sha256:8933b332a433ddf2e7dd7a932d8e16103811922673b8175912f8dc2ce48b2ccd
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8244,6 +8289,19 @@ create trigger bsb_updated_at before update on "better_supabase"."care_plan_acti
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What care-plans declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_care_plans"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"care-plans","level":4,"operations":{"read":"care_plans.read","write":"care_plans.write","evaluate":"care_plans.evaluate","publish":"care_plans.publish","manage":"care_plans.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_care_plans"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_care_plans"() to service_role;
+
 -- blocks.care-plans.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -8496,7 +8554,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:da774e94b242f6164dc0e8add22bf86d2989e8553a6e76ec52e1e1e0683d4170
+-- @bsb-hash sha256:dc883f3d5049481bb26d20be8b05a3e94445dbdd33bc4b287c42218debeb23f4
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10437,6 +10495,19 @@ create trigger bsb_updated_at before update on "better_supabase"."care_plan_acti
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What care-plans declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_care_plans"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"care-plans","level":4,"operations":{"read":"care_plans.read","write":"care_plans.write","evaluate":"care_plans.evaluate","publish":"care_plans.publish","manage":"care_plans.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_care_plans"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_care_plans"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block-data care-plans
@@ -10454,7 +10525,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:b3d676e2e5c77babc7e2c73b15b535013a36e990e22e555537b54bf88584c18d
+-- @bsb-hash sha256:974e50e912081e5c4311c821159933001219f4d1899aadf68bb8ebcb2c431be6
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12422,6 +12493,19 @@ create trigger bsb_updated_at before update on "better_supabase"."care_plan_goal
 create trigger bsb_updated_at before update on "better_supabase"."care_plan_actions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What care-plans declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_care_plans"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"care-plans","level":4,"operations":{"read":"care_plans.read","write":"care_plans.write","evaluate":"care_plans.evaluate","publish":"care_plans.publish","manage":"care_plans.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_care_plans"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_care_plans"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
 -- @bsb-block documents@1 managed
--- @bsb-hash sha256:f184aa0a1053f42050aefea4563aa3f758602ab94263afe92fb0427bb5221260
+-- @bsb-hash sha256:fc3ab81517d42ca892f0ef40ddd34588a73f0da54d010905411faa849a1b0782
 -- Yjs documents attached to any subject: an update log, a compacted snapshot, a private realtime topic per document for updates and presence, suggestions that editors accept into the log, and named versions through the versions module.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -528,6 +528,19 @@ create trigger bsb_updated_at before update on "better_supabase"."documents"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What documents declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_documents"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"documents","level":3,"operations":{"read":"documents.read","write":"documents.write","suggest":"documents.suggest","manage":"documents.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_documents"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_documents"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
 -- @bsb-block-data documents
@@ -545,7 +558,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
 -- @bsb-block documents@1 managed
--- @bsb-hash sha256:7d15377defc6e2c9201f1f30f0a6a49eedb5db11fffad1bf9fffad15a96a4e90
+-- @bsb-hash sha256:27a7dc6e5f867778823c09ea1aae1709fb33d8bb08575353b21da926d34b36ec
 -- Yjs documents attached to any subject: an update log, a compacted snapshot, a private realtime topic per document for updates and presence, suggestions that editors accept into the log, and named versions through the versions module.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1217,6 +1230,24 @@ create trigger bsb_updated_at before update on "better_supabase"."documents"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What documents declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_documents"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"documents","level":3,"operations":{"read":"documents.read","write":"documents.write","suggest":"documents.suggest","manage":"documents.manage"},"tables":[
+  {"name":"better_supabase.documents","table":"\"better_supabase\".\"documents\"","user":"created_by","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.document_updates","table":"\"better_supabase\".\"document_updates\"","user":"actor","tenant":"tenant_id"},
+  {"name":"better_supabase.document_snapshots","table":"\"better_supabase\".\"document_snapshots\"","tenant":"tenant_id"},
+  {"name":"better_supabase.document_suggestions","table":"\"better_supabase\".\"document_suggestions\"","user":"created_by","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_documents"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_documents"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.documents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"document","event_prefix":"document"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.document_suggestions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"document_suggestion","event_prefix":"document_suggestion"}');
@@ -1238,7 +1269,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
 -- @bsb-block documents@1 managed
--- @bsb-hash sha256:1ca91a4731e70c5d23ed2c23189082c798a483288bfc2ec8c48468ce0fbe4b02
+-- @bsb-hash sha256:936da8ea7caaab41c71d0974c188462eb54495dfbb43c41578091a3f06bf6b6c
 -- Yjs documents attached to any subject: an update log, a compacted snapshot, a private realtime topic per document for updates and presence, suggestions that editors accept into the log, and named versions through the versions module.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1770,6 +1801,19 @@ create trigger bsb_updated_at before update on "app_private"."documents"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What documents declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_documents"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"documents","level":3,"operations":{"read":"documents.read","write":"documents.write","suggest":"documents.suggest","manage":"documents.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_documents"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_documents"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
 -- @bsb-block-data documents
@@ -1787,7 +1831,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
 -- @bsb-block documents@1 managed
--- @bsb-hash sha256:e52d4c8d008834f77fa27a19522d4ab85219da124738477ae7e170c866583fce
+-- @bsb-hash sha256:62d741777085e506ab90037cd44eb8e66796e1a4610e8090e24b5aec3da3e1c9
 -- Yjs documents attached to any subject: an update log, a compacted snapshot, a private realtime topic per document for updates and presence, suggestions that editors accept into the log, and named versions through the versions module.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2314,6 +2358,19 @@ create trigger bsb_updated_at before update on "better_supabase"."documents"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What documents declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_documents"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"documents","level":3,"operations":{"read":"documents.read","write":"documents.write","suggest":"documents.suggest","manage":"documents.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_documents"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_documents"() to service_role;
+
 -- blocks.documents.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -2430,7 +2487,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
 -- @bsb-block documents@1 managed
--- @bsb-hash sha256:655f4eaca65ccc741ec10def1f81d5e4ad69ae74b511e4b8bf03e46ab8bb4e59
+-- @bsb-hash sha256:78f893f27efe0a16d19d35b015bd514f33e8d521dfbd82992323e20f90b87537
 -- Yjs documents attached to any subject: an update log, a compacted snapshot, a private realtime topic per document for updates and presence, suggestions that editors accept into the log, and named versions through the versions module.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2953,6 +3010,19 @@ create trigger bsb_updated_at before update on "better_supabase"."documents"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What documents declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_documents"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"documents","level":3,"operations":{"read":"documents.read","write":"documents.write","suggest":"documents.suggest","manage":"documents.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_documents"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_documents"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
 -- @bsb-block-data documents
@@ -2970,7 +3040,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
 -- @bsb-block documents@1 managed
--- @bsb-hash sha256:cd7e180d839b7d5d387de180fb0d1dc20103725aa5d681248010859f78dad98e
+-- @bsb-hash sha256:dbd6898c14dc77164516d9995b0a21facb2951539deee625b25a1d0b4252434d
 -- Yjs documents attached to any subject: an update log, a compacted snapshot, a private realtime topic per document for updates and presence, suggestions that editors accept into the log, and named versions through the versions module.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3496,6 +3566,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."documents" as restri
 create trigger bsb_updated_at before update on "better_supabase"."documents"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What documents declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_documents"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"documents","level":3,"operations":{"read":"documents.read","write":"documents.write","suggest":"documents.suggest","manage":"documents.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_documents"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_documents"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_079_documents.sql
 -- better-supabase module: documents

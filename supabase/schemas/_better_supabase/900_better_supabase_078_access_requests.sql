@@ -1,6 +1,6 @@
 -- better-supabase module: access-requests
 -- @bsb-block access-requests@1 managed
--- @bsb-hash sha256:d2d942f7657a0c5d638cc07803e9ce99c2b72e33ee082c99c916fb6fe7ab9204
+-- @bsb-hash sha256:6b7649bdc334d30be74d947436ebb2349be7a0dd1134c5b13efc4e7ece8895e6
 -- Members ask for a role or for access to one record, for a set time if they like. The request goes through approvals; the final approval grants it, and the grant ends early on request or when it expires. Emergency access opens a record at once and waits for a review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1017,6 +1017,25 @@ create policy bsb_tenant_scope_delete on "better_supabase"."access_requests"
   for delete
   to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What access-requests declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_access_requests"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"access-requests","level":4,"operations":{"read":"access_requests.read","create":"access_requests.create","manage":"access_requests.manage","emergency":"access_requests.emergency","review":"access_requests.review"},"tables":[
+  {"name":"better_supabase.access_requests","table":"\"better_supabase\".\"access_requests\"","user":"user_id","tenant":"tenant_id","restore":false,"record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_access_requests"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_access_requests"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

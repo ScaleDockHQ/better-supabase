@@ -669,10 +669,12 @@ describe("the Next.js example's first-load JavaScript", () => {
   // grew `./blocks/permissions`, which the proxy reads `permissionMatches`
   // from; 730.5 KB with supabase-js 2.120.1, whose client is one module this
   // repository can't trim; 731.1 KB after the generation checks that keep a
-  // forgotten session or a purged JWKS fetch from writing the cache back) and
-  // a schema or block import pulling back in trips it.
+  // forgotten session or a purged JWKS fetch from writing the cache back; 733.4
+  // KB since the routes load one contract: Turbopack then shares the `result`
+  // chunk with the proxy, which imports none of it) and a schema or block import
+  // pulling back in trips it.
   it.skipIf(UPDATE)(
-    "keeps the proxy under 732 KB",
+    "keeps the proxy under 734 KB",
     async () => {
       const source = await readFile(
         join(NEXT, "server/middleware.js"),
@@ -685,7 +687,7 @@ describe("the Next.js example's first-load JavaScript", () => {
         ),
       );
 
-      expect((await serverSize(chunks)).raw).toBeLessThan(732_000);
+      expect((await serverSize(chunks)).raw).toBeLessThan(734_000);
     },
     120_000,
   );

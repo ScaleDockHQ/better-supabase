@@ -1,6 +1,6 @@
 -- better-supabase module: push
 -- @bsb-block push@3 managed
--- @bsb-hash sha256:cf4a208989cd78e5e6c897be39f6d51ee52bcc48b1d9c98ba2e5aa5ff972398b
+-- @bsb-hash sha256:1011e53bf5f15ca83a1c12a64ca0fa01e35d5e6bc8ec0e3b5dba6a3f87d4adad
 -- The push tokens of each user's devices (Expo, FCM, APNs or Web Push) with RLS, behind register_push_device and unregister_push_device for the user and push_tokens_for and prune_push_tokens for the service role. With notifications, push_tickets keeps Expo's tickets per delivery for the receipt check. better-supabase/blocks/push registers Expo devices and sends through the Expo Push API.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -446,6 +446,23 @@ revoke execute
   from public, anon, authenticated;
 
 grant execute on function "better_supabase"."complete_push_receipts"(jsonb) to service_role;
+
+-- What push declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_push"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"push","level":0,"tables":[
+  {"name":"better_supabase.push_devices","table":"\"better_supabase\".\"push_devices\"","user":"user_id"}
+]}'::jsonb
+$$;
+
+revoke execute on function better_supabase."block_manifest_push"() from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_push"() to service_role;
 
 -- blocks.push.api: entry points for the Data API.
 create schema if not exists "api";

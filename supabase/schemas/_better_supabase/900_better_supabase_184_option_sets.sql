@@ -1,6 +1,6 @@
 -- better-supabase module: option-sets
 -- @bsb-block option-sets@1 managed
--- @bsb-hash sha256:dd81ba7c2428794be9e7b26f2bef491bae7e67773891c865a7c2660e739b6e88
+-- @bsb-hash sha256:5c580edf1e4286036befe35ff14199155eaec1378b3eaad6f85197c152b5bc2d
 -- Tenant-editable items for a field such as priority or severity: ordered items with a label, color, icon and a level written to the record's own column, replacement when an item is removed, and starter items per brand.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1075,6 +1075,26 @@ create trigger bsb_updated_at
   before update on "better_supabase"."option_set_items"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What option-sets declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_option_sets"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"option-sets","level":4,"operations":{"read":"option_sets.read","manage":"option_sets.manage"},"tables":[
+  {"name":"better_supabase.option_sets","table":"\"better_supabase\".\"option_sets\"","tenant":"tenant_id"},
+  {"name":"better_supabase.option_set_items","table":"\"better_supabase\".\"option_set_items\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_option_sets"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_option_sets"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

@@ -1,6 +1,6 @@
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:cfa3c9871efd228d41f7639246d9c7ec52ee06f1f26e514aff5f529663e749be
+-- @bsb-hash sha256:efaaef78cc5e20b827e0b824cb75b98530f5354e6901ce6c6d6f0da67c288465
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1842,6 +1842,27 @@ create trigger bsb_updated_at
   before update on "better_supabase"."expense_lines"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What expenses declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_expenses"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"expenses","level":4,"operations":{"read":"expenses.read","submit":"expenses.submit","approve":"expenses.approve","manage":"expenses.manage"},"tables":[
+  {"name":"better_supabase.expense_categories","table":"\"better_supabase\".\"expense_categories\"","tenant":"tenant_id"},
+  {"name":"better_supabase.expense_reports","table":"\"better_supabase\".\"expense_reports\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.expense_lines","table":"\"better_supabase\".\"expense_lines\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_expenses"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_expenses"() to service_role;
 
 create trigger "bsb_search_expense_report_index"
   after insert or delete on "better_supabase"."expense_reports"
