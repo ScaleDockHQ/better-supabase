@@ -18,6 +18,7 @@ import type {
 } from "../../core/entity-list.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
+import type { XmlParserModule } from "../../core/xml.ts";
 import type { CredentialRef } from "../../credentials/provider.ts";
 import type { FilterQuery } from "../../list/filter-query.ts";
 import type {
@@ -675,6 +676,8 @@ export interface Banking<
     iban?: string;
     /** Pages read before the sync stops with an error. Default 200. */
     maxPages?: number;
+    /** The `fast-xml-parser` module for camt.053 files in a bundled app. */
+    xmlParser?: XmlParserModule;
   }): AsyncResult<BankDeliverySync>;
   /** Reads a bank feed's transactions since a day and imports them. */
   syncFeed(input: {

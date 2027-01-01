@@ -1,6 +1,6 @@
 ---
-from: "0.131"
-to: "0.132"
+from: "0.132"
+to: "0.133"
 breaking:
   block-manifests: "A function under `sharedFunctions` can't call `operation_permission` or `data_lifecycle_credentials`."
   database-policies: "`db diff` stops on a change that widens access, and `gatePlan` needs `deltas`."
@@ -8,7 +8,7 @@ breaking:
 codemods: []
 ---
 
-# 0.131 to 0.132
+# 0.132 to 0.133
 
 ## block-manifests
 

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "storage": "sha256:edaf5fba0a58da106b0dc9717ff8c82c8a198bf836e417ecfee3a6b77918308e",
+  "storage": "sha256:02d8398fc03026b233d344fdec2eb3237bc4153014cba43442469ab00cc9d011",
   "objects": {
     "block access-requests": "4032307af3ab1800",
     "block accounting": "b0fcfba5d398f308",
@@ -98,7 +98,7 @@
     "block inspections": "3edda8fa2d98c574",
     "block inventory": "6630775b94acd54f",
     "block invitations": "0bac7b0fb091dd76",
-    "block invoices": "983adba7494579c8",
+    "block invoices": "e17f9069efc92eed",
     "block knowledge": "fb7a7fd3598a135b",
     "block lead-scoring": "8c7d5c359501cb97",
     "block leases": "2b8f485746f71a01",

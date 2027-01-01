@@ -120,10 +120,12 @@ declare
   v_first jsonb;
   v_second jsonb;
   v_changes jsonb;
+  v_since date := date_trunc('year', current_date);
+  v_until date := v_since + interval '1 year' - interval '1 day';
 begin
   ${SERVICE}
-  v_deal := (better_supabase.create_deal('${TENANT}', '{"name": "Acme", "closeOn": "2026-12-01", "amount": "5000", "currency": "EUR"}'::jsonb, null) ->> 'id')::uuid;
-  v_first := better_supabase.take_forecast_snapshot('${TENANT}', null, '2026-10-01', '2026-12-31', 'eur');
+  v_deal := (better_supabase.create_deal('${TENANT}', jsonb_build_object('name', 'Acme', 'closeOn', current_date, 'amount', '5000', 'currency', 'EUR'), null) ->> 'id')::uuid;
+  v_first := better_supabase.take_forecast_snapshot('${TENANT}', null, v_since, v_until, 'eur');
   if (v_first ->> 'dealCount')::integer <> 1 or v_first -> 'target' <> 'null'::jsonb then
     raise exception 'first %', v_first;
   end if;
@@ -131,7 +133,7 @@ begin
     raise exception 'outcome not copied';
   end if;
   perform better_supabase.close_deal(v_deal, 'won', null);
-  v_second := better_supabase.take_forecast_snapshot('${TENANT}', null, '2026-10-01', '2026-12-31', 'EUR');
+  v_second := better_supabase.take_forecast_snapshot('${TENANT}', null, v_since, v_until, 'EUR');
   v_changes := better_supabase.forecast_changes((v_first ->> 'id')::uuid, (v_second ->> 'id')::uuid);
   if v_changes -> 'deals' -> 0 ->> 'change' <> 'won' or v_changes -> 'deals' -> 0 -> 'after' ->> 'outcome' <> 'won' then
     raise exception 'changes %', v_changes;

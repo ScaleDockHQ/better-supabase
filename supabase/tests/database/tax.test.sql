@@ -5,7 +5,7 @@
 -- anything, and the Globex owner (…a3) sees none of it. Run with `supabase test db`.
 --
 -- Hand-computed expectations, in minor units, rounded once per line:
---   Rate history: VAT21 charges 2100 bps until 2026-12-31 and 2300 bps from 2027-01-01.
+--   Rate history: VAT21 charges 2100 bps until 2039-12-31 and 2300 bps from 2040-01-01.
 --     100000 added on top: 100000 * 2100 / 10000 = 21000, and * 2300 / 10000 = 23000.
 --   Margin scheme (type margin, prices include tax): price 121000, cost 80000, 2100 bps.
 --     margin = 121000 - 80000 = 41000; tax = round(41000 * 2100 / (10000 + 2100))
@@ -73,31 +73,31 @@ select throws_ok(
 );
 
 select better_supabase.upsert_tax_rate('00000000-0000-4000-8000-000000f10001',
-  (select id from ids where name = 'vat21'), 2300, date '2027-01-01');
+  (select id from ids where name = 'vat21'), 2300, date '2040-01-01');
 select is(
   (select jsonb_agg(jsonb_build_array(rate_bps, valid_to) order by valid_from) from better_supabase.tax_rates
    where tax_code_id = (select id from ids where name = 'vat21')),
-  '[[2100, "2026-12-31"], [2300, null]]'::jsonb,
+  '[[2100, "2039-12-31"], [2300, null]]'::jsonb,
   'a later rate ends the one before it the day before'
 );
-select is(better_supabase.tax_rate_on((select id from ids where name = 'vat21'), date '2026-12-31'), 2100,
+select is(better_supabase.tax_rate_on((select id from ids where name = 'vat21'), date '2039-12-31'), 2100,
   'the rate valid on the last day of the old rate is 21%');
-select is(better_supabase.tax_rate_on((select id from ids where name = 'vat21'), date '2027-01-01'), 2300,
+select is(better_supabase.tax_rate_on((select id from ids where name = 'vat21'), date '2040-01-01'), 2300,
   'the rate valid on the first day of the new rate is 23%');
 
 select is(
   (better_supabase.compute_document_tax(
     jsonb_build_array(jsonb_build_object('quantity', 1, 'unitAmount', 100000, 'taxCodeId', (select id from ids where name = 'vat21'))),
-    date '2026-12-31') ->> 'taxTotal'),
+    date '2039-12-31') ->> 'taxTotal'),
   '21000',
-  'a document dated 2026-12-31 is taxed at 21%: 100000 * 2100 / 10000'
+  'a document dated 2039-12-31 is taxed at 21%: 100000 * 2100 / 10000'
 );
 select is(
   (better_supabase.compute_document_tax(
     jsonb_build_array(jsonb_build_object('quantity', 1, 'unitAmount', 100000, 'taxCodeId', (select id from ids where name = 'vat21'))),
-    date '2027-01-01') ->> 'total'),
+    date '2040-01-01') ->> 'total'),
   '123000',
-  'a document dated 2027-01-01 is taxed at 23%: 100000 + 23000'
+  'a document dated 2040-01-01 is taxed at 23%: 100000 + 23000'
 );
 
 insert into ids values ('margin', (better_supabase.upsert_tax_code('00000000-0000-4000-8000-000000f10001',

@@ -525,7 +525,7 @@ begin
     insert into ${history} (${y("tenant")}, ${y("invoice")}, ${y("kind")}, ${y("level")}, ${y("balance")}${ctx.has("dunningHistory", "note") ? `, ${y("note")}` : ""})
     values (v_row.${i("tenant")}, v_row.${i("id")}, 'handed_over', v_row.${i("dunningLevel")}, ${h.balance("v_row")}${ctx.has("dunningHistory", "note") ? ", nullif(trim(hand_over_to_collection.note), '')" : ""});
     ${h.record("invoice.collection_started", "v_row", `, 'agencyPartyId', trim(hand_over_to_collection.agency_party_id), 'balance', ${h.balance("v_row")}::text, 'level', v_row.${i("dunningLevel")}`, true)}
-    v_result := v_result || ${h.row("v_row")};
+    v_result := v_result || jsonb_build_array(${h.row("v_row")});
   end loop;
   return v_result;
 end;
