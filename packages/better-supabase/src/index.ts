@@ -326,6 +326,10 @@ export type {
 
 export { SPEC_PINS } from "./core/spec-pins.ts";
 
+export { contractSchema } from "./schema/contract.ts";
+
+export type { Contract, ContractIdentity } from "./schema/contract.ts";
+
 export { defineSchema, defineTable, tableMeta } from "./schema/define.ts";
 
 export type { TableModule } from "./schema/define.ts";

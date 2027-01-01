@@ -265,6 +265,7 @@ export const BLOCK_ICONS = {
   tags: TagIcon,
   "state-machine": WaypointsIcon,
   "custom-fields": TextCursorInputIcon,
+  "database-signature": FingerprintIcon,
   "saved-views": BookmarkIcon,
   relations: NetworkIcon,
   "bulk-actions": ListChecksIcon,
@@ -413,6 +414,7 @@ export const BLOCK_ICONS = {
   numbering: HashIcon,
   rank: ArrowUpDownIcon,
   "rls-guard": ShieldIcon,
+  "database-policies": ScaleIcon,
   "field-encryption": FileLockIcon,
   // Added with the BS-N blocks
   subscriptions: RefreshCcwDotIcon,

@@ -1,6 +1,6 @@
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:7ce9fae8f45b8fdce3ce413c72ad19ef58424b5c22565f018615a6529bd6612d
+-- @bsb-hash sha256:8172fdaeb6b3261732a5b002c23cc251550540715bb311ed989e929e77d1bab9
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3270,6 +3270,31 @@ create trigger bsb_updated_at
   before update on "better_supabase"."subscriptions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What subscriptions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_subscriptions"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"subscriptions","level":5,"operations":{"read":"subscriptions.read","manage":"subscriptions.manage","collect":"subscriptions.collect"},"tables":[
+  {"name":"better_supabase.subscription_plans","table":"\"better_supabase\".\"subscription_plans\"","tenant":"tenant_id"},
+  {"name":"better_supabase.subscription_plan_prices","table":"\"better_supabase\".\"subscription_plan_prices\"","tenant":"tenant_id"},
+  {"name":"better_supabase.subscriptions","table":"\"better_supabase\".\"subscriptions\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.subscription_lines","table":"\"better_supabase\".\"subscription_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.subscription_periods","table":"\"better_supabase\".\"subscription_periods\"","tenant":"tenant_id"},
+  {"name":"better_supabase.subscription_events","table":"\"better_supabase\".\"subscription_events\"","tenant":"tenant_id"},
+  {"name":"better_supabase.subscription_changes","table":"\"better_supabase\".\"subscription_changes\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_subscriptions"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_subscriptions"() to service_role;
 
 create trigger "bsb_search_subscription_index"
   after insert or delete on "better_supabase"."subscriptions"

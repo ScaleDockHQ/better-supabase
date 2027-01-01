@@ -98,6 +98,8 @@
             "CLI.INVALID_INPUT",
             "CLI.DEPENDENCY_MISSING",
             "CLI.DATABASE_UNREACHABLE",
+            "CLI.POLICY_FORBIDS",
+            "CLI.POLICY_UNREADABLE",
             "CLI.SUPABASE_CLI_MISSING",
             "CLI.SUPABASE_CLI_FAILED",
             "CLI.SUPABASE_CLI_TOO_OLD",

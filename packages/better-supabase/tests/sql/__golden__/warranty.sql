@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@2 managed
--- @bsb-hash sha256:1269d77ab2bba6b40f5782fd04078389f048a075b911e9b11887b22edf914258
+-- @bsb-hash sha256:c09fda58042d14e022214d870b10b6444ed69d084a6bc92c7d21552a66067689
 -- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1280,6 +1280,19 @@ create trigger bsb_updated_at before update on "better_supabase"."warranty_claim
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What warranty declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_warranty"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"warranty","level":4,"operations":{"read":"warranty.read","write":"warranty.write","decide":"warranty.decide"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_warranty"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_warranty"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block-data warranty
@@ -1297,7 +1310,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@2 managed
--- @bsb-hash sha256:7b5704b508fd7981bbb2e435c4333dafc442f0eaa6814575b0f9074e7c0d0895
+-- @bsb-hash sha256:be4e120ede13c466174912b4dfd96a06f9c4452c0b83206f170cc78b8ed1833c
 -- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2576,6 +2589,24 @@ create trigger bsb_updated_at before update on "better_supabase"."warranty_claim
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What warranty declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_warranty"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"warranty","level":4,"operations":{"read":"warranty.read","write":"warranty.write","decide":"warranty.decide"},"tables":[
+  {"name":"better_supabase.warranty_claims","table":"\"better_supabase\".\"warranty_claims\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.warranty_claim_lines","table":"\"better_supabase\".\"warranty_claim_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.warranty_claim_feedback","table":"\"better_supabase\".\"warranty_claim_feedback\"","user":"recorded_by","tenant":"tenant_id"},
+  {"name":"better_supabase.warranty_claim_credits","table":"\"better_supabase\".\"warranty_claim_credits\"","user":"created_by","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_warranty"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_warranty"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.warranty_claims deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"warranty_claim","event_prefix":"warranty_claim"}');
 
@@ -2596,7 +2627,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@2 managed
--- @bsb-hash sha256:3d48a4aa6181f4605ddde62cd324673d2d0dc264b0d1b2612f8287b690177384
+-- @bsb-hash sha256:180a42f9e57bd98f2efe6916d0db5132d93f5cb219159789beba4a6e54ede014
 -- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3880,6 +3911,19 @@ create trigger bsb_updated_at before update on "app_private"."warranty_claims"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What warranty declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_warranty"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"warranty","level":4,"operations":{"read":"warranty.read","write":"warranty.write","decide":"warranty.decide"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_warranty"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_warranty"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block-data warranty
@@ -3897,7 +3941,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@2 managed
--- @bsb-hash sha256:ba23e7c01d998e389bec94dd181ec3be3b42f789cb1600632ec122d6cf1cc50f
+-- @bsb-hash sha256:4b1fef4c57630c2f4ce63b927ccc668e1f8491062c4bc4f2dd7de7f63ed53df0
 -- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5176,6 +5220,19 @@ create trigger bsb_updated_at before update on "better_supabase"."warranty_claim
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What warranty declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_warranty"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"warranty","level":4,"operations":{"read":"warranty.read","write":"warranty.write","decide":"warranty.decide"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_warranty"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_warranty"() to service_role;
+
 -- blocks.warranty.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5290,7 +5347,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@2 managed
--- @bsb-hash sha256:d90a97c04d346a4cbb91f2390738294e0a58b53332bff4708d5774d91162751c
+-- @bsb-hash sha256:a7077c69ea41df951a19a80bb7a9aacf3b5dc596522a5dcebd814b2e16bb2d41
 -- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6554,6 +6611,19 @@ create trigger bsb_updated_at before update on "better_supabase"."warranty_claim
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What warranty declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_warranty"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"warranty","level":4,"operations":{"read":"warranty.read","write":"warranty.write","decide":"warranty.decide"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_warranty"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_warranty"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block-data warranty
@@ -6571,7 +6641,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@2 managed
--- @bsb-hash sha256:c21f5fbe21dfd02ba51c66e8b4e6a82b425e7749b8570aa95fb1ece2ae0549e3
+-- @bsb-hash sha256:9af90a2690335c2ff54408657d26a5016c8da35f8e1cf29c9cd79dba48435596
 -- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7849,6 +7919,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claim_credi
 create trigger bsb_updated_at before update on "better_supabase"."warranty_claims"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What warranty declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_warranty"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"warranty","level":4,"operations":{"read":"warranty.read","write":"warranty.write","decide":"warranty.decide"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_warranty"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_warranty"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty

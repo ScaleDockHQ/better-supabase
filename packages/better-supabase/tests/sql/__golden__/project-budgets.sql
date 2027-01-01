@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
--- @bsb-hash sha256:30f086e8e46668b9d962ca55abd42c2c34c81ccc2320362a9715ae14a282a694
+-- @bsb-hash sha256:5fa9460c152b9bf5ed4c1737d8f4a84391655cd8cd4371f25a5b9dd090244601
 -- Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1022,6 +1022,19 @@ create trigger bsb_updated_at before update on "better_supabase"."project_billin
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What project-budgets declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_project_budgets"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"project-budgets","level":6,"operations":{"read":"project_budgets.read","manage":"project_budgets.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_project_budgets"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_project_budgets"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block-data project-budgets
@@ -1039,7 +1052,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
--- @bsb-hash sha256:564569d280166134c622a97002270c5adbad44eb8c2a559bff8679cead80dfce
+-- @bsb-hash sha256:9ce17edc3a5fca3e23e842aa1164c8946d76ed87634feb407573bc252e026e1a
 -- Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2130,6 +2143,25 @@ create trigger bsb_updated_at before update on "better_supabase"."project_billin
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What project-budgets declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_project_budgets"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"project-budgets","level":6,"operations":{"read":"project_budgets.read","manage":"project_budgets.manage"},"tables":[
+  {"name":"better_supabase.project_budgets","table":"\"better_supabase\".\"project_budgets\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.project_billing_methods","table":"\"better_supabase\".\"project_billing_methods\"","tenant":"tenant_id"},
+  {"name":"better_supabase.project_phase_fees","table":"\"better_supabase\".\"project_phase_fees\"","tenant":"tenant_id"},
+  {"name":"better_supabase.project_change_orders","table":"\"better_supabase\".\"project_change_orders\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.project_budget_lines","table":"\"better_supabase\".\"project_budget_lines\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_project_budgets"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_project_budgets"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.project_budgets deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"project_budget","event_prefix":"project_budget"}');
 
@@ -2150,7 +2182,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
--- @bsb-hash sha256:ef9cedfd2087bdd968fd0e7e0cf1820ea70205af32cf6a4b046a279f82d017b9
+-- @bsb-hash sha256:592994d1f60cc34f8e10d9f64c4cbba5c7a24d81318734df8c25ef5fe2aa2f06
 -- Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3176,6 +3208,19 @@ create trigger bsb_updated_at before update on "app_private"."project_billing_me
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What project-budgets declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_project_budgets"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"project-budgets","level":6,"operations":{"read":"project_budgets.read","manage":"project_budgets.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_project_budgets"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_project_budgets"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block-data project-budgets
@@ -3193,7 +3238,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
--- @bsb-hash sha256:84e82183f1c61ceed3d405d7b58c407f4160d6e8cecc92283e9fab3ea11007f9
+-- @bsb-hash sha256:5a798a64f7e52794a4b5bf819dd480f7019680ef5973f0e011de4afb723fac6f
 -- Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4214,6 +4259,19 @@ create trigger bsb_updated_at before update on "better_supabase"."project_billin
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What project-budgets declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_project_budgets"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"project-budgets","level":6,"operations":{"read":"project_budgets.read","manage":"project_budgets.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_project_budgets"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_project_budgets"() to service_role;
+
 -- blocks.project-budgets.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -4369,7 +4427,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
--- @bsb-hash sha256:2175b5ea303e1061364d18fdef7dc0b0c7530c20adbb632f282060bfbc3c5339
+-- @bsb-hash sha256:9aaeabc24ce1a6fb42c3dc3f15f14df3b04cd11c014093e6b3903db629b40918
 -- Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5375,6 +5433,19 @@ create trigger bsb_updated_at before update on "better_supabase"."project_billin
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What project-budgets declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_project_budgets"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"project-budgets","level":6,"operations":{"read":"project_budgets.read","manage":"project_budgets.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_project_budgets"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_project_budgets"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block-data project-budgets
@@ -5392,7 +5463,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
--- @bsb-hash sha256:817a546c1aeac3daf28b53fcc3e2c61d287a0769c7028f78f6d9107640cd5c3c
+-- @bsb-hash sha256:74ea7c1fee72d2ae155632ac9a7ef535ad42f20158ccacfe134afa91eaf5e8f4
 -- Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6412,6 +6483,19 @@ create trigger bsb_updated_at before update on "better_supabase"."project_budget
 create trigger bsb_updated_at before update on "better_supabase"."project_billing_methods"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What project-budgets declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_project_budgets"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"project-budgets","level":6,"operations":{"read":"project_budgets.read","manage":"project_budgets.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_project_budgets"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_project_budgets"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets

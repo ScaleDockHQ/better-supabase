@@ -1,0 +1,86 @@
+---
+title: Database policies
+description: A row in the database that says how it may change, and event triggers that refuse forbidden changes from any client.
+---
+
+`database-policies` adds one table, `better_supabase.database_policies`, with at
+most one row: whether the database takes migrations only or direct changes too,
+and whether a change may lose data or widen access. Every better-supabase
+command that changes a database reads the row first. See
+[Protect a production database](/docs/guides/protect-production) for the whole
+setup.
+
+```bash
+better-supabase add database-policies
+better-supabase db policy set --change migrate --data-loss forbidden --access-widening consent
+```
+
+| Column            | Values                                | Without a row |
+| ----------------- | ------------------------------------- | ------------- |
+| `change`          | `migrate`, `reconcile`, or both       | both          |
+| `data_loss`       | `forbidden`, `consent` or `permitted` | `consent`     |
+| `access_widening` | `forbidden`, `consent` or `permitted` | `consent`     |
+| `created_at`      | when a policy was first set           |               |
+| `updated_at`      | when the row was last set             |               |
+| `updated_by`      | the login role that set it            |               |
+
+A database without the table, or with an empty one, behaves as it did before the
+block. The table has row level security on and no grants, so `anon`,
+`authenticated` and `service_role` can't read or write it. The row is data, not
+schema: a schema diff never reports it.
+
+## Refuse changes from raw SQL
+
+The table alone binds only better-supabase. Set `enforce` to add four event
+triggers, which refuse a forbidden change from `supabase db push`, `psql`, the
+dashboard's SQL editor or any other client:
+
+```ts title="better-supabase.config.ts"
+export default defineConfig({
+  blocks: [{ block: "database-policies", options: { enforce: true } }],
+});
+```
+
+Run `better-supabase upgrade`, write the migration with `better-supabase db
+diff`, then run `better-supabase add --adopt`, whose data migration repeats the
+triggers. The triggers do nothing until a level is `forbidden`. A refused
+statement fails with SQLSTATE `42501` and one of these hints:
+
+| Hint                              | Refused                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_POLICY_DATA_LOSS`       | Dropping a table, a materialized view, a column or a composite type attribute, also through `drop schema` or `cascade`; a column type change that may not keep every value                                                                                                                                                                                                                                                                        |
+| `DATABASE_POLICY_ACCESS_WIDENING` | Turning row level security or `force` off; dropping a policy; creating or loosening a permissive policy; changing a restrictive one; a grant on a table, column, view, function or schema to `anon`, `authenticated` or `PUBLIC`; default privileges for them; a view that stops being `security_invoker`, or a new view or materialized view they can select from that reads past row level security; a function that becomes `security definer` |
+
+These keep working while both levels are `forbidden`: adding tables, columns,
+indexes and restrictive policies; the policies and grants of a table in the
+migration that creates it; revokes; widening a number (`integer` to `bigint`);
+temporary tables; creating, updating and dropping extensions; the monthly
+partitions a block drops when their retention ends; and every migration
+Supabase's own services run on `auth`, `storage`, `realtime` and the other
+schemas they own.
+
+Two ordinary changes need care. A `revoke select on t` followed by
+`grant select (a) on t` narrows, but the second statement alone widens, so the
+trigger refuses it. A policy whose expression changes counts as loosened, because
+Postgres can't say which of two expressions admits fewer rows.
+
+## What the triggers can't see
+
+The triggers stop mistakes, not an attacker who holds the owner's password.
+
+- `truncate` and `delete` fire no event trigger, and neither does
+  `drop database`, `create role`, `alter role` or `grant role to role`.
+- The owner of the table (`postgres` on Supabase) can change the row, drop or
+  disable the triggers, or `set session_replication_role = replica`, which turns
+  them off for the session.
+- A superuser and Supabase's service logins (`supabase_admin`,
+  `supabase_auth_admin` and the others) are not held to the policy. On Supabase
+  an event trigger that `postgres` owns doesn't fire for `supabase_admin`.
+- The body of a view or function is not judged: a `security definer` function
+  that returns more rows after `create or replace` passes. So does a new
+  `security definer` function; revoke `execute` from `PUBLIC` in the migration that creates it.
+- Moving an object to another schema with `set schema` passes.
+
+While a level is `forbidden`, a schema change takes longer, because the triggers
+compare the catalog before and after it: a `grant` took about 270 ms on a schema
+with 6,500 relations, the other statements 4 to 75 ms.

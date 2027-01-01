@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:73e44773d8bb292c6f03865b87afa6f4d0409d0e8c666134597335c38e8ee69c
+-- @bsb-hash sha256:7a7b07ffc594a3b8e9361eff0cc8e417b259cfd9cfef4bdc000f47f7465209df
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -984,6 +984,19 @@ create trigger bsb_updated_at before update on "better_supabase"."leases"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What leases declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_leases"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"leases","level":4,"operations":{"read":"leases.read","manage":"leases.manage","maintain":"leases.maintain"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_leases"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_leases"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block-data leases
@@ -1001,7 +1014,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:27a99c3b386434ff35c14bd008399588efb427f124a18a99d173211b57ed990e
+-- @bsb-hash sha256:295521532a8ea65f397016eda8b1948ef7e7f2aa6e8cc493231355cf75eea92c
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2101,6 +2114,25 @@ create trigger bsb_updated_at before update on "better_supabase"."leases"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What leases declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_leases"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"leases","level":4,"operations":{"read":"leases.read","manage":"leases.manage","maintain":"leases.maintain"},"tables":[
+  {"name":"better_supabase.leases","table":"\"better_supabase\".\"leases\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.lease_charges","table":"\"better_supabase\".\"lease_charges\"","tenant":"tenant_id"},
+  {"name":"better_supabase.lease_indexations","table":"\"better_supabase\".\"lease_indexations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.lease_parties","table":"\"better_supabase\".\"lease_parties\"","tenant":"tenant_id"},
+  {"name":"better_supabase.lease_rent_free_periods","table":"\"better_supabase\".\"lease_rent_free_periods\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_leases"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_leases"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.leases deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"lease","event_prefix":"lease"}');
 
@@ -2121,7 +2153,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:21dd5f30ca548d9f3e4e15c4a8b471b728b9720b5f59dba80c263f7175599153
+-- @bsb-hash sha256:4effe655b699102972e1a3b99ad08c1279497453bd47d74092972f3741a40dd5
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3109,6 +3141,19 @@ create trigger bsb_updated_at before update on "app_private"."leases"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What leases declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_leases"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"leases","level":4,"operations":{"read":"leases.read","manage":"leases.manage","maintain":"leases.maintain"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_leases"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_leases"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block-data leases
@@ -3126,7 +3171,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:0c9694081eab69078970e0a00f270827b3ac09aaef0641909c510eda2eeb3816
+-- @bsb-hash sha256:522ee0c37e76a6398f3e6ebe74fd53e779766e98b89298382ab5c8f5184440ec
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4109,6 +4154,19 @@ create trigger bsb_updated_at before update on "better_supabase"."leases"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What leases declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_leases"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"leases","level":4,"operations":{"read":"leases.read","manage":"leases.manage","maintain":"leases.maintain"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_leases"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_leases"() to service_role;
+
 -- blocks.leases.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -4232,7 +4290,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:21cccf43e944f97e12ea9047b0ac7961b6494db2327a93adacca4aa7842070d4
+-- @bsb-hash sha256:53b770e6bd49330af13e659991491ed0b36e2ba4890d23b62da3cb0763a6d283
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5206,6 +5264,19 @@ create trigger bsb_updated_at before update on "better_supabase"."leases"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What leases declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_leases"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"leases","level":4,"operations":{"read":"leases.read","manage":"leases.manage","maintain":"leases.maintain"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_leases"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_leases"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block-data leases
@@ -5223,7 +5294,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:887b58aeaea8431fe5bc5d12545f07dad60f915c0dd1bef2e0e54bac1684f646
+-- @bsb-hash sha256:fb1515275d6f831b3f4906fe342d161c65309e6bde86446b6c4aacb4fcb131b3
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6205,6 +6276,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."lease_charges" as re
 create trigger bsb_updated_at before update on "better_supabase"."leases"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What leases declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_leases"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"leases","level":4,"operations":{"read":"leases.read","manage":"leases.manage","maintain":"leases.maintain"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_leases"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_leases"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_120_leases.sql
 -- better-supabase module: leases

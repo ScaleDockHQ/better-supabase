@@ -1,6 +1,6 @@
 -- better-supabase module: organizations
 -- @bsb-block organizations@2 managed
--- @bsb-hash sha256:47b8bd6d879566b08cee59cc598a557fbf752a98dd77ae67ef5f9cedee552cde
+-- @bsb-hash sha256:ecc7d8dbbfabd373ab0d4a6a1f7c14203c2b4ef78c34669903f0f429d580ddfc
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1751,6 +1751,26 @@ create trigger bsb_updated_at
   before update on "better_supabase"."organization_payment_accounts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What organizations declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_organizations"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"organizations","level":3,"operations":{"update":"organization.update","delete":"organization.delete","listMembers":"members.read","removeMember":"members.remove","suspendMember":"members.remove","updateRole":"members.update_role","transferOwnership":"organization.transfer_ownership"},"tables":[
+  {"name":"better_supabase.organization_profiles","table":"\"better_supabase\".\"organization_profiles\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.organization_payment_accounts","table":"\"better_supabase\".\"organization_payment_accounts\"","tenant":"tenant_id","restore":false}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_organizations"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_organizations"() to service_role;
 
 -- blocks.organizations.api: entry points for the Data API.
 create schema if not exists "api";

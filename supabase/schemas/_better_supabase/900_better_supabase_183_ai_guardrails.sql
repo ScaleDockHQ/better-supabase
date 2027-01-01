@@ -1,6 +1,6 @@
 -- better-supabase module: ai-guardrails
 -- @bsb-block ai-guardrails@2 managed
--- @bsb-hash sha256:e8cea7768a7083716ba07df6946cc0c1b7d68b093edef1abc4dbf29523ab652d
+-- @bsb-hash sha256:d0e3a714d8327743aff1fcfd01ef1f48c965f4b47241aca5be3afcfbba141ddf
 -- Policies per agent for the input, output, tool_input, tool_output and retrieval stages (prompt-injection heuristics, PII redaction, topic deny lists, a tool depth limit) and a decision log of allow, flag, redact and block outcomes kept 180 days by default; a blocked check records guardrail.blocked. Only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -820,6 +820,26 @@ create trigger bsb_updated_at
   before update on "better_supabase"."guardrail_policies"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What ai-guardrails declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_ai_guardrails"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"ai-guardrails","level":0,"tables":[
+  {"name":"better_supabase.guardrail_policies","table":"\"better_supabase\".\"guardrail_policies\"","tenant":"tenant_id"},
+  {"name":"better_supabase.guardrail_decisions","table":"\"better_supabase\".\"guardrail_decisions\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_ai_guardrails"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_ai_guardrails"() to service_role;
 
 -- blocks.ai-guardrails.api: entry points for the Data API.
 create schema if not exists "api";

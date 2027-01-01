@@ -1,6 +1,6 @@
 -- better-supabase module: inspections
 -- @bsb-block inspections@1 managed
--- @bsb-hash sha256:b04958ec6857fda712e448240a27be722fb811111de34fa1e00c10f84e4630d6
+-- @bsb-hash sha256:d31f64593fe720c4c9aadc3b67634e60525e6e99d1de9b9b80312f4028f21899
 -- Audit programmes, inspections numbered AUD-2026-001 with a team and a checklist form, findings typed as nonconformities, observations or opportunities, and cases opened from nonconformities before an inspection closes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2176,6 +2176,28 @@ create trigger bsb_updated_at
   before update on "better_supabase"."inspection_findings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What inspections declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_inspections"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"inspections","level":4,"operations":{"read":"inspections.read","write":"inspections.write","manage":"inspections.manage"},"tables":[
+  {"name":"better_supabase.inspection_programs","table":"\"better_supabase\".\"inspection_programs\"","tenant":"tenant_id"},
+  {"name":"better_supabase.inspections","table":"\"better_supabase\".\"inspections\"","tenant":"tenant_id"},
+  {"name":"better_supabase.inspection_members","table":"\"better_supabase\".\"inspection_members\"","user":"user_id","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.inspection_findings","table":"\"better_supabase\".\"inspection_findings\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_inspections"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_inspections"() to service_role;
 
 create trigger "bsb_search_inspection_index"
   after insert or delete on "better_supabase"."inspections"

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@2 managed
--- @bsb-hash sha256:3fb569a840b05e495f622fd56fd69c79cc9a387b919f9ffacb640cfb643fc9be
+-- @bsb-hash sha256:67aff98a853d1499cd39835e6d579910f2c74749d23937a6ff3e7f2f77ea3cdd
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -805,6 +805,19 @@ create trigger bsb_updated_at before update on "better_supabase"."sla_calendars"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What sla declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_sla"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"sla","level":4,"operations":{"read":"sla.read","manage":"sla.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_sla"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_sla"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block-data sla
@@ -822,7 +835,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@2 managed
--- @bsb-hash sha256:5231ffc132f743d816c7acef42c0f76786b2e27342883113ce5e3fe64ab9cb0a
+-- @bsb-hash sha256:b2c161369661fe780b70c537e5999bad9c9f8a6479b9e776e9e7a7db46bde03b
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1714,6 +1727,24 @@ create trigger bsb_updated_at before update on "better_supabase"."sla_calendars"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What sla declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_sla"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"sla","level":4,"operations":{"read":"sla.read","manage":"sla.manage"},"tables":[
+  {"name":"better_supabase.sla_policies","table":"\"better_supabase\".\"sla_policies\"","tenant":"tenant_id"},
+  {"name":"better_supabase.sla_calendars","table":"\"better_supabase\".\"sla_calendars\"","tenant":"tenant_id"},
+  {"name":"better_supabase.sla_escalations","table":"\"better_supabase\".\"sla_escalations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.sla_clocks","table":"\"better_supabase\".\"sla_clocks\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_sla"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_sla"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.sla_policies deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"sla_policy","event_prefix":"sla_policy","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.sla_calendars deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"sla_calendar","event_prefix":"sla_calendar"}');
@@ -1735,7 +1766,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@2 managed
--- @bsb-hash sha256:cd9cc5bb49255d60dce10721f37fa492301f5d29c822fe774723324376c71d53
+-- @bsb-hash sha256:65a9e7828b884216723e4f215a93d22e4dc8ae392e85edeb65e85086a85a9996
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2544,6 +2575,19 @@ create trigger bsb_updated_at before update on "app_private"."sla_calendars"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What sla declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_sla"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"sla","level":4,"operations":{"read":"sla.read","manage":"sla.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_sla"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_sla"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block-data sla
@@ -2561,7 +2605,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@2 managed
--- @bsb-hash sha256:fcb1f59f7ae036e5d3606fd81073f5283d38bc6daaf53d2352ab1babd0d4c428
+-- @bsb-hash sha256:a70f8e781ac2b8d222ec6572497223e88c24875f0f53087694c7c75ba7a09e18
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3365,6 +3409,19 @@ create trigger bsb_updated_at before update on "better_supabase"."sla_calendars"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What sla declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_sla"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"sla","level":4,"operations":{"read":"sla.read","manage":"sla.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_sla"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_sla"() to service_role;
+
 -- blocks.sla.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -3493,7 +3550,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@2 managed
--- @bsb-hash sha256:605e95603ea57acdef030d34406f7b16e1214e3bc2b041e3b7409a2186b8ff7e
+-- @bsb-hash sha256:f9f2d0b16cbdddc3d2d9630bc1d1bfe3b6dbb4f62381a1560bf22fe05aefd445
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4292,6 +4349,19 @@ create trigger bsb_updated_at before update on "better_supabase"."sla_calendars"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What sla declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_sla"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"sla","level":4,"operations":{"read":"sla.read","manage":"sla.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_sla"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_sla"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block-data sla
@@ -4309,7 +4379,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@2 managed
--- @bsb-hash sha256:9f48a4229c7628ebd633571f3fb05018f0293dbdf517c034547c997de0addbbc
+-- @bsb-hash sha256:1c376e0969420c456e506022b2639df56aac818a3cf463f5b05d623c7924d9e1
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5112,6 +5182,19 @@ create trigger bsb_updated_at before update on "better_supabase"."sla_policies"
 create trigger bsb_updated_at before update on "better_supabase"."sla_calendars"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What sla declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_sla"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"sla","level":4,"operations":{"read":"sla.read","manage":"sla.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_sla"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_sla"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_099_sla.sql
 -- better-supabase module: sla

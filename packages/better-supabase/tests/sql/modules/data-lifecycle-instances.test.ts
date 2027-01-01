@@ -1,44 +1,68 @@
 import { describe, expect, it } from "vitest";
 
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
+import type { BlockSqlLayout } from "../../../src/sql/module-types.ts";
 
 import {
   blocksByName,
   resolveInstances,
 } from "../../../src/config/instances.ts";
 import { renderBlocks } from "../../../src/sql/render.ts";
+import { lifecycleRows } from "../../fixtures/lifecycle-rows.ts";
 
-/** The SQL of every installed module, or of `module` alone. */
-function sqlOf(
+/** The blocks to install and the layout they render with. */
+function installOf(
   blocks: AnyBlocksConfig,
-  module?: string,
   ownTables: Readonly<Record<string, string>> = {},
-): string {
+): readonly [readonly string[], BlockSqlLayout] {
   const instances = resolveInstances(blocks);
 
   const names = [
     ...new Set(Object.values(instances).map((instance) => instance.block)),
   ];
 
-  return renderBlocks(names, {
-    modules: blocksByName(instances),
-    instances,
-    ownTables,
-  })
+  return [names, { modules: blocksByName(instances), instances, ownTables }];
+}
+
+/** The SQL of every installed module, or of `module` alone. */
+const sqlOf = (
+  blocks: AnyBlocksConfig,
+  module?: string,
+  ownTables?: Readonly<Record<string, string>>,
+): string =>
+  renderBlocks(...installOf(blocks, ownTables))
     .filter((file) => file.kind !== "test")
     .filter((file) => module === undefined || file.module === module)
     .map((file) => file.contents)
     .join("\n");
-}
 
 const lifecycleOf = (blocks: AnyBlocksConfig): string =>
   sqlOf({ "data-lifecycle": {}, ...blocks }, "data-lifecycle");
 
-/** The table names `data_lifecycle_tables()` lists for an organization. */
-const listed = (sql: string): readonly string[] =>
-  [...sql.matchAll(/\('organization', 'better_supabase\.([^']+)', /g)].map(
-    ([, name = ""]) => name,
+/**
+ * What `data_lifecycle_tables()` returns for an organization, as
+ * `schema.table.column` and what is special about the table.
+ */
+async function rowsOf(
+  blocks: AnyBlocksConfig,
+  ownTables?: Readonly<Record<string, string>>,
+): Promise<readonly string[]> {
+  const rows = await lifecycleRows(
+    ...installOf({ "data-lifecycle": {}, ...blocks }, ownTables),
   );
+
+  return rows
+    .filter((row) => row.startsWith("organization "))
+    .map((row) => row.slice("organization ".length));
+}
+
+/** The names of its tables in the `better_supabase` schema. */
+const listed = async (blocks: AnyBlocksConfig): Promise<readonly string[]> =>
+  (await rowsOf(blocks)).flatMap((row) => {
+    const [, schema, table] = /^([^.]+)\.([^.]+)\./.exec(row) ?? [];
+
+    return schema === "better_supabase" && table !== undefined ? [table] : [];
+  });
 
 const FACILITIES = {
   block: "tasks",
@@ -46,8 +70,8 @@ const FACILITIES = {
 };
 
 describe("data-lifecycle over block instances", () => {
-  it("lists the tables of every instance under their own names", () => {
-    const tables = listed(lifecycleOf({ tasks: {}, facilities: FACILITIES }));
+  it("lists the tables of every instance under their own names", async () => {
+    const tables = await listed({ tasks: {}, facilities: FACILITIES });
 
     expect(tables).toEqual(
       expect.arrayContaining([
@@ -61,21 +85,19 @@ describe("data-lifecycle over block instances", () => {
     expect(new Set(tables).size).toBe(tables.length);
   });
 
-  it("lists only the renamed instance of a block installed once", () => {
-    const tables = listed(lifecycleOf({ facilities: FACILITIES }));
+  it("lists only the renamed instance of a block installed once", async () => {
+    const tables = await listed({ facilities: FACILITIES });
 
     expect(tables).toContain("maintenance_requests");
     expect(tables).not.toContain("tasks");
   });
 
-  it("leaves out a table the instance maps to null", () => {
+  it("leaves out a table the instance maps to null", async () => {
     expect(
-      listed(
-        lifecycleOf({
-          tasks: {},
-          facilities: { ...FACILITIES, tables: { iterations: null } },
-        }),
-      ),
+      await listed({
+        tasks: {},
+        facilities: { ...FACILITIES, tables: { iterations: null } },
+      }),
     ).not.toContain("facilities_iterations");
   });
 
@@ -114,7 +136,7 @@ describe("data-lifecycle over block instances", () => {
 describe("tables behind an option", () => {
   const options = { custody: true, holds: true };
 
-  it("lists each one only with its option", () => {
+  it("lists each one only with its option", async () => {
     const names = [
       "asset_custody",
       "asset_holds",
@@ -122,29 +144,25 @@ describe("tables behind an option", () => {
       "stored_value_products",
     ];
 
-    const off = listed(
-      lifecycleOf({ assets: {}, catalog: {}, "stored-value": {} }),
-    );
+    const off = await listed({ assets: {}, catalog: {}, "stored-value": {} });
 
-    const on = listed(
-      lifecycleOf({
-        assets: { options },
-        catalog: { options: { listings: true } },
-        "stored-value": { options: { products: true } },
-      }),
-    );
+    const on = await listed({
+      assets: { options },
+      catalog: { options: { listings: true } },
+      "stored-value": { options: { products: true } },
+    });
 
     expect(names.filter((name) => off.includes(name))).toEqual([]);
     expect(names.filter((name) => !on.includes(name))).toEqual([]);
   });
 
-  it("keeps their table names when the app renames the asset", () => {
+  it("keeps their table names when the app renames the asset", async () => {
     const blocks = {
       "data-lifecycle": {},
       assets: { options, entities: { asset: "vehicle" } },
     };
 
-    expect(listed(sqlOf(blocks, "data-lifecycle"))).toEqual(
+    expect(await listed(blocks)).toEqual(
       expect.arrayContaining(["vehicles", "asset_custody", "asset_holds"]),
     );
     expect(sqlOf(blocks, "assets")).toContain(
@@ -152,7 +170,7 @@ describe("tables behind an option", () => {
     );
   });
 
-  it("reads the app's own table in their place", () => {
+  it("reads the app's own table in their place", async () => {
     const blocks = {
       "data-lifecycle": {},
       assets: { options, tables: { custody: "public.custody_log" } },
@@ -172,7 +190,7 @@ describe("tables behind an option", () => {
       "public.gift_cards": "app.sql",
     };
 
-    const lifecycle = sqlOf(blocks, "data-lifecycle", own);
+    const lifecycle = await rowsOf(blocks, own);
 
     for (const [module, table] of [
       ["assets", "custody_log"],
@@ -189,11 +207,11 @@ describe("tables behind an option", () => {
           `alter table "public"\\."${table}" add column if not exists "?tenant_id"?`,
         ),
       );
-      expect(lifecycle).toContain(`('organization', 'public.${table}', `);
+      expect(lifecycle).toContain(`public.${table}.tenant_id`);
     }
   });
 
-  it("prefixes them in another instance", () => {
+  it("prefixes them in another instance", async () => {
     const blocks = {
       "data-lifecycle": {},
       assets: { options },
@@ -204,7 +222,7 @@ describe("tables behind an option", () => {
       },
     };
 
-    expect(listed(sqlOf(blocks, "data-lifecycle"))).toEqual(
+    expect(await listed(blocks)).toEqual(
       expect.arrayContaining(["asset_holds", "fleet_asset_holds"]),
     );
     expect(sqlOf(blocks, "assets")).toContain(
@@ -212,7 +230,7 @@ describe("tables behind an option", () => {
     );
   });
 
-  it("follows the tenant column of the table they belong to", () => {
+  it("follows the tenant column of the table they belong to", async () => {
     const blocks = (custody?: string): AnyBlocksConfig => ({
       "data-lifecycle": {},
       assets: {
@@ -224,15 +242,14 @@ describe("tables behind an option", () => {
       },
     });
 
-    const entry = (column: string): string =>
-      `('organization', 'better_supabase.asset_custody', '"better_supabase"."asset_custody"', '${column}', true, `;
-
-    expect(sqlOf(blocks(), "data-lifecycle")).toContain(entry("org_id"));
+    expect(await rowsOf(blocks())).toContain(
+      "better_supabase.asset_custody.org_id",
+    );
     expect(sqlOf(blocks(), "assets")).toMatch(
       /create table "better_supabase"\."asset_custody" \(\s+id [^,]+,\s+"?org_id"? uuid not null/,
     );
-    expect(sqlOf(blocks("owner_org"), "data-lifecycle")).toContain(
-      entry("owner_org"),
+    expect(await rowsOf(blocks("owner_org"))).toContain(
+      "better_supabase.asset_custody.owner_org",
     );
   });
 });

@@ -1,6 +1,6 @@
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
--- @bsb-hash sha256:5b2b745de7a5e1260714e3bb6736adc79014e0f71e302c30163fce4f2d794164
+-- @bsb-hash sha256:33348b592b4ea08635e64ac9fe5b358fb09d3d0f3547748e62ba4b2b9f16e77a
 -- Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1674,6 +1674,27 @@ create trigger bsb_updated_at
   before update on "better_supabase"."value_wallets"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What stored-value declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_stored_value"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"stored-value","level":4,"operations":{"read":"stored_value.read","manage":"stored_value.manage","redeem":"stored_value.redeem"},"tables":[
+  {"name":"better_supabase.value_wallets","table":"\"better_supabase\".\"value_wallets\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.value_lots","table":"\"better_supabase\".\"value_lots\"","tenant":"tenant_id"},
+  {"name":"better_supabase.value_movements","table":"\"better_supabase\".\"value_movements\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_stored_value"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_stored_value"() to service_role;
 
 create trigger "bsb_search_value_wallet_index"
   after insert or delete on "better_supabase"."value_wallets"

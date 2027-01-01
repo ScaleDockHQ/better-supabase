@@ -1,6 +1,6 @@
 -- better-supabase module: assets
 -- @bsb-block assets@4 managed
--- @bsb-hash sha256:b693b0adea457c5c552dc05722818db19e693d113937c7b58ed0f5722c97a100
+-- @bsb-hash sha256:b7db1b98c8477e1d647b17fbb8da9978b55dae9a774b6c22bdd87c995a48bc51
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3429,6 +3429,33 @@ create trigger bsb_updated_at
   before update on "better_supabase"."asset_identifiers"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What assets declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_assets"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"assets","level":3,"operations":{"read":"assets.read","manage":"assets.manage","assign":"assets.assign"},"tables":[
+  {"name":"better_supabase.asset_locations","table":"\"better_supabase\".\"asset_locations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.assets","table":"\"better_supabase\".\"assets\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.asset_assignments","table":"\"better_supabase\".\"asset_assignments\"","tenant":"tenant_id"},
+  {"name":"better_supabase.asset_meter_readings","table":"\"better_supabase\".\"asset_meter_readings\"","tenant":"tenant_id"},
+  {"name":"better_supabase.asset_due_checks","table":"\"better_supabase\".\"asset_due_checks\"","tenant":"tenant_id"},
+  {"name":"better_supabase.asset_vehicles","table":"\"better_supabase\".\"asset_vehicles\"","tenant":"tenant_id"},
+  {"name":"better_supabase.asset_vehicle_reports","table":"\"better_supabase\".\"asset_vehicle_reports\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.asset_identifiers","table":"\"better_supabase\".\"asset_identifiers\"","tenant":"tenant_id"},
+  {"name":"better_supabase.asset_depreciations","table":"\"better_supabase\".\"asset_depreciations\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_assets"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_assets"() to service_role;
 
 create trigger "bsb_search_asset_index"
   after insert or delete on "better_supabase"."assets"

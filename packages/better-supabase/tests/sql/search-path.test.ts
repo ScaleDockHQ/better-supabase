@@ -63,8 +63,8 @@ describe("function search paths", () => {
 
       expect(found).toEqual([]);
     }
-    // Renders every module twice; the default 20 s is too tight on a loaded CI shard.
-  }, 60_000);
+    // Renders every module twice, which took 27 to 55 s on CI shards.
+  }, 120_000);
 
   it("finds a function without one", () => {
     expect(

@@ -5,6 +5,7 @@
     "init",
     "presets",
     "gen",
+    "contract",
     "dev",
     "cache",
     "db",

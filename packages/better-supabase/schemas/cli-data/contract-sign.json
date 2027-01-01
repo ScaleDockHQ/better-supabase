@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/contract-sign.json",
+  "title": "better-supabase contract sign data",
+  "description": "The `data` of `better-supabase contract sign --json`, in the result and in an error document.",
+  "type": "object",
+  "properties": {
+    "storage": {
+      "type": "string"
+    }
+  },
+  "required": ["storage"],
+  "additionalProperties": false
+}

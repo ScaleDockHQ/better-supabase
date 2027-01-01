@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_202_public_holidays.sql
 -- better-supabase module: public-holidays
 -- @bsb-block public-holidays@1 managed
--- @bsb-hash sha256:a54a121bedb64978183ab538ab8a7aa9feb9ab6ee305266fffff210f27f442ba
+-- @bsb-hash sha256:f0c6b25fff828bc80f71ed65cac5a3189ebaea21b7c1040bc09370a3fa1155c7
 -- Public holiday calendars per country and region, seeded from built-in days for 2026 to 2030 and edited by hand, with a lookup that attendance, sick leave and time rules use to tell a holiday from a working day.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -330,6 +330,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."public_holidays" as 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What public-holidays declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_public_holidays"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"public-holidays","level":3,"operations":{"read":"public_holidays.read","manage":"public_holidays.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_public_holidays"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_public_holidays"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_202_public_holidays.sql
 -- better-supabase module: public-holidays
 -- @bsb-block-data public-holidays
@@ -347,7 +360,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_202_public_holidays.sql
 -- better-supabase module: public-holidays
 -- @bsb-block public-holidays@1 managed
--- @bsb-hash sha256:2020e3ca7b26bf2b5aef5ce2d7beb7ca06728c9965d243a3cb9c67fe4e36c129
+-- @bsb-hash sha256:a20907bfbe6e26e3dc0b69918c6097e9d9251371a304259a64ca5ee394c92cb2
 -- Public holiday calendars per country and region, seeded from built-in days for 2026 to 2030 and edited by hand, with a lookup that attendance, sick leave and time rules use to tell a holiday from a working day.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -696,6 +709,22 @@ create policy bsb_tenant_scope_delete on "better_supabase"."public_holidays" as 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What public-holidays declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_public_holidays"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"public-holidays","level":3,"operations":{"read":"public_holidays.read","manage":"public_holidays.manage"},"tables":[
+  {"name":"better_supabase.holiday_calendars","table":"\"better_supabase\".\"holiday_calendars\"","tenant":"tenant_id"},
+  {"name":"better_supabase.public_holidays","table":"\"better_supabase\".\"public_holidays\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_public_holidays"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_public_holidays"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.holiday_calendars deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"holiday_calendar","event_prefix":"holiday_calendar"}');
 
@@ -716,7 +745,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_202_public_holidays.sql
 -- better-supabase module: public-holidays
 -- @bsb-block public-holidays@1 managed
--- @bsb-hash sha256:4c3d610a4c407ac2f3b1ec3159b0f562bfc00bc5da2cbb8c842c0d182bba37a9
+-- @bsb-hash sha256:9c7206c415a13ef38faa21dc843ca3ae0ad1be8701cf80ecaf0d4bc81ef2bdeb
 -- Public holiday calendars per country and region, seeded from built-in days for 2026 to 2030 and edited by hand, with a lookup that attendance, sick leave and time rules use to tell a holiday from a working day.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1050,6 +1079,19 @@ create policy bsb_tenant_scope_delete on "app_private"."public_holidays" as rest
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What public-holidays declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_public_holidays"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"public-holidays","level":3,"operations":{"read":"public_holidays.read","manage":"public_holidays.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_public_holidays"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_public_holidays"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_202_public_holidays.sql
 -- better-supabase module: public-holidays
 -- @bsb-block-data public-holidays
@@ -1067,7 +1109,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_202_public_holidays.sql
 -- better-supabase module: public-holidays
 -- @bsb-block public-holidays@1 managed
--- @bsb-hash sha256:4f9e146ebe7eb7ac7d0aa7d513b7c2cdca8fc012d5333884a225a9d7fda2ed86
+-- @bsb-hash sha256:89767028cf54d003822358e6c2c9b34859d259456cb5beb69e0a1b40f6a002a8
 -- Public holiday calendars per country and region, seeded from built-in days for 2026 to 2030 and edited by hand, with a lookup that attendance, sick leave and time rules use to tell a holiday from a working day.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1396,6 +1438,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."public_holidays" as 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What public-holidays declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_public_holidays"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"public-holidays","level":3,"operations":{"read":"public_holidays.read","manage":"public_holidays.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_public_holidays"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_public_holidays"() to service_role;
+
 -- blocks.public-holidays.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -1483,7 +1538,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_202_public_holidays.sql
 -- better-supabase module: public-holidays
 -- @bsb-block public-holidays@1 managed
--- @bsb-hash sha256:c329b9316043c848d107e3ce3bb279b619e11d1524dd0881db5475342ce07772
+-- @bsb-hash sha256:78bfca7bf822a73bca8d8c96d9b81b5d0043372515e98e90238437bedfdc1514
 -- Public holiday calendars per country and region, seeded from built-in days for 2026 to 2030 and edited by hand, with a lookup that attendance, sick leave and time rules use to tell a holiday from a working day.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1810,6 +1865,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."public_holidays" as 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What public-holidays declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_public_holidays"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"public-holidays","level":3,"operations":{"read":"public_holidays.read","manage":"public_holidays.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_public_holidays"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_public_holidays"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_202_public_holidays.sql
 -- better-supabase module: public-holidays
 -- @bsb-block-data public-holidays
@@ -1827,7 +1895,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_202_public_holidays.sql
 -- better-supabase module: public-holidays
 -- @bsb-block public-holidays@1 managed
--- @bsb-hash sha256:1d9a1949d146b7d1e632a5f6517b747bd086e70f33adab42ea34f747f8f6b784
+-- @bsb-hash sha256:ae41d2cf94cf874bb49394793e9063b5430a165618155e4bae98dd4e48ba4e4a
 -- Public holiday calendars per country and region, seeded from built-in days for 2026 to 2030 and edited by hand, with a lookup that attendance, sick leave and time rules use to tell a holiday from a working day.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2155,6 +2223,19 @@ create policy bsb_tenant_scope_update on "better_supabase"."public_holidays" as 
 create policy bsb_tenant_scope_delete on "better_supabase"."public_holidays" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What public-holidays declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_public_holidays"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"public-holidays","level":3,"operations":{"read":"public_holidays.read","manage":"public_holidays.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_public_holidays"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_public_holidays"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_202_public_holidays.sql
 -- better-supabase module: public-holidays

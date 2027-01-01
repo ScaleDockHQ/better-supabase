@@ -2009,7 +2009,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_003_audit.sql
 -- better-supabase module: audit
 -- @bsb-block audit@18 managed
--- @bsb-hash sha256:01184836e943255490e2dc0d078f1e27cc95f5bbf49da0dd67cb5e12182ec102
+-- @bsb-hash sha256:d2df5a631b61883ee40191e1e4b8493ac26f350ece9c29ef6fccba72affb3c38
 -- Records inserts, updates and deletes with the actor and changed columns for tables you register, plus semantic events through audit_event(), with redaction, an append-only guard, a tenant read policy and per-tenant retention as options.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4174,6 +4174,21 @@ end;
 $$;
 revoke execute on function "better_supabase"."revert_audit_entries"(text[]) from public, anon;
 grant execute on function "better_supabase"."revert_audit_entries"(text[]) to authenticated, service_role;
+
+-- What audit declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_audit"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"audit","level":0,"operations":{"read":"audit.read","readAll":"audit.read","revert":"audit.revert"},"tables":[
+  {"name":"better_supabase.audit_events","table":"\"better_supabase\".\"audit_events\"","user":"actor_id","tenant":"tenant_id","purge":false,"restore":false,"omit":["old_record","new_record","impersonated_by","impersonation_reason","support_session_id"]}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_audit"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_audit"() to service_role;
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_003_audit.sql
 -- better-supabase module: audit

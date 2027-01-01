@@ -38,6 +38,7 @@ import type { CreditsSqlOptions } from "./credits/options.ts";
 import type { CustomFieldsSqlOptions } from "./custom-fields/options.ts";
 import type { CustomObjectsSqlOptions } from "./custom-objects/options.ts";
 import type { DataLifecycleSqlOptions } from "./data-lifecycle/options.ts";
+import type { DatabasePoliciesSqlOptions } from "./database-policies/options.ts";
 import type { DealsSqlOptions } from "./deals/options.ts";
 import type { DispatchSqlOptions } from "./dispatch/options.ts";
 import type { DocumentTemplatesSqlOptions } from "./document-templates/options.ts";
@@ -193,6 +194,7 @@ import { creditsSqlOptions } from "./credits/options.ts";
 import { customFieldsSqlOptions } from "./custom-fields/options.ts";
 import { customObjectsSqlOptions } from "./custom-objects/options.ts";
 import { dataLifecycleSqlOptions } from "./data-lifecycle/options.ts";
+import { databasePoliciesSqlOptions } from "./database-policies/options.ts";
 import { dealsSqlOptions } from "./deals/options.ts";
 import { dispatchSqlOptions } from "./dispatch/options.ts";
 import { documentTemplatesSqlOptions } from "./document-templates/options.ts";
@@ -341,6 +343,7 @@ export interface BlockOptionsRegistry {
   readonly tax: Record<never, never>;
   readonly "document-templates": DocumentTemplatesSqlOptions;
   readonly payments: None;
+  readonly "database-signature": None;
   readonly "document-lifecycle": None;
   readonly "document-links": None;
   readonly "print-formats": None;
@@ -370,6 +373,7 @@ export interface BlockOptionsRegistry {
   readonly "custom-objects": CustomObjectsSqlOptions;
   readonly flags: FlagsSqlOptions;
   readonly "data-lifecycle": DataLifecycleSqlOptions;
+  readonly "database-policies": DatabasePoliciesSqlOptions;
   readonly deals: DealsSqlOptions;
   readonly dispatch: DispatchSqlOptions;
   readonly documents: DocumentsSqlOptions;
@@ -564,6 +568,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   tax: NO_OPTIONS,
   "document-templates": documentTemplatesSqlOptions,
   payments: NO_OPTIONS,
+  "database-signature": NO_OPTIONS,
   "document-lifecycle": NO_OPTIONS,
   "document-links": NO_OPTIONS,
   "print-formats": NO_OPTIONS,
@@ -592,6 +597,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   "custom-fields": customFieldsSqlOptions,
   "custom-objects": customObjectsSqlOptions,
   "data-lifecycle": dataLifecycleSqlOptions,
+  "database-policies": databasePoliciesSqlOptions,
   deals: dealsSqlOptions,
   dispatch: dispatchSqlOptions,
   documents: documentsSqlOptions,

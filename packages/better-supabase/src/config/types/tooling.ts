@@ -95,26 +95,19 @@ export interface GenConfig {
   readonly contentMapper?: boolean;
   /**
    * Writes one module per table, `tables/<table>.ts`, next to `generated.ts`,
-   * and leaves the tables out of `generated.meta.js`. Each module exports the
-   * table's runtime metadata, so a page imports `customers` from
-   * `tables/customers` and carries that table only. `generated.ts` imports them
-   * all for the server and adds `clientSchema`, a schema that registers the
-   * tables a client uses (`bsb.table(customers)`), for a browser client without
-   * a table registry. `hooks.ts` reads through `bsb.table`. Defaults to `true`;
-   * `false` writes the single module.
+   * for the browser to import one by one. Each module exports the table's
+   * runtime metadata, so a page imports `customers` from `tables/customers` and
+   * carries that table only. The server reads every table from `contract.json`.
+   * Adds `clientSchema`, a schema that registers the tables a client uses
+   * (`bsb.table(customers)`), for a browser client without a table registry.
+   * `hooks.ts` reads through `bsb.table`. Defaults to `true`; `false` writes
+   * the single module.
    */
   readonly tableModules?: boolean;
   /**
-   * How the server schema loads table modules. `lazy` (the default when
-   * `tableModules` is on) imports each table on the first repository call and
-   * loads function metadata on the first `rpc` call. `eager` imports every
-   * table from the server schema module.
-   */
-  readonly serverTables?: "lazy" | "eager";
-  /**
    * Includes Postgres `COMMENT ON TABLE` and `COMMENT ON COLUMN` prose as
    * `description` fields inside generated table metadata (`tables/*.ts` and
-   * `generated.meta.js`). Set to `false` to keep runtime bundles smaller while
+   * `contract.json`). Set to `false` to keep runtime bundles smaller while
    * keeping `@deprecated` flags. Defaults to `true`.
    */
   readonly descriptions?: boolean;

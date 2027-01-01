@@ -1713,7 +1713,8 @@ against a database.
 
 **Warning: module event trigger missing.** A module in `blocks`
 creates an event trigger (`bsb_audit_forget_dropped` for `audit`,
-`bsb_ensure_rls` for `rls-guard`) that the live database lacks, or, without
+`bsb_ensure_rls` for `rls-guard`, the four `bsb_database_policy_*` triggers for
+`database-policies` with `enforce`) that the live database lacks, or, without
 a database, that no migration in `supabase/migrations` creates. Event
 triggers belong to no schema. A schema diff limited to some schemas (`supabase
 db schema declarative sync -s ...`) keeps an event trigger whose function is in
@@ -3042,8 +3043,8 @@ is admitted in three cases:
 
 The library helpers that pass on their own read no tables and no caller, so
 their result depends only on their arguments. With every block installed, this
-release has 48: `bsb_valid_bsn`, `bsb_valid_iban`, `chain_row_hash`,
-`currency_minor_units`, `data_lifecycle_credentials`, the `deadline_*`
+release has 46 besides the `block_manifest_<block>` functions: `bsb_valid_bsn`, `bsb_valid_iban`, `chain_row_hash`,
+`currency_minor_units`, the `deadline_*`
 validators (`deadline_citation_bad`, `deadline_codes`,
 `deadline_condition_bad`, `deadline_meta_bad`, `deadline_rule_from_v1`,
 `deadline_sorted`, `deadline_whole`), `document_address`,
@@ -3055,7 +3056,7 @@ validators (`deadline_citation_bad`, `deadline_codes`,
 `interactive_only`, `interactive_only_role`, `leave_working_days`,
 `messaging_file_anchor_valid`, `metric_definitions`, `normalize_phone`,
 `number_format_pattern`, `number_format_period`, `number_period_kind`,
-`observation_flag`, `operation_permission`, `parse_mentions`,
+`observation_flag`, `parse_mentions`,
 `permission_matches`, `request_id_or_null`, `round_half_even`,
 `rule_boolean`, `rule_text`, `scim_group_role`, `scope_permissions`,
 `subject_types`, `time_week` and `usage_meters`. Run

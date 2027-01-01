@@ -49,6 +49,7 @@ describe("__complete", () => {
       "rows",
       "squash",
       "reset",
+      "policy",
       "template",
       "test",
     ]);

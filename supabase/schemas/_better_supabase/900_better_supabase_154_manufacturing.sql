@@ -1,6 +1,6 @@
 -- better-supabase module: manufacturing
 -- @bsb-block manufacturing@1 managed
--- @bsb-hash sha256:4365a0a138adb8c55481def9e1360d89f0cb2c1ca4f3f1b03bedb89a4bda0be3
+-- @bsb-hash sha256:7e5e3bf24a62f196337eb826c666e1254aaa12a5f739271a9512ce0364045d89
 -- Versioned bills of materials with routings on work centers, production orders numbered MO-2026-0001 that allocate and consume components and receive the output at component plus work center cost through inventory, lot genealogy and recall, and material requirements that suggest purchase and production orders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3133,6 +3133,32 @@ create trigger bsb_updated_at
   before update on "better_supabase"."production_orders"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What manufacturing declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_manufacturing"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"manufacturing","level":5,"operations":{"read":"manufacturing.read","write":"manufacturing.write","produce":"manufacturing.produce","manage":"manufacturing.manage"},"tables":[
+  {"name":"better_supabase.boms","table":"\"better_supabase\".\"boms\"","tenant":"tenant_id"},
+  {"name":"better_supabase.work_centers","table":"\"better_supabase\".\"work_centers\"","tenant":"tenant_id"},
+  {"name":"better_supabase.bom_operations","table":"\"better_supabase\".\"bom_operations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.bom_components","table":"\"better_supabase\".\"bom_components\"","tenant":"tenant_id"},
+  {"name":"better_supabase.production_orders","table":"\"better_supabase\".\"production_orders\"","tenant":"tenant_id"},
+  {"name":"better_supabase.production_order_operations","table":"\"better_supabase\".\"production_order_operations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.production_consumptions","table":"\"better_supabase\".\"production_consumptions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_lot_links","table":"\"better_supabase\".\"stock_lot_links\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_manufacturing"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_manufacturing"() to service_role;
 
 create trigger "bsb_search_production_order_index"
   after insert or delete on "better_supabase"."production_orders"

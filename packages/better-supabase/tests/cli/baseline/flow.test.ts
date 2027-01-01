@@ -351,6 +351,35 @@ describe("baseline apply", () => {
     expect(world.log).toContain(`Not using a baseline: ${result.reason}`);
   });
 
+  it("obeys the database policy", async () => {
+    const migrate = vi.fn(() =>
+      Promise.resolve({ code: 0, stdout: "", stderr: "" }),
+    );
+
+    await build(false);
+
+    world.dbs.set("54322", { ...EMPTY, policy: { change: ["migrate"] } });
+
+    await expect(apply(false, migrate)).rejects.toMatchObject({
+      code: "policy_forbids",
+    });
+
+    // The baseline covers every migration, so reconcile alone is enough.
+    world.dbs.set("54322", { ...EMPTY, policy: { change: ["reconcile"] } });
+
+    await expect(apply(false, migrate)).resolves.toMatchObject({
+      mode: "baseline",
+    });
+
+    world.dbs.set("54322", { ...EMPTY, policy: { change: ["reconcile"] } });
+    world.failLoad = true;
+
+    await expect(apply(false, migrate)).rejects.toMatchObject({
+      code: "policy_forbids",
+    });
+    expect(migrate).not.toHaveBeenCalled();
+  });
+
   it("stops when supabase migration up fails", async () => {
     await expect(
       apply(false, () =>

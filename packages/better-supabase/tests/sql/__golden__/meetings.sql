@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_156_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block meetings@1 managed
--- @bsb-hash sha256:a5da899681a6ad8f12aff5ef0c2bdcc8f8d14b8ab076f30189fcb6814088e2ef
+-- @bsb-hash sha256:65ca9d5b05d8bfbb8dde1b3f292bff82564d4dfa604e606e05dad29dd22d66c0
 -- Meetings with an agenda, attendees and roles, minutes per agenda item, decisions the attendees vote on, and action items that become tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1440,6 +1440,19 @@ create trigger bsb_updated_at before update on "better_supabase"."meetings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What meetings declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_meetings"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"meetings","level":6,"operations":{"read":"meetings.read","write":"meetings.write","manage":"meetings.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_meetings"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_meetings"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_156_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block-data meetings
@@ -1457,7 +1470,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_156_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block meetings@1 managed
--- @bsb-hash sha256:dbce18061a36677d8f83735b5bd76948e4941b3b04ba660e6794291f17ea52e8
+-- @bsb-hash sha256:05d16412a06603b19cafda434b7c3f69207a14c56477d2a9ef513b378c6078f9
 -- Meetings with an agenda, attendees and roles, minutes per agenda item, decisions the attendees vote on, and action items that become tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3037,6 +3050,25 @@ create trigger bsb_updated_at before update on "better_supabase"."meetings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What meetings declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_meetings"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"meetings","level":6,"operations":{"read":"meetings.read","write":"meetings.write","manage":"meetings.manage"},"tables":[
+  {"name":"better_supabase.meetings","table":"\"better_supabase\".\"meetings\"","tenant":"tenant_id"},
+  {"name":"better_supabase.meeting_attendees","table":"\"better_supabase\".\"meeting_attendees\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.meeting_agenda_items","table":"\"better_supabase\".\"meeting_agenda_items\"","tenant":"tenant_id"},
+  {"name":"better_supabase.meeting_decisions","table":"\"better_supabase\".\"meeting_decisions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.meeting_action_items","table":"\"better_supabase\".\"meeting_action_items\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_meetings"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_meetings"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.meetings deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"meeting","event_prefix":"meeting","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.meeting_attendees deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"meeting_attendee","event_prefix":"meeting_attendee"}');
@@ -3061,7 +3093,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_156_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block meetings@1 managed
--- @bsb-hash sha256:e970b6e390e7ae8ef7156343940219006641a1ccd7d2107861d4912cb88154c9
+-- @bsb-hash sha256:aed7cca2c616b415bef831e412e3404d21d56cf7b4d7b0a18a7f9f66b358aeec
 -- Meetings with an agenda, attendees and roles, minutes per agenda item, decisions the attendees vote on, and action items that become tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4505,6 +4537,19 @@ create trigger bsb_updated_at before update on "app_private"."meetings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What meetings declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_meetings"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"meetings","level":6,"operations":{"read":"meetings.read","write":"meetings.write","manage":"meetings.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_meetings"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_meetings"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_156_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block-data meetings
@@ -4522,7 +4567,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_156_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block meetings@1 managed
--- @bsb-hash sha256:0de5f126f28aad1be230814a6227e172501d4420a9ac49cefbfc7f8145e1eea8
+-- @bsb-hash sha256:383f0204564cc3c4fb95c9880f16966f6a1f9562e928d17d8f9d28048df0b9bd
 -- Meetings with an agenda, attendees and roles, minutes per agenda item, decisions the attendees vote on, and action items that become tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5961,6 +6006,19 @@ create trigger bsb_updated_at before update on "better_supabase"."meetings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What meetings declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_meetings"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"meetings","level":6,"operations":{"read":"meetings.read","write":"meetings.write","manage":"meetings.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_meetings"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_meetings"() to service_role;
+
 -- blocks.meetings.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -6154,7 +6212,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_156_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block meetings@1 managed
--- @bsb-hash sha256:0921e5dbb520e02324dcc22fd4e3aa98c14f3439a62caa8b04ad4a3d70c50e47
+-- @bsb-hash sha256:092c36ea41bd45db64cb99fc07efbff5652c0088bd200cdfb0d28f9bbcf9d52e
 -- Meetings with an agenda, attendees and roles, minutes per agenda item, decisions the attendees vote on, and action items that become tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7577,6 +7635,19 @@ create trigger bsb_updated_at before update on "better_supabase"."meetings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What meetings declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_meetings"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"meetings","level":6,"operations":{"read":"meetings.read","write":"meetings.write","manage":"meetings.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_meetings"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_meetings"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_156_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block-data meetings
@@ -7594,7 +7665,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_156_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block meetings@1 managed
--- @bsb-hash sha256:a84bf1c036885419f0580ac404b29217a56634f4e9c2ba4d898ebc833eecedb6
+-- @bsb-hash sha256:e68201cd2be5142a84592b9cddb48dc07d4551d0b215d70239770ab33517e9fa
 -- Meetings with an agenda, attendees and roles, minutes per agenda item, decisions the attendees vote on, and action items that become tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9032,6 +9103,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."meeting_action_items
 create trigger bsb_updated_at before update on "better_supabase"."meetings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What meetings declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_meetings"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"meetings","level":6,"operations":{"read":"meetings.read","write":"meetings.write","manage":"meetings.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_meetings"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_meetings"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_156_meetings.sql
 -- better-supabase module: meetings

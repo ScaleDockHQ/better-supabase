@@ -1,6 +1,6 @@
 -- better-supabase module: scores
 -- @bsb-block scores@1 managed
--- @bsb-hash sha256:de2bd4f477df618d53a2026df579e0975448728f11be38df2e020b6d09987383
+-- @bsb-hash sha256:2b563fcfa8df86d3cfa9ab24154e0915d9deefd6beb9bf0ac96a90f744292d68
 -- Tenant-editable scoring models: rules (a filter tree over the rules field catalog worth points) and metrics (a number times a weight, or a record's vote score) that write versioned scores with bands to any subject. Lead scoring and health scoring are models.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1128,6 +1128,27 @@ create trigger bsb_updated_at
   before update on "better_supabase"."score_models"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What scores declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_scores"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"scores","level":4,"operations":{"read":"scores.read","manage":"scores.manage","compute":"scores.compute"},"tables":[
+  {"name":"better_supabase.score_models","table":"\"better_supabase\".\"score_models\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.score_model_versions","table":"\"better_supabase\".\"score_model_versions\"","user":"saved_by","tenant":"tenant_id"},
+  {"name":"better_supabase.scores","table":"\"better_supabase\".\"scores\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_scores"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_scores"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

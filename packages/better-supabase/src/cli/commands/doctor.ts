@@ -26,6 +26,7 @@ import { errorText, CliError } from "../core/errors.ts";
 import { applyPlan, changeLines, insideRoot } from "../core/files.ts";
 import { display } from "../core/io.ts";
 import { commandMeta } from "../core/manifest.ts";
+import { holdToPolicy, getDatabasePolicy } from "../database-policy.ts";
 import { connect } from "../db.ts";
 import {
   applyBaseline,
@@ -81,6 +82,8 @@ import { MetadataRejectedError } from "../introspect/typegen.ts";
 import { betterSupabaseInstall } from "../lockfile.ts";
 import { listedDependencies, peerVersions } from "../peers.ts";
 import { compiledReadSets } from "../read-sets.ts";
+import { sqlEffects } from "../sql-effects.ts";
+import { readerOptions } from "../sql-facts.ts";
 import { appMappingTags } from "../sql-layout.ts";
 import {
   findRepoRoot,
@@ -169,6 +172,21 @@ async function fixTarget(
     : { local: isLocalDatabaseUrl(url), where: databaseHost(url) };
 }
 
+/** What each fix does, for a database that records a policy. */
+async function fixEffects(
+  root: string,
+  findings: readonly Finding[],
+): Promise<Parameters<typeof holdToPolicy>[2]> {
+  const options = await readerOptions(root);
+
+  return Promise.all(
+    findings.map(async ({ code, fix }) => ({
+      source: code,
+      ...(await sqlEffects(fix ?? "", options)),
+    })),
+  );
+}
+
 /**
  * Runs the fix of each finding that has one, and returns the findings left: the
  * ones without a fix, and the ones whose fix failed, with the error.
@@ -176,8 +194,9 @@ async function fixTarget(
 async function applyFixes(
   findings: readonly Finding[],
   database: DoctorContext["database"],
-  consent: () => Promise<void>,
+  consent: (details: readonly string[]) => Promise<void>,
   log: (line: string) => void,
+  root: string,
 ): Promise<{ readonly left: Finding[]; readonly fixed: number }> {
   const fixable = findings.filter((finding) => finding.fix !== undefined);
 
@@ -185,7 +204,14 @@ async function applyFixes(
     return { left: [...findings], fixed: 0 };
   }
 
-  await consent();
+  // The policy is read through the connection the fixes run on.
+  const policy = await getDatabasePolicy({
+    query: async <R>(text: string) => ({ rows: await database.query<R>(text) }),
+  });
+
+  const effects = policy.recorded ? await fixEffects(root, fixable) : [];
+
+  await consent(holdToPolicy(policy, "doctor --yes", effects));
 
   const left: Finding[] = [];
   let fixed = 0;
@@ -760,17 +786,27 @@ export async function runDoctor(
       ({ left: ran } = await applyFixes(
         ran,
         context.database,
-        async () => {
+        async (details) => {
           const target = await fixTarget(config, env, options, projectRef);
 
-          if (!target.local) {
+          const consents = [
+            ...(target.local
+              ? []
+              : [
+                  `doctor --yes runs ${String(count)} fix(es) against ${target.where}`,
+                ]),
+            ...details,
+          ];
+
+          if (consents.length > 0) {
             options.requireConsent?.({
               effect: "database-write",
-              detail: `doctor --yes runs ${String(count)} fix(es) against ${target.where}`,
+              detail: consents.join(". "),
             });
           }
         },
         options.log ?? (() => {}),
+        config.root,
       ));
     }
   } finally {

@@ -1,6 +1,6 @@
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:a04b7bc6eefe28546ae6793352507e372465c3fe303d58aee72eed6db71d476f
+-- @bsb-hash sha256:695903166039fb55ae65c6f2ef0e121f7813888eddcef5cc6d57195aaf9c2f21
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2659,6 +2659,32 @@ create index "notification_delivery_events_tenant_idx"
 
 create index "notification_preferences_tenant_idx"
   on "better_supabase"."notification_preferences" ("tenant_id");
+
+-- What notifications declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_notifications"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"notifications","level":1,"operations":{"send":"notifications.send","read":"notifications.read"},"tables":[
+  {"name":"better_supabase.notification_events","table":"\"better_supabase\".\"notification_events\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.notification_recipients","table":"\"better_supabase\".\"notification_recipients\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.notification_deliveries","table":"\"better_supabase\".\"notification_deliveries\"","tenant":"tenant_id"},
+  {"name":"better_supabase.notification_delivery_events","table":"\"better_supabase\".\"notification_delivery_events\"","tenant":"tenant_id"},
+  {"name":"better_supabase.notification_subscriptions","table":"\"better_supabase\".\"notification_subscriptions\"","user":"user_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.notification_preferences","table":"\"better_supabase\".\"notification_preferences\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.notification_digests","table":"\"better_supabase\".\"notification_digests\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.notification_suppressions","table":"\"better_supabase\".\"notification_suppressions\"","user":"user_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_notifications"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_notifications"() to service_role;
 
 -- blocks.notifications.api: entry points for the Data API.
 create schema if not exists "api";

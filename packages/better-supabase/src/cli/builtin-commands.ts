@@ -62,6 +62,14 @@ const LOADERS: readonly (readonly [string, Loader])[] = [
     () => import("./commands/reset.ts").then((m) => m.dbResetCommand),
   ],
   [
+    "db policy show",
+    () => import("./commands/policy.ts").then((m) => m.dbPolicyShowCommand),
+  ],
+  [
+    "db policy set",
+    () => import("./commands/policy.ts").then((m) => m.dbPolicySetCommand),
+  ],
+  [
     "db template save",
     () => import("./commands/reset.ts").then((m) => m.dbTemplateSaveCommand),
   ],
@@ -121,6 +129,46 @@ const LOADERS: readonly (readonly [string, Loader])[] = [
   [
     "blocks search",
     () => import("./commands/blocks.ts").then((m) => m.blocksSearchCommand),
+  ],
+  [
+    "contract emit",
+    () => import("./commands/contract.ts").then((m) => m.contractEmitCommand),
+  ],
+  [
+    "contract show",
+    () => import("./commands/contract.ts").then((m) => m.contractShowCommand),
+  ],
+  [
+    "contract diff",
+    () => import("./commands/contract.ts").then((m) => m.contractDiffCommand),
+  ],
+  [
+    "contract stamp",
+    () =>
+      import("./commands/contract-signature.ts").then(
+        (m) => m.contractStampCommand,
+      ),
+  ],
+  [
+    "contract sign",
+    () =>
+      import("./commands/contract-signature.ts").then(
+        (m) => m.contractSignCommand,
+      ),
+  ],
+  [
+    "contract verify",
+    () =>
+      import("./commands/contract-signature.ts").then(
+        (m) => m.contractVerifyCommand,
+      ),
+  ],
+  [
+    "contract pending",
+    () =>
+      import("./commands/contract-signature.ts").then(
+        (m) => m.contractPendingCommand,
+      ),
   ],
   [
     "powersync streams",

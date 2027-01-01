@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:1c8faa5d26e695f148186a23e0ffeb8dca4663e7c4acabcdd1e217bc2f743735
+-- @bsb-hash sha256:1414d4343731eb95991cf839b73c53c0c5e04b11c89ed7c4352b00c9e75f6af5
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -987,6 +987,19 @@ create trigger bsb_updated_at before update on "better_supabase"."ledger_holds"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What ledger declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_ledger"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"ledger","level":3,"operations":{"read":"ledger.read","manage":"ledger.manage","post":"ledger.post"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_ledger"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_ledger"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block-data ledger
@@ -1004,7 +1017,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:37b9e907556e9a8f9a3554898c7ec959bbca0269423a2b6322720d0c3902e101
+-- @bsb-hash sha256:803b1e9026f1b5b2dad2a7023d5164833ee66cc1c2f1bc165f6041b178578205
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2031,6 +2044,25 @@ create trigger bsb_updated_at before update on "better_supabase"."ledger_holds"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What ledger declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_ledger"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"ledger","level":3,"operations":{"read":"ledger.read","manage":"ledger.manage","post":"ledger.post"},"tables":[
+  {"name":"better_supabase.ledger_accounts","table":"\"better_supabase\".\"ledger_accounts\"","user":"owner_id","tenant":"tenant_id"},
+  {"name":"better_supabase.ledger_transactions","table":"\"better_supabase\".\"ledger_transactions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.ledger_entries","table":"\"better_supabase\".\"ledger_entries\"","tenant":"tenant_id"},
+  {"name":"better_supabase.ledger_balances","table":"\"better_supabase\".\"ledger_balances\"","tenant":"tenant_id"},
+  {"name":"better_supabase.ledger_holds","table":"\"better_supabase\".\"ledger_holds\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_ledger"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_ledger"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.ledger_accounts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"ledger_account","event_prefix":"ledger_account"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.ledger_transactions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"ledger_transaction","event_prefix":"ledger_transaction"}');
@@ -2053,7 +2085,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:887430b82c7d346c19407df85710da9fcbf2857d0cda882a195ddc080c12c24f
+-- @bsb-hash sha256:6ac77661bd3ec3c05ae14a219b76a8674d756155ab6308482f38c5a6103ccb7f
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3044,6 +3076,19 @@ create trigger bsb_updated_at before update on "app_private"."ledger_holds"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What ledger declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_ledger"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"ledger","level":3,"operations":{"read":"ledger.read","manage":"ledger.manage","post":"ledger.post"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_ledger"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_ledger"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block-data ledger
@@ -3061,7 +3106,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:77e6ed440505711d30f2d15fa82d026ab32ebe6c5cb3b097c60bad152cf55627
+-- @bsb-hash sha256:bfeb9fa260866648b15db480aaf5c1c9a76c707f5d9e6f12705f9ec430d855f1
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4047,6 +4092,19 @@ create trigger bsb_updated_at before update on "better_supabase"."ledger_holds"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What ledger declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_ledger"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"ledger","level":3,"operations":{"read":"ledger.read","manage":"ledger.manage","post":"ledger.post"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_ledger"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_ledger"() to service_role;
+
 -- blocks.ledger.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -4183,7 +4241,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:9a75adf6d850ed155ddf0355187820c4d4189e02f297085ab883570c4f76d45b
+-- @bsb-hash sha256:8fce73e5425797ce7174f17cd63bea2e245b1b48c72aa7f8a42682e63b0e76de
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5155,6 +5213,19 @@ create trigger bsb_updated_at before update on "better_supabase"."ledger_holds"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What ledger declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_ledger"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"ledger","level":3,"operations":{"read":"ledger.read","manage":"ledger.manage","post":"ledger.post"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_ledger"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_ledger"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block-data ledger
@@ -5172,7 +5243,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:ed5be9465d4cab85e168640890ef41bb3a3690d2c5cbe6aa5d6937be27e3e2e9
+-- @bsb-hash sha256:5646d87ffd7dbd6c38e6f808cbe90d5f356b56c0c891013f6a10efb27f23faff
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6157,6 +6228,19 @@ create trigger bsb_updated_at before update on "better_supabase"."ledger_balance
 create trigger bsb_updated_at before update on "better_supabase"."ledger_holds"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What ledger declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_ledger"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"ledger","level":3,"operations":{"read":"ledger.read","manage":"ledger.manage","post":"ledger.post"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_ledger"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_ledger"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger

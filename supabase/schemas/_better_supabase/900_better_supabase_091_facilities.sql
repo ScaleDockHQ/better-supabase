@@ -1,6 +1,6 @@
 -- better-supabase module: facilities
 -- @bsb-block facilities@11 managed tasks
--- @bsb-hash sha256:c74a3a3499fc1de962faa68988e40daed162adc8eff02426b351865877344ca3
+-- @bsb-hash sha256:d44e9c922fa0dbe7b6fcea2e5f877420fffb1d65175e775ecb5960f6384991f4
 -- @bsb-names facilities task=maintenance_request/maintenance_requests project=maintenance_project/maintenance_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -4408,6 +4408,32 @@ create trigger bsb_updated_at
   before update on "better_supabase"."maintenance_requests"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What facilities declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_facilities"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"facilities","level":5,"tables":[
+  {"name":"better_supabase.maintenance_requests","table":"\"better_supabase\".\"maintenance_requests\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.maintenance_request_claims","table":"\"better_supabase\".\"maintenance_request_claims\"","user":"holder_id","tenant":"tenant_id","export":false},
+  {"name":"better_supabase.maintenance_request_specification_lines","table":"\"better_supabase\".\"maintenance_request_specification_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.maintenance_request_blockers","table":"\"better_supabase\".\"maintenance_request_blockers\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.maintenance_request_holds","table":"\"better_supabase\".\"maintenance_request_holds\"","tenant":"tenant_id"},
+  {"name":"better_supabase.maintenance_request_material_lines","table":"\"better_supabase\".\"maintenance_request_material_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.maintenance_request_checklist_items","table":"\"better_supabase\".\"maintenance_request_checklist_items\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.maintenance_request_assignees","table":"\"better_supabase\".\"maintenance_request_assignees\"","user":"user_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_facilities"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_facilities"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

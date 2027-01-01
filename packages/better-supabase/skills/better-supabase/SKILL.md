@@ -17,9 +17,7 @@ The data layer is `betterSupabase = createSupabase(schema)` in `src/lib/supabase
 `schema` comes from the generated module (`config.output`, usually
 `src/lib/supabase/generated.ts`). Never edit generated files.
 
-The `better-supabase` command ships in the `better-supabase` package, so
-`pnpm better-supabase <command>` works once the package is installed. There
-is no separate CLI package to add.
+The CLI ships in the package: `pnpm better-supabase <command>`.
 
 ## Workflow: change the schema
 
@@ -49,10 +47,13 @@ is no separate CLI package to add.
    `$ci` block for CI) instead of on the command line.
 5. Run `pnpm better-supabase doctor` and fix every error it reports (RLS off,
    missing policies, missing grants, unindexed foreign keys, drift).
-6. Commit the generated files. CI runs `better-supabase gen --check`, which
-   prints a diff of each stale file.
+6. Commit the generated files with `contract.json`. CI runs
+   `better-supabase gen --check`, which prints a diff of stale files.
 
 Done when `gen --check` and `doctor` exit 0 and the project typechecks.
+
+Never loosen a database policy (`db policy set`) yourself: report
+`CLI.POLICY_FORBIDS` to the user ([why](references/troubleshooting.md)).
 
 ## Workflow: add a query or mutation
 

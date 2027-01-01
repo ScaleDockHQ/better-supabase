@@ -4,15 +4,12 @@
  * docs drift test read it without loading a command module.
  */
 
-import { SKILLS_SPEC } from "./manifest-skills.ts";
+import type { CommandGroup, CommandSpec } from "./command-spec.ts";
 
-export type CommandGroup =
-  | "setup"
-  | "generate"
-  | "local"
-  | "inspect"
-  | "maintain"
-  | "account";
+import { FILES, READS_DATABASE, MANAGEMENT_API } from "./command-spec.ts";
+import { CONTRACT_COMMAND } from "./contract-command.ts";
+import { DB_POLICY, DB_TEMPLATE } from "./manifest-db.ts";
+import { SKILLS_SPEC } from "./manifest-skills.ts";
 
 /**
  * Root help prints the groups in this order and skips empty ones; `account` is
@@ -27,41 +24,6 @@ export const GROUPS: readonly (readonly [CommandGroup, string])[] = [
   ["account", "Account"],
 ];
 
-/** Services a command contacts over the network. */
-type NetworkTarget = "supabase-api" | "github" | "cloud";
-
-export type CommandEffect = (
-  | { readonly kind: "files" }
-  | { readonly kind: "database"; readonly access: "read" | "write" }
-  | { readonly kind: "network"; readonly target: NetworkTarget }
-  | { readonly kind: "process" }
-  | { readonly kind: "stacks"; readonly access: "read" | "write" }
-) & {
-  /** The flag that turns the effect on, when the command doesn't always have it. */
-  readonly when?: string;
-};
-
-export interface CommandExample {
-  readonly command: string;
-  readonly description: string;
-}
-
-export interface CommandSpec {
-  readonly name: string;
-  readonly description: string;
-  /** Root help lists commands without a group under Other commands. */
-  readonly group?: CommandGroup;
-  /** Path under https://bettersupabase.com, with its anchor. */
-  readonly docs?: string;
-  readonly examples?: readonly CommandExample[];
-  /**
-   * What the command changes or contacts; unset for commands from outside the
-   * manifest.
-   */
-  readonly effects?: readonly CommandEffect[];
-  readonly subcommands?: readonly CommandSpec[];
-}
-
 /** Top-level names left free for account and cloud commands. */
 export const RESERVED_NAMES: readonly string[] = [
   "link",
@@ -74,15 +36,6 @@ export const RESERVED_NAMES: readonly string[] = [
 export const COMPLETE_COMMAND = "__complete";
 
 export const DOCS_ORIGIN = "https://bettersupabase.com";
-
-const FILES: CommandEffect = { kind: "files" };
-const READS_DATABASE: CommandEffect = { kind: "database", access: "read" };
-
-const MANAGEMENT_API: CommandEffect = {
-  kind: "network",
-  target: "supabase-api",
-  when: "--project-ref",
-};
 
 export const COMMANDS: readonly CommandSpec[] = [
   {
@@ -398,6 +351,7 @@ export const COMMANDS: readonly CommandSpec[] = [
       },
     ],
   },
+  CONTRACT_COMMAND,
   {
     name: "powersync",
     description:
@@ -731,34 +685,8 @@ export const COMMANDS: readonly CommandSpec[] = [
         ],
         effects: [{ kind: "database", access: "write" }],
       },
-      {
-        name: "template",
-        description:
-          "Saves, lists and drops the template databases db reset and db test copy",
-        docs: "/docs/cli/db#template",
-        effects: [{ kind: "database", access: "write" }],
-        subcommands: [
-          {
-            name: "save",
-            description:
-              "Copies postgres as it is now into the template for the files on disk, after a supabase db push or a sync",
-            docs: "/docs/cli/db#template",
-            effects: [{ kind: "database", access: "write" }],
-          },
-          {
-            name: "ls",
-            description: "Lists the template databases in the local stack",
-            docs: "/docs/cli/db#template",
-            effects: [{ kind: "database", access: "read" }],
-          },
-          {
-            name: "drop",
-            description: "Drops every template database in the local stack",
-            docs: "/docs/cli/db#template",
-            effects: [{ kind: "database", access: "write" }],
-          },
-        ],
-      },
+      DB_POLICY,
+      DB_TEMPLATE,
       {
         name: "test",
         description:

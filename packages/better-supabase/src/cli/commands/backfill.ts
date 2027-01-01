@@ -10,6 +10,7 @@ import { databaseHost, isLocalDatabaseUrl } from "../core/agent.ts";
 import { defineCliCommand } from "../core/command.ts";
 import { CliError, errorText } from "../core/errors.ts";
 import { commandMeta } from "../core/manifest.ts";
+import { getDatabasePolicy, refuseForbidden } from "../database-policy.ts";
 import { connect } from "../db.ts";
 import { ident as sqlIdent } from "../doctor/live.ts";
 import { DB_URL_STDIN_ARG, STACK_ARG } from "./source-args.ts";
@@ -666,6 +667,13 @@ export async function runBackfill(
 
   try {
     if (parsed.array !== undefined) {
+      if (!dryRun && parsed.array.merge === undefined) {
+        refuseForbidden(await getDatabasePolicy(client), "db backfill", {
+          dataLoss: [`--delete removes elements from ${label(target)}`],
+          accessWidening: [],
+        });
+      }
+
       return await runArray(
         client,
         target,

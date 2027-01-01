@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block duplicates@1 managed
--- @bsb-hash sha256:d0c485edf8ba997ad1618776e216b95acc06bd3a111de8d872b15e43c2498b1b
+-- @bsb-hash sha256:cc8e685ba1e17381304e3e40a1690d0b5755adad454bd6ccc20d78221e2e9426
 -- Duplicate detection and merge across record types: matching rules per type on normalized email, phone, identifier and name, a queue of candidate pairs, and a merge that moves every reference to the survivor, keeps an audit record and leaves a redirect from the merged id.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -374,6 +374,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."duplicate_candidates
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What duplicates declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_duplicates"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"duplicates","level":3,"operations":{"read":"duplicates.read","manage":"duplicates.manage","merge":"duplicates.merge"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_duplicates"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_duplicates"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block-data duplicates
@@ -391,7 +404,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block duplicates@1 managed
--- @bsb-hash sha256:43e960037334666ef94b254e977fa2f21319ef4867ee909d8b359611095c35e6
+-- @bsb-hash sha256:f6185b689c1a1a57288e349cfe7e09218864b24acc50a47dbd56e69db4d671e5
 -- Duplicate detection and merge across record types: matching rules per type on normalized email, phone, identifier and name, a queue of candidate pairs, and a merge that moves every reference to the survivor, keeps an audit record and leaves a redirect from the merged id.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -782,6 +795,22 @@ create policy bsb_tenant_scope_delete on "better_supabase"."duplicate_candidates
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What duplicates declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_duplicates"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"duplicates","level":3,"operations":{"read":"duplicates.read","manage":"duplicates.manage","merge":"duplicates.merge"},"tables":[
+  {"name":"better_supabase.duplicate_candidates","table":"\"better_supabase\".\"duplicate_candidates\"","tenant":"tenant_id"},
+  {"name":"better_supabase.duplicate_merges","table":"\"better_supabase\".\"duplicate_merges\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_duplicates"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_duplicates"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.duplicate_candidates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"duplicate_candidate","event_prefix":"duplicate_candidate"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.duplicate_merges deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"duplicate_merge","event_prefix":"duplicate_merge"}');
@@ -803,7 +832,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block duplicates@1 managed
--- @bsb-hash sha256:937575a3de75251e87a653a3d39d109ae6d61485b7076becb6a6c11526c001ac
+-- @bsb-hash sha256:b8a46fddfbf8f578df2dfde6d53385bff52f9a4557f8e61e663ebd398348803c
 -- Duplicate detection and merge across record types: matching rules per type on normalized email, phone, identifier and name, a queue of candidate pairs, and a merge that moves every reference to the survivor, keeps an audit record and leaves a redirect from the merged id.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1181,6 +1210,19 @@ create policy bsb_tenant_scope_delete on "app_private"."duplicate_candidates" as
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What duplicates declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_duplicates"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"duplicates","level":3,"operations":{"read":"duplicates.read","manage":"duplicates.manage","merge":"duplicates.merge"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_duplicates"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_duplicates"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block-data duplicates
@@ -1198,7 +1240,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block duplicates@1 managed
--- @bsb-hash sha256:c3c458d9c54a2ee3f6e24b2a77fd36bb15191e15a4152b927883918829bf408e
+-- @bsb-hash sha256:29846b6856d2048eab6e2201055923e1454a9af045440a8cb0e936b34686f79d
 -- Duplicate detection and merge across record types: matching rules per type on normalized email, phone, identifier and name, a queue of candidate pairs, and a merge that moves every reference to the survivor, keeps an audit record and leaves a redirect from the merged id.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1571,6 +1613,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."duplicate_candidates
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What duplicates declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_duplicates"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"duplicates","level":3,"operations":{"read":"duplicates.read","manage":"duplicates.manage","merge":"duplicates.merge"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_duplicates"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_duplicates"() to service_role;
+
 -- blocks.duplicates.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -1658,7 +1713,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block duplicates@1 managed
--- @bsb-hash sha256:4f1aeae9f639d0a7339820536ffa0bdc5dfd397f1979ceceb61d7ea3ecdec3d2
+-- @bsb-hash sha256:bd19baccf2c2c5d815fdb9812980d2641f9758660c26e11ae427240e62b31f3a
 -- Duplicate detection and merge across record types: matching rules per type on normalized email, phone, identifier and name, a queue of candidate pairs, and a merge that moves every reference to the survivor, keeps an audit record and leaves a redirect from the merged id.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2028,6 +2083,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."duplicate_candidates
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What duplicates declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_duplicates"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"duplicates","level":3,"operations":{"read":"duplicates.read","manage":"duplicates.manage","merge":"duplicates.merge"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_duplicates"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_duplicates"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block-data duplicates
@@ -2045,7 +2113,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block duplicates@1 managed
--- @bsb-hash sha256:381a28c149a30cc89055c9ca8c85f2b3024fc6441179b91077901863f9d8d811
+-- @bsb-hash sha256:208a930091a29062309546f6b6bfbd25bad93cbb0002f548d2d80cc178c10f4b
 -- Duplicate detection and merge across record types: matching rules per type on normalized email, phone, identifier and name, a queue of candidate pairs, and a merge that moves every reference to the survivor, keeps an audit record and leaves a redirect from the merged id.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2417,6 +2485,19 @@ create policy bsb_tenant_scope_update on "better_supabase"."duplicate_candidates
 create policy bsb_tenant_scope_delete on "better_supabase"."duplicate_candidates" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What duplicates declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_duplicates"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"duplicates","level":3,"operations":{"read":"duplicates.read","manage":"duplicates.manage","merge":"duplicates.merge"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_duplicates"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_duplicates"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates

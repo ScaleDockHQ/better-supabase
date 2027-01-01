@@ -1,6 +1,6 @@
 -- better-supabase module: sync
 -- @bsb-block sync@1 managed
--- @bsb-hash sha256:3cb56545b3f9bfd45732ca099d19e57437a6738173d44e121c27a8c9f04af1a4
+-- @bsb-hash sha256:841a14bfe26f64e93350e6bc3985bd9ddafcdb6b41593ccbaf3bf83091f8261c
 -- Outbound sync to outside systems such as accounting packages: connections with credentials held by reference, id maps between local and remote records, a status per record with leases, retries with backoff and rate limit holds, pull cursors and webhook de-duplication, behind a provider port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1339,6 +1339,27 @@ create trigger bsb_updated_at
   before update on "better_supabase"."sync_connection_cursors"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What sync declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_sync"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"sync","level":3,"operations":{"read":"sync.read","request":"sync.request","manage":"sync.manage"},"tables":[
+  {"name":"better_supabase.sync_connections","table":"\"better_supabase\".\"sync_connections\"","tenant":"tenant_id","omit":["credential_ref"],"credentials":[{"column":"credential_ref"}]},
+  {"name":"better_supabase.sync_id_maps","table":"\"better_supabase\".\"sync_id_maps\"","tenant":"tenant_id"},
+  {"name":"better_supabase.sync_states","table":"\"better_supabase\".\"sync_states\"","tenant":"tenant_id","omit":["claim"]},
+  {"name":"better_supabase.sync_connection_cursors","table":"\"better_supabase\".\"sync_connection_cursors\"","tenant":"tenant_id"},
+  {"name":"better_supabase.sync_connection_webhook_keys","table":"\"better_supabase\".\"sync_connection_webhook_keys\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute on function better_supabase."block_manifest_sync"() from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_sync"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

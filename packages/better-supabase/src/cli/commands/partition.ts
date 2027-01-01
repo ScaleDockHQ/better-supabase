@@ -9,6 +9,11 @@ import { databaseHost, isLocalDatabaseUrl } from "../core/agent.ts";
 import { defineCliCommand } from "../core/command.ts";
 import { CliError, errorText } from "../core/errors.ts";
 import { commandMeta } from "../core/manifest.ts";
+import {
+  getDatabasePolicy,
+  refuseForbidden,
+  requireStrategy,
+} from "../database-policy.ts";
 import { connect } from "../db.ts";
 import { ident as sqlIdent } from "../doctor/live.ts";
 import { DB_URL_STDIN_ARG, STACK_ARG } from "./source-args.ts";
@@ -138,6 +143,18 @@ export async function runPartition(
         data: { schema, batchSize: size, dropOld, dryRun: true },
       };
     }
+
+    // The new table takes over the grants and policies after its first commit,
+    // which the policy's own event triggers refuse as widening too.
+    const policy = await getDatabasePolicy(client);
+
+    requireStrategy(policy, "reconcile", "db partition audit");
+    refuseForbidden(policy, "db partition audit", {
+      dataLoss: dropOld ? ["--drop-old drops the unpartitioned copy"] : [],
+      accessWidening: [
+        "gives the partitioned table the grants and policies of the old one",
+      ],
+    });
 
     log(`Partitioning the audit log in batches of ${String(size)}.`);
 

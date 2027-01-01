@@ -148,11 +148,13 @@ describe("render with gen.tableModules", () => {
     const snapshot = await getFixtureSnapshot();
     const { files } = await render(split, snapshot);
     const paths = files.map((file) => file.path);
-    const meta = files.find((file) => file.path.endsWith("generated.meta.js"));
+    const contract = files.find((file) => file.path.endsWith("contract.json"));
 
     expect(paths).toContain("src/lib/supabase/tables/customers.ts");
     expect(paths).toContain("src/lib/supabase/generated-schema.ts");
-    expect(meta?.contents).toContain('"tables": {}');
+    expect(contract?.contents).toMatch(
+      /^ {6}"customers": \{"key":"customers"/m,
+    );
 
     const table = files.find((file) =>
       file.path.endsWith("tables/customers.ts"),
@@ -176,21 +178,15 @@ describe("render with gen.tableModules", () => {
     expect(main).toContain("export const clientSchema");
     expect(main).toContain("lazyTables: true");
     expect(main).not.toContain("export const schema");
-    expect(main).not.toContain("generated.meta.js");
+    expect(main).not.toContain("contract.js");
     expect(main).not.toContain("./tables/");
     expect(schema).toContain("export const schema");
-    expect(schema).toContain("tableGetters");
-    expect(schema).toContain('import("./tables/customers.ts")');
-    expect(schema).not.toContain('from "./tables/customers.ts"');
-    expect(files.map((file) => file.path)).toContain(
-      "src/lib/supabase/generated.functions.js",
-    );
-    expect(
-      files.find((file) => file.path.endsWith("generated.meta.js"))?.contents,
-    ).toContain('"functions": {}');
+    expect(schema).toContain('import contract from "./contract.js"');
+    expect(schema).toContain("/*#__PURE__*/ contractSchema(contract");
+    expect(schema).not.toContain("./tables/");
   });
 
-  it("links lazy RPC metadata to its own declaration under a custom file name", async () => {
+  it("names the contract after a custom file name", async () => {
     const snapshot = await getFixtureSnapshot();
 
     const { files } = await render(
@@ -198,38 +194,16 @@ describe("render with gen.tableModules", () => {
       snapshot,
     );
 
-    const functions = files.find(
-      (file) => file.path === "src/schema.functions.js",
+    const js = files.find((file) => file.path === "src/schema.contract.js");
+
+    expect(js?.contents).toContain('@ts-self-types="./schema.contract.d.ts"');
+    expect(files.map((file) => file.path)).toEqual(
+      expect.arrayContaining([
+        "src/schema.contract.d.ts",
+        "src/schema.contract.json",
+        "src/schema.contract.objects.json",
+      ]),
     );
-
-    expect(functions?.contents).toContain(
-      '@ts-self-types="./schema.functions.d.ts"',
-    );
-    expect(files.map((file) => file.path)).toContain(
-      "src/schema.functions.d.ts",
-    );
-  });
-
-  it("imports every table up front when the server schema is eager", async () => {
-    const snapshot = await getFixtureSnapshot();
-
-    const { files } = await render(
-      resolveConfig(
-        { ...base, gen: { tableModules: true, serverTables: "eager" } },
-        "/app",
-      ),
-      snapshot,
-    );
-
-    const schema = files.find((file) =>
-      file.path.endsWith("generated-schema.ts"),
-    )?.contents;
-
-    expect(schema).toContain("/*#__PURE__*/ defineSchema({ ...meta, tables }");
-    expect(schema).toContain('from "./tables/customers.ts"');
-    expect(
-      files.some((file) => file.path.endsWith("generated.functions.js")),
-    ).toBe(false);
   });
 
   it("makes every hook read through its table module", async () => {

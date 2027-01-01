@@ -1,3 +1,4 @@
+import type { DatabasePolicy } from "../database-policy.ts";
 import type { ExecResult } from "../exec.ts";
 import type { FoundArtifact } from "./artifact.ts";
 import type { BaselineVersions, HashedFile } from "./key.ts";
@@ -5,6 +6,7 @@ import type { UploadTarget } from "./seeds.ts";
 import type { BaselineContext } from "./stack.ts";
 
 import { CliError, errorText } from "../core/errors.ts";
+import { getDatabasePolicy, requireStrategy } from "../database-policy.ts";
 import { connect } from "../db.ts";
 import { migrationFiles } from "../in-stack-diff.ts";
 import { readSupabaseConfig, supabaseDir } from "../supabase-config.ts";
@@ -53,10 +55,16 @@ export interface ApplyResult {
 
 async function migrationsApplied(
   url: string,
-): Promise<{ readonly applied: number; readonly postgres: string }> {
+): Promise<{
+  readonly applied: number;
+  readonly postgres: string;
+  readonly policy: DatabasePolicy;
+}> {
   const { client, close } = await connect(url);
 
   try {
+    const policy = await getDatabasePolicy(client);
+
     const table = await client.query<{ found: string | null }>(
       "select to_regclass('supabase_migrations.schema_migrations')::text as found",
     );
@@ -72,7 +80,7 @@ async function migrationsApplied(
             ).rows[0]?.n ?? 0,
           );
 
-    return { applied: count, postgres: await serverVersion(client) };
+    return { applied: count, postgres: await serverVersion(client), policy };
   } finally {
     await close();
   }
@@ -114,6 +122,9 @@ export async function applyBaseline(
   const timer = stepTimer();
   const { dbUrl } = options.target;
   const state = await timer.step("inspect", () => migrationsApplied(dbUrl));
+
+  requireStrategy(state.policy, "reconcile", "baseline apply");
+
   const toml = await readSupabaseConfig(root);
   const dir = supabaseDir(root);
   const sources = await seedSources(root, toml);
@@ -146,6 +157,11 @@ export async function applyBaseline(
   let used = false;
   let pending: readonly string[] = current.map((file) => file.file);
 
+  // Before anything loads, so a refusal leaves the database as it was.
+  if (found === undefined || found.match.pending.length > 0) {
+    requireStrategy(state.policy, "migrate", "baseline apply");
+  }
+
   if (found !== undefined) {
     try {
       await timer.step("load baseline", () =>
@@ -164,6 +180,8 @@ export async function applyBaseline(
   }
 
   if (!used || pending.length > 0) {
+    // A baseline that did not load falls back to the migrations.
+    requireStrategy(state.policy, "migrate", "baseline apply");
     await timer.step("migrations", () => migrate(options.target));
   }
 

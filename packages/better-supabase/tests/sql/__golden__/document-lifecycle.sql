@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_193_document_lifecycle.sql
 -- better-supabase module: document-lifecycle
 -- @bsb-block document-lifecycle@1 managed
--- @bsb-hash sha256:4c7ade9bf848743af20d5c73142104bc68caac2b32d925a412245beb4a3b3b7a
+-- @bsb-hash sha256:d9a55b9c3583977b1e1c72073dcd1952a60f07716247b44e4d4b34d775eae69c
 -- Submit, cancel and amend for any record type: a submitted record is read-only for every role, a cancelled record is final, and an amended copy is a new draft linked to the original and named with -1, -2 after it. Invoices, quotes, timesheets and payroll runs have presets; app tables name their own frozen columns.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -633,6 +633,19 @@ create trigger bsb_updated_at before update on "better_supabase"."lifecycle_docu
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What document-lifecycle declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_document_lifecycle"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"document-lifecycle","level":3,"operations":{"read":"document_lifecycle.read","submit":"document_lifecycle.submit","cancel":"document_lifecycle.cancel","amend":"document_lifecycle.amend"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_document_lifecycle"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_document_lifecycle"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_193_document_lifecycle.sql
 -- better-supabase module: document-lifecycle
 -- @bsb-block-data document-lifecycle
@@ -650,7 +663,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_193_document_lifecycle.sql
 -- better-supabase module: document-lifecycle
 -- @bsb-block document-lifecycle@1 managed
--- @bsb-hash sha256:8a96bc2930e33d7ec62c122ac138a59eb4d9d8272acfb54ea66d22e08bf67650
+-- @bsb-hash sha256:64a64b286a7c62b69824433f914070d12f1a929b228b76735a1b6ff6bd05edea
 -- Submit, cancel and amend for any record type: a submitted record is read-only for every role, a cancelled record is final, and an amended copy is a new draft linked to the original and named with -1, -2 after it. Invoices, quotes, timesheets and payroll runs have presets; app tables name their own frozen columns.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1314,6 +1327,21 @@ create trigger bsb_updated_at before update on "better_supabase"."lifecycle_docu
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What document-lifecycle declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_document_lifecycle"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"document-lifecycle","level":3,"operations":{"read":"document_lifecycle.read","submit":"document_lifecycle.submit","cancel":"document_lifecycle.cancel","amend":"document_lifecycle.amend"},"tables":[
+  {"name":"better_supabase.lifecycle_documents","table":"\"better_supabase\".\"lifecycle_documents\"","user":"submitted_by","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_document_lifecycle"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_document_lifecycle"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.lifecycle_documents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"lifecycle_document","event_prefix":"lifecycle_document"}');
 
@@ -1334,7 +1362,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_193_document_lifecycle.sql
 -- better-supabase module: document-lifecycle
 -- @bsb-block document-lifecycle@1 managed
--- @bsb-hash sha256:e5fce209bb21f4663458c74b6a200cee44cdb8535a6667365383929af8dc260a
+-- @bsb-hash sha256:db997901f5a12e9b55a5d419faa45bab089801955bfa02870557e1fd69ed93f1
 -- Submit, cancel and amend for any record type: a submitted record is read-only for every role, a cancelled record is final, and an amended copy is a new draft linked to the original and named with -1, -2 after it. Invoices, quotes, timesheets and payroll runs have presets; app tables name their own frozen columns.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1971,6 +1999,19 @@ create trigger bsb_updated_at before update on "app_private"."lifecycle_document
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What document-lifecycle declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_document_lifecycle"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"document-lifecycle","level":3,"operations":{"read":"document_lifecycle.read","submit":"document_lifecycle.submit","cancel":"document_lifecycle.cancel","amend":"document_lifecycle.amend"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_document_lifecycle"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_document_lifecycle"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_193_document_lifecycle.sql
 -- better-supabase module: document-lifecycle
 -- @bsb-block-data document-lifecycle
@@ -1988,7 +2029,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_193_document_lifecycle.sql
 -- better-supabase module: document-lifecycle
 -- @bsb-block document-lifecycle@1 managed
--- @bsb-hash sha256:02974aba2b366ae30704bacfe0ada9877c50946165647fb98ae8d1f993677a0c
+-- @bsb-hash sha256:26ff60891e82f94781172c4fec6a9f336214ca6cc2d9f43aaacca9fc433dec3c
 -- Submit, cancel and amend for any record type: a submitted record is read-only for every role, a cancelled record is final, and an amended copy is a new draft linked to the original and named with -1, -2 after it. Invoices, quotes, timesheets and payroll runs have presets; app tables name their own frozen columns.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2620,6 +2661,19 @@ create trigger bsb_updated_at before update on "better_supabase"."lifecycle_docu
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What document-lifecycle declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_document_lifecycle"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"document-lifecycle","level":3,"operations":{"read":"document_lifecycle.read","submit":"document_lifecycle.submit","cancel":"document_lifecycle.cancel","amend":"document_lifecycle.amend"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_document_lifecycle"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_document_lifecycle"() to service_role;
+
 -- blocks.document-lifecycle.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -2688,7 +2742,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_193_document_lifecycle.sql
 -- better-supabase module: document-lifecycle
 -- @bsb-block document-lifecycle@1 managed
--- @bsb-hash sha256:1192682b67070b71e699d3a115899e171ac20b7942268ccf98fb897f81a9522c
+-- @bsb-hash sha256:e1f17fe8abc1a52862b9eac3e515b1353603a8c014f2f16a386c69474e50dbe1
 -- Submit, cancel and amend for any record type: a submitted record is read-only for every role, a cancelled record is final, and an amended copy is a new draft linked to the original and named with -1, -2 after it. Invoices, quotes, timesheets and payroll runs have presets; app tables name their own frozen columns.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3318,6 +3372,19 @@ create trigger bsb_updated_at before update on "better_supabase"."lifecycle_docu
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What document-lifecycle declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_document_lifecycle"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"document-lifecycle","level":3,"operations":{"read":"document_lifecycle.read","submit":"document_lifecycle.submit","cancel":"document_lifecycle.cancel","amend":"document_lifecycle.amend"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_document_lifecycle"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_document_lifecycle"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_193_document_lifecycle.sql
 -- better-supabase module: document-lifecycle
 -- @bsb-block-data document-lifecycle
@@ -3335,7 +3402,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_193_document_lifecycle.sql
 -- better-supabase module: document-lifecycle
 -- @bsb-block document-lifecycle@1 managed
--- @bsb-hash sha256:071e3c1bff421e86c7f760c0c63cb0f81d03633e401083f9d36e5555b8f6591b
+-- @bsb-hash sha256:ea2a25cce9c0815caafb12d52a8bd1d73049e062b794dc688fb9c19c6b68059c
 -- Submit, cancel and amend for any record type: a submitted record is read-only for every role, a cancelled record is final, and an amended copy is a new draft linked to the original and named with -1, -2 after it. Invoices, quotes, timesheets and payroll runs have presets; app tables name their own frozen columns.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3966,6 +4033,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."lifecycle_documents"
 create trigger bsb_updated_at before update on "better_supabase"."lifecycle_documents"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What document-lifecycle declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_document_lifecycle"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"document-lifecycle","level":3,"operations":{"read":"document_lifecycle.read","submit":"document_lifecycle.submit","cancel":"document_lifecycle.cancel","amend":"document_lifecycle.amend"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_document_lifecycle"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_document_lifecycle"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_193_document_lifecycle.sql
 -- better-supabase module: document-lifecycle

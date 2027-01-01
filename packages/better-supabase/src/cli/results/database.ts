@@ -1,5 +1,6 @@
 import * as v from "valibot";
 
+import { databasePolicy } from "./policy.ts";
 import {
   count,
   either,
@@ -55,7 +56,11 @@ export const dbDiff: v.GenericSchema = either(
     fellBack: flag,
     cache: oneOf("hit", "miss", "off"),
     changes: flag,
+    policy: databasePolicy,
     issues: v.array(issue),
+    accessWidening: v.array(
+      object({ kind: text, object: text, message: text }),
+    ),
     warnings: v.array(
       object({
         code: text,

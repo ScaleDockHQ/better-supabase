@@ -59,6 +59,7 @@ describe.skipIf(!live)("the in-stack plan cache on a live stack", () => {
       migrations: [],
       // Every action reaches the SQL, so each change moves the printed plan.
       allowDataLoss: true,
+      allowAccessWidening: true,
       // The target is a template1 database and the shadow a template0 one;
       // this suite tests the cache, not the platform baseline (ADR 1325).
       allowPlatformStatements: true,
@@ -305,6 +306,7 @@ describe.skipIf(!live)("the plan cache with an assumed scope", () => {
       schemasDir: "supabase/schemas",
       migrations: [],
       allowDataLoss: true,
+      allowAccessWidening: true,
       // The target is a template1 database and the shadow a template0 one;
       // this suite tests the cache, not the platform baseline (ADR 1325).
       allowPlatformStatements: true,
@@ -407,6 +409,7 @@ describe.skipIf(!live)("the plan cache with an assumed scope", () => {
       schemasDir: "supabase/schemas",
       migrations: [],
       allowDataLoss: true,
+      allowAccessWidening: true,
       // The target is a template1 database and the shadow a template0 one;
       // this suite tests the cache, not the platform baseline (ADR 1325).
       allowPlatformStatements: true,

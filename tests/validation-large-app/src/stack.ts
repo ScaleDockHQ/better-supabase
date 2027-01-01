@@ -104,6 +104,15 @@ begin
     return;
   end if;
   alter schema better_supabase rename to better_supabase_fixture;
+  -- First, because they fire on the drops below and look for the old schema.
+  for r in
+    select e.evtname
+    from pg_event_trigger e
+    join pg_proc p on p.oid = e.evtfoid
+    where p.pronamespace = 'better_supabase_fixture'::regnamespace
+  loop
+    execute format('drop event trigger %I', r.evtname);
+  end loop;
   for r in
     select t.tgname, t.tgrelid::regclass as tbl
     from pg_trigger t
@@ -121,14 +130,6 @@ begin
       and left(policyname, 4) = 'bsb_'
   loop
     execute format('drop policy %I on %I.%I', r.policyname, r.schemaname, r.tablename);
-  end loop;
-  for r in
-    select e.evtname
-    from pg_event_trigger e
-    join pg_proc p on p.oid = e.evtfoid
-    where p.pronamespace = 'better_supabase_fixture'::regnamespace
-  loop
-    execute format('drop event trigger %I', r.evtname);
   end loop;
 end
 $$`;

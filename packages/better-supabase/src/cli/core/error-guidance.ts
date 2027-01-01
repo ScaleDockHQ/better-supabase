@@ -90,6 +90,16 @@ const GUIDANCE: { readonly [K in CliErrorCode]: CliGuidance } = {
     fix: "Start the local stack with `supabase start`, or check the connection string and that the project is running.",
     retryable: true,
   },
+  policy_forbids: {
+    severity: "error",
+    why: "The policy recorded in the database forbids the change, or the way the command makes it.",
+    fix: "Change the operations in `meta.issues`, or ask a person to change the policy with `better-supabase db policy set`. No flag overrides it.",
+  },
+  policy_unreadable: {
+    severity: "error",
+    why: "The database has a policy the command couldn't read, and the policy may forbid the change.",
+    fix: "Connect as the role that owns `better_supabase.database_policies`, which is `postgres` on Supabase.",
+  },
   supabase_cli_missing: {
     severity: "error",
     why: "The command runs the Supabase CLI and found none in `$SUPABASE_BIN`, the project or the `PATH`.",

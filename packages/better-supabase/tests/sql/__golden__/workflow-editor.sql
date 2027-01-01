@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_044_workflow_editor.sql
 -- better-supabase module: workflow-editor
 -- @bsb-block workflow-editor@4 managed
--- @bsb-hash sha256:eaff2f6245ee3f1dd03992979a48b86612b9b7157ac4a38f34e772574a1286eb
+-- @bsb-hash sha256:8aa414e6d1cd0554f274b0ebf139f51f6afae2d24c501b718b17ffd205732aac
 -- Workflow definitions a tenant edits as an engine-neutral node graph, with draft, published and archived versions, triggers (webhook tokens stored hashed), credential references a CredentialProvider resolves, a synced step library, per-node run status pinged on the run's topic, and failed and slow alerts written as workflow_alert.triggered outbox events.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2627,6 +2627,19 @@ create trigger bsb_updated_at before update on "better_supabase"."workflow_node_
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What workflow-editor declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_workflow_editor"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"workflow-editor","level":4,"operations":{"read":"workflow_editor.read","run":"workflow_editor.run","write":"workflow_editor.write","publish":"workflow_editor.publish","manage":"workflow_editor.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_workflow_editor"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_workflow_editor"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_044_workflow_editor.sql
 -- better-supabase module: workflow-editor
 -- @bsb-block-data workflow-editor
@@ -2646,7 +2659,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_044_workflow_editor.sql
 -- better-supabase module: workflow-editor
 -- @bsb-block workflow-editor@4 managed
--- @bsb-hash sha256:b2690a91459f916b28a67173d2e048de95bfa3a2be65ded047c52df613d2870b
+-- @bsb-hash sha256:53e96ad2c91cae2bd8c810ae5e22df7e3d4087a6f53c5732cb6cb4de2a0f9d9b
 -- Workflow definitions a tenant edits as an engine-neutral node graph, with draft, published and archived versions, triggers (webhook tokens stored hashed), credential references a CredentialProvider resolves, a synced step library, per-node run status pinged on the run's topic, and failed and slow alerts written as workflow_alert.triggered outbox events.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5310,6 +5323,24 @@ create trigger bsb_updated_at before update on "better_supabase"."workflow_node_
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What workflow-editor declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_workflow_editor"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"workflow-editor","level":4,"operations":{"read":"workflow_editor.read","run":"workflow_editor.run","write":"workflow_editor.write","publish":"workflow_editor.publish","manage":"workflow_editor.manage"},"tables":[
+  {"name":"better_supabase.workflow_definitions","table":"\"better_supabase\".\"workflow_definitions\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.workflow_opt_outs","table":"\"better_supabase\".\"workflow_opt_outs\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.workflow_definition_grants","table":"\"better_supabase\".\"workflow_definition_grants\"","user":"created_by"},
+  {"name":"better_supabase.workflow_credentials","table":"\"better_supabase\".\"workflow_credentials\"","tenant":"tenant_id","restore":false,"omit":["credential_ref"],"credentials":[{"column":"credential_ref"}]}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_workflow_editor"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_workflow_editor"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.workflow_definitions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"workflow_definition","event_prefix":"workflow_definition"}');
 
@@ -5332,7 +5363,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_044_workflow_editor.sql
 -- better-supabase module: workflow-editor
 -- @bsb-block workflow-editor@4 managed
--- @bsb-hash sha256:d409806dfd421137a82334a4139af361ee9b73a5d0eba5cda290e4b9d40bfaa0
+-- @bsb-hash sha256:24e7aa9b40936b4dd733e83e9195d8044d10e32b06173fd6f39b0f5d803c8c6a
 -- Workflow definitions a tenant edits as an engine-neutral node graph, with draft, published and archived versions, triggers (webhook tokens stored hashed), credential references a CredentialProvider resolves, a synced step library, per-node run status pinged on the run's topic, and failed and slow alerts written as workflow_alert.triggered outbox events.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7963,6 +7994,19 @@ create trigger bsb_updated_at before update on "app_private"."workflow_node_kind
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What workflow-editor declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_workflow_editor"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"workflow-editor","level":4,"operations":{"read":"workflow_editor.read","run":"workflow_editor.run","write":"workflow_editor.write","publish":"workflow_editor.publish","manage":"workflow_editor.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_workflow_editor"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_workflow_editor"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_044_workflow_editor.sql
 -- better-supabase module: workflow-editor
 -- @bsb-block-data workflow-editor
@@ -7982,7 +8026,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_044_workflow_editor.sql
 -- better-supabase module: workflow-editor
 -- @bsb-block workflow-editor@4 managed
--- @bsb-hash sha256:fc1e621e3bf39c4766fe2e747b05a622fcefe2066384638b5b9cbe95c5232cd7
+-- @bsb-hash sha256:0e101480f4da83d2b3009764e956f3ab332e6c76f938a381f489837de000ed70
 -- Workflow definitions a tenant edits as an engine-neutral node graph, with draft, published and archived versions, triggers (webhook tokens stored hashed), credential references a CredentialProvider resolves, a synced step library, per-node run status pinged on the run's topic, and failed and slow alerts written as workflow_alert.triggered outbox events.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10608,6 +10652,19 @@ create trigger bsb_updated_at before update on "better_supabase"."workflow_node_
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What workflow-editor declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_workflow_editor"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"workflow-editor","level":4,"operations":{"read":"workflow_editor.read","run":"workflow_editor.run","write":"workflow_editor.write","publish":"workflow_editor.publish","manage":"workflow_editor.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_workflow_editor"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_workflow_editor"() to service_role;
+
 -- blocks.workflow-editor.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -11022,7 +11079,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_044_workflow_editor.sql
 -- better-supabase module: workflow-editor
 -- @bsb-block workflow-editor@4 managed
--- @bsb-hash sha256:913fdc8a972799d6b595103293d92f798eb4e7de11f629b8f3aa6a507ccf7ad4
+-- @bsb-hash sha256:68d406d896378e273b73438668357ca44593be0a52a9013724e6991249b69f96
 -- Workflow definitions a tenant edits as an engine-neutral node graph, with draft, published and archived versions, triggers (webhook tokens stored hashed), credential references a CredentialProvider resolves, a synced step library, per-node run status pinged on the run's topic, and failed and slow alerts written as workflow_alert.triggered outbox events.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13625,6 +13682,19 @@ create trigger bsb_updated_at before update on "better_supabase"."workflow_node_
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What workflow-editor declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_workflow_editor"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"workflow-editor","level":4,"operations":{"read":"workflow_editor.read","run":"workflow_editor.run","write":"workflow_editor.write","publish":"workflow_editor.publish","manage":"workflow_editor.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_workflow_editor"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_workflow_editor"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_044_workflow_editor.sql
 -- better-supabase module: workflow-editor
 -- @bsb-block-data workflow-editor
@@ -13644,7 +13714,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_044_workflow_editor.sql
 -- better-supabase module: workflow-editor
 -- @bsb-block workflow-editor@4 managed
--- @bsb-hash sha256:f36af1f4d1da42abf5289cee5d2f0c661cee98d3ba3b651a0c18bb18a71fd132
+-- @bsb-hash sha256:4ec68c5250168b21e2848265ac493a80239f240bc1a0d393af489261d82eaad9
 -- Workflow definitions a tenant edits as an engine-neutral node graph, with draft, published and archived versions, triggers (webhook tokens stored hashed), credential references a CredentialProvider resolves, a synced step library, per-node run status pinged on the run's topic, and failed and slow alerts written as workflow_alert.triggered outbox events.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -16269,6 +16339,19 @@ create trigger bsb_updated_at before update on "better_supabase"."workflow_step_
 create trigger bsb_updated_at before update on "better_supabase"."workflow_node_kinds"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What workflow-editor declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_workflow_editor"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"workflow-editor","level":4,"operations":{"read":"workflow_editor.read","run":"workflow_editor.run","write":"workflow_editor.write","publish":"workflow_editor.publish","manage":"workflow_editor.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_workflow_editor"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_workflow_editor"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_044_workflow_editor.sql
 -- better-supabase module: workflow-editor

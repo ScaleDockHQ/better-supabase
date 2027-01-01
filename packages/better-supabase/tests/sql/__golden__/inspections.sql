@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block inspections@1 managed
--- @bsb-hash sha256:ca2a63042b53f4b115061a6cfd8f94b3210b9b5e844f56a1e4f125706920a235
+-- @bsb-hash sha256:41766edd71af63ee23d7876a38e019811e6da553f3685fbcd0058a46d040c836
 -- Audit programmes, inspections numbered AUD-2026-001 with a team and a checklist form, findings typed as nonconformities, observations or opportunities, and cases opened from nonconformities before an inspection closes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1517,6 +1517,19 @@ create trigger bsb_updated_at before update on "better_supabase"."inspection_fin
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What inspections declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_inspections"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"inspections","level":4,"operations":{"read":"inspections.read","write":"inspections.write","manage":"inspections.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_inspections"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_inspections"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block-data inspections
@@ -1534,7 +1547,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block inspections@1 managed
--- @bsb-hash sha256:ad12c2fa289e37524461823d6caa7fca550c8c6e0b832bcf3fd7acd33e903ce0
+-- @bsb-hash sha256:2784a91195336586f9fa4828b3f86a2fbd270248d6803cd804ff231641126294
 -- Audit programmes, inspections numbered AUD-2026-001 with a team and a checklist form, findings typed as nonconformities, observations or opportunities, and cases opened from nonconformities before an inspection closes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3351,6 +3364,24 @@ create trigger bsb_updated_at before update on "better_supabase"."inspection_fin
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What inspections declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_inspections"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"inspections","level":4,"operations":{"read":"inspections.read","write":"inspections.write","manage":"inspections.manage"},"tables":[
+  {"name":"better_supabase.inspection_programs","table":"\"better_supabase\".\"inspection_programs\"","tenant":"tenant_id"},
+  {"name":"better_supabase.inspections","table":"\"better_supabase\".\"inspections\"","tenant":"tenant_id"},
+  {"name":"better_supabase.inspection_members","table":"\"better_supabase\".\"inspection_members\"","user":"user_id","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.inspection_findings","table":"\"better_supabase\".\"inspection_findings\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_inspections"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_inspections"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.inspections deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"inspection","event_prefix":"inspection"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.inspection_programs deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"inspection_program","event_prefix":"inspection_program","archive_column":"archived_at"}');
@@ -3374,7 +3405,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block inspections@1 managed
--- @bsb-hash sha256:e06f9c9346ecd0184ca36dc85f1b2b35f8e6356fe5e6d66d45abaebb8bf2fa9b
+-- @bsb-hash sha256:d94d3b3f02cd6c8adfca1b8dd3611fef67cf228e68b089d12df8bc7ffe80d9cf
 -- Audit programmes, inspections numbered AUD-2026-001 with a team and a checklist form, findings typed as nonconformities, observations or opportunities, and cases opened from nonconformities before an inspection closes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4895,6 +4926,19 @@ create trigger bsb_updated_at before update on "app_private"."inspection_finding
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What inspections declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_inspections"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"inspections","level":4,"operations":{"read":"inspections.read","write":"inspections.write","manage":"inspections.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_inspections"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_inspections"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block-data inspections
@@ -4912,7 +4956,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block inspections@1 managed
--- @bsb-hash sha256:06a7c8f491673eb2e941e1dcc5855f8c7fd002363770577dda46ae8f06419f86
+-- @bsb-hash sha256:b65e2d5257bd0fda8f046448517045b8c7dce5a3cf3e6fa2e943641cd960090f
 -- Audit programmes, inspections numbered AUD-2026-001 with a team and a checklist form, findings typed as nonconformities, observations or opportunities, and cases opened from nonconformities before an inspection closes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6428,6 +6472,19 @@ create trigger bsb_updated_at before update on "better_supabase"."inspection_fin
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What inspections declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_inspections"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"inspections","level":4,"operations":{"read":"inspections.read","write":"inspections.write","manage":"inspections.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_inspections"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_inspections"() to service_role;
+
 -- blocks.inspections.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -6649,7 +6706,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block inspections@1 managed
--- @bsb-hash sha256:46eab12713e082ef2114bfd3129530c2051ccd74b4cd830b2ae29051e98e8bf9
+-- @bsb-hash sha256:31df373b03f7907c3ba7251d57829321e062f2c360f5b43d0cd3dbf472bfa3b0
 -- Audit programmes, inspections numbered AUD-2026-001 with a team and a checklist form, findings typed as nonconformities, observations or opportunities, and cases opened from nonconformities before an inspection closes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8149,6 +8206,19 @@ create trigger bsb_updated_at before update on "better_supabase"."inspection_fin
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What inspections declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_inspections"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"inspections","level":4,"operations":{"read":"inspections.read","write":"inspections.write","manage":"inspections.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_inspections"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_inspections"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block-data inspections
@@ -8166,7 +8236,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block inspections@1 managed
--- @bsb-hash sha256:4f3934c87a51e21818f73bbdb5edfa3032859df1ddd136f044ca022f12dbe835
+-- @bsb-hash sha256:74e7a2ac47c6c408ae1f17b07395ea423e6e92787d12fcc5c9f348e37deb236e
 -- Audit programmes, inspections numbered AUD-2026-001 with a team and a checklist form, findings typed as nonconformities, observations or opportunities, and cases opened from nonconformities before an inspection closes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9681,6 +9751,19 @@ create trigger bsb_updated_at before update on "better_supabase"."inspections"
 create trigger bsb_updated_at before update on "better_supabase"."inspection_findings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What inspections declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_inspections"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"inspections","level":4,"operations":{"read":"inspections.read","write":"inspections.write","manage":"inspections.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_inspections"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_inspections"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections

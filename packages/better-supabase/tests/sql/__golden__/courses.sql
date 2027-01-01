@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
--- @bsb-hash sha256:f0e793d09a5f7f0ce4aef2217b8f918c15dcc4d3b679472cd2053c073106ac82
+-- @bsb-hash sha256:b711b0569d4c30d55a73cbabbad7506d7c5e310312efeab221071e613f45816e
 -- Courses of modules and lessons ordered by rank keys, with quiz lessons graded by forms, per-lesson progress, completion and certificates. Each course runs as an enrollment program, so learners enroll through enrollments.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1453,6 +1453,19 @@ create trigger bsb_updated_at before update on "better_supabase"."course_lesson_
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What courses declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_courses"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"courses","level":4,"operations":{"read":"courses.read","enroll":"courses.enroll","manage":"courses.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_courses"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_courses"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block-data courses
@@ -1470,7 +1483,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
--- @bsb-hash sha256:6c7f0584567242a150c9c4c2dddcddab058c73afc2449083636fd7fcb3f4f493
+-- @bsb-hash sha256:32db249ba89910faec6972bef88da27975e6364ef494fc17e0f2461c4323a98e
 -- Courses of modules and lessons ordered by rank keys, with quiz lessons graded by forms, per-lesson progress, completion and certificates. Each course runs as an enrollment program, so learners enroll through enrollments.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3075,6 +3088,25 @@ create trigger bsb_updated_at before update on "better_supabase"."course_lesson_
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What courses declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_courses"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"courses","level":4,"operations":{"read":"courses.read","enroll":"courses.enroll","manage":"courses.manage"},"tables":[
+  {"name":"better_supabase.courses","table":"\"better_supabase\".\"courses\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.course_modules","table":"\"better_supabase\".\"course_modules\"","tenant":"tenant_id"},
+  {"name":"better_supabase.course_lessons","table":"\"better_supabase\".\"course_lessons\"","tenant":"tenant_id"},
+  {"name":"better_supabase.course_lesson_progress","table":"\"better_supabase\".\"course_lesson_progress\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.course_certificates","table":"\"better_supabase\".\"course_certificates\"","user":"user_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_courses"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_courses"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.courses deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"course","event_prefix":"course"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.course_modules deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"course_module","event_prefix":"course_module"}');
@@ -3098,7 +3130,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
--- @bsb-hash sha256:ccd26c16252b75456da930684943cf09627d29283f800e05102885b005227248
+-- @bsb-hash sha256:27e7799dd53e68a8a4c74473b6aca6e17496bc840a182c1fc001e6fceaaa396c
 -- Courses of modules and lessons ordered by rank keys, with quiz lessons graded by forms, per-lesson progress, completion and certificates. Each course runs as an enrollment program, so learners enroll through enrollments.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4555,6 +4587,19 @@ create trigger bsb_updated_at before update on "app_private"."course_lesson_prog
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What courses declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_courses"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"courses","level":4,"operations":{"read":"courses.read","enroll":"courses.enroll","manage":"courses.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_courses"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_courses"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block-data courses
@@ -4572,7 +4617,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
--- @bsb-hash sha256:d265fa2ab7d1ee2152f8f06f0203009586092d8d57362c0db1c2946fd3d8cdee
+-- @bsb-hash sha256:dc16939515b5fa5beaa5dec1eb251ad8ca423ff5766a60a37a2ea0596067d84b
 -- Courses of modules and lessons ordered by rank keys, with quiz lessons graded by forms, per-lesson progress, completion and certificates. Each course runs as an enrollment program, so learners enroll through enrollments.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6024,6 +6069,19 @@ create trigger bsb_updated_at before update on "better_supabase"."course_lesson_
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What courses declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_courses"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"courses","level":4,"operations":{"read":"courses.read","enroll":"courses.enroll","manage":"courses.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_courses"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_courses"() to service_role;
+
 -- blocks.courses.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -6222,7 +6280,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
--- @bsb-hash sha256:6464ed4fff0fa892c68b183fa8d01a6843fe59701e23a896a6d444581338e041
+-- @bsb-hash sha256:e973bade8d02534027bce84f2e57105a1e742452edab6f2cf2e4774cd70bd6eb
 -- Courses of modules and lessons ordered by rank keys, with quiz lessons graded by forms, per-lesson progress, completion and certificates. Each course runs as an enrollment program, so learners enroll through enrollments.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7665,6 +7723,19 @@ create trigger bsb_updated_at before update on "better_supabase"."course_lesson_
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What courses declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_courses"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"courses","level":4,"operations":{"read":"courses.read","enroll":"courses.enroll","manage":"courses.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_courses"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_courses"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block-data courses
@@ -7682,7 +7753,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
--- @bsb-hash sha256:632ffb4a081b0fdf42cc62e737ff935b1ac174c2d44b0183d8d4d72ffc312cdb
+-- @bsb-hash sha256:74119ae18fbad21839ce975271aa815fa9779167ff004ed06d5bf5ae0cab00e9
 -- Courses of modules and lessons ordered by rank keys, with quiz lessons graded by forms, per-lesson progress, completion and certificates. Each course runs as an enrollment program, so learners enroll through enrollments.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9133,6 +9204,19 @@ create trigger bsb_updated_at before update on "better_supabase"."course_lessons
 create trigger bsb_updated_at before update on "better_supabase"."course_lesson_progress"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What courses declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_courses"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"courses","level":4,"operations":{"read":"courses.read","enroll":"courses.enroll","manage":"courses.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_courses"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_courses"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_128_courses.sql
 -- better-supabase module: courses

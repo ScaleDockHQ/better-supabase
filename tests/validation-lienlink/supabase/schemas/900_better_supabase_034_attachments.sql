@@ -1,6 +1,6 @@
 -- better-supabase module: attachments
 -- @bsb-block attachments@11 managed
--- @bsb-hash sha256:f121b3e8cb74e733f02ac73364fccf34354aaaf2e7d7f089640d7f6c15efa55e
+-- @bsb-hash sha256:b4072f03cd6d23dd8afc1ccc4954f80dc7b7cb1bcab278d9515789a409f6fa4c
 -- Files linked to records in a tenant: a record per file, a private bucket whose policies only accept an upload a pending record expects, and reads only for scanned files. confirm_attachment() emits attachment.uploaded for the app's scan job. options.publicBuckets serves chosen buckets by public URL, for media such as product images.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1954,3 +1954,20 @@ create trigger bsb_updated_at
   before update on "better_supabase"."attachment_document_types"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What attachments declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_attachments"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"attachments","level":3,"operations":{"read":"attachments.read","upload":"attachments.upload","manage":"attachments.manage"}}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_attachments"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_attachments"() to service_role;

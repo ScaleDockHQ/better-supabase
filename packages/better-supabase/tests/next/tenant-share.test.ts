@@ -15,7 +15,9 @@ import { shareGuard } from "../../src/server/tenant-share.ts";
 import { createTestSigner } from "../../src/testing/jwt.ts";
 import { expectTenantShare } from "../../src/testing/tenant-share.ts";
 import { fakeSql } from "../fixtures/fake-sql.ts";
-import meta from "../fixtures/generated-camel.meta.js";
+import contract from "../fixtures/generated-camel.contract.js";
+
+const { schema: meta } = contract;
 
 const mocks = vi.hoisted(() => ({ headers: new Headers() }));
 

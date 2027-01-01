@@ -1,6 +1,6 @@
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:76ad8831998f0b21409c51ab13a90661ca17300e1e7c0ba152957c7280ca57ed
+-- @bsb-hash sha256:ec3763ca1e34d7b9ef37e3c9b9a8c235a21ee05915d5bb7f2fc9f157d1a3d616
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2671,6 +2671,29 @@ create trigger bsb_updated_at
   before update on "better_supabase"."care_plan_actions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What care-plans declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_care_plans"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"care-plans","level":4,"operations":{"read":"care_plans.read","write":"care_plans.write","evaluate":"care_plans.evaluate","publish":"care_plans.publish","manage":"care_plans.manage"},"tables":[
+  {"name":"better_supabase.care_plans","table":"\"better_supabase\".\"care_plans\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.care_plan_problems","table":"\"better_supabase\".\"care_plan_problems\"","tenant":"tenant_id"},
+  {"name":"better_supabase.care_plan_goals","table":"\"better_supabase\".\"care_plan_goals\"","tenant":"tenant_id"},
+  {"name":"better_supabase.care_plan_actions","table":"\"better_supabase\".\"care_plan_actions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.care_plan_evaluations","table":"\"better_supabase\".\"care_plan_evaluations\"","user":"author_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_care_plans"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_care_plans"() to service_role;
 
 create trigger "bsb_search_care_plan_index"
   after insert or delete on "better_supabase"."care_plans"

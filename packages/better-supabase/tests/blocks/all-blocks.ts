@@ -58,6 +58,8 @@ import type { customFieldsBlock } from "../../src/blocks/custom-fields/manifest.
 import type { customObjectsBlock } from "../../src/blocks/custom-objects/manifest.ts";
 import type { damBlock } from "../../src/blocks/dam/manifest.ts";
 import type { dataLifecycleBlock } from "../../src/blocks/data-lifecycle/manifest.ts";
+import type { databasePoliciesBlock } from "../../src/blocks/database-policies/manifest.ts";
+import type { databaseSignatureBlock } from "../../src/blocks/database-signature/manifest.ts";
 import type { deadlinesBlock } from "../../src/blocks/deadlines/manifest.ts";
 import type { dealsBlock } from "../../src/blocks/deals/manifest.ts";
 import type { dispatchBlock } from "../../src/blocks/dispatch/manifest.ts";
@@ -260,7 +262,9 @@ export type AllBlocks = {
   readonly connectors: typeof connectorsBlock;
   readonly credentials: typeof credentialsBlock;
   readonly customFields: typeof customFieldsBlock;
+  readonly databaseSignature: typeof databaseSignatureBlock;
   readonly dataLifecycle: typeof dataLifecycleBlock;
+  readonly databasePolicies: typeof databasePoliciesBlock;
   readonly deals: typeof dealsBlock;
   readonly documents: typeof documentsBlock;
   readonly domains: typeof domainsBlock;

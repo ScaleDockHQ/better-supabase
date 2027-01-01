@@ -37,7 +37,9 @@ const config: KnipConfig = {
       "types",
     ],
     // `better-supabase gen` writes Row, Insert and Update per table for consumers.
-    "**/tables/*.ts": ["types"],
+    // A browser bundle imports the modules it needs; a server-only example reads
+    // the contract and imports none.
+    "**/tables/*.ts": ["files", "types"],
     // Fumadocs looks up `useMDXComponents` by name.
     "apps/docs/components/mdx.tsx": ["exports", "duplicates"],
     // Oxlint JS plugins load the default export; the named one is for imports.
@@ -69,14 +71,13 @@ const config: KnipConfig = {
         "tests/cli/fixtures/topics/broadcast-topic.mjs",
       ],
       // Peers of @supabase/config, which src/cli/supabase-config.ts loads lazily,
-      // and @next/playwright and @supabase/lite, which src/testing/instant.ts,
-      // src/lite/runtime.ts and src/cli/lite.ts load by a variable specifier.
+      // and @next/playwright, which src/testing/instant.ts loads by a variable
+      // specifier.
       // supports-color only pins debug's optional peer, so next resolves to
       // the examples' copy.
       ignoreDependencies: [
         "@next/playwright",
         "supports-color",
-        "@supabase/lite",
         "@supabase/config",
         "effect",
         "@effect/platform-node",
@@ -173,8 +174,7 @@ const config: KnipConfig = {
       ignore: [
         ...exampleIgnore,
         "src/lib/supabase/generated-schema.ts",
-        "src/lib/supabase/generated.meta.js",
-        "src/lib/supabase/generated.functions.js",
+        "src/lib/supabase/contract.js",
         "src/lib/supabase/tables/**",
       ],
     },

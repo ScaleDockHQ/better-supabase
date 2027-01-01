@@ -1,6 +1,6 @@
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
--- @bsb-hash sha256:9688f091340b3ca8bc745c3a4183b8c519844c0301e2c4d47c4ad0c8728a50ba
+-- @bsb-hash sha256:7151a5b8a7d6c9ffb3301612c21b87aab103bd180c9b4f055c49a85a236cd31f
 -- Courses of modules and lessons ordered by rank keys, with quiz lessons graded by forms, per-lesson progress, completion and certificates. Each course runs as an enrollment program, so learners enroll through enrollments.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1913,6 +1913,29 @@ create trigger bsb_updated_at
   before update on "better_supabase"."course_lesson_progress"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What courses declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_courses"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"courses","level":4,"operations":{"read":"courses.read","enroll":"courses.enroll","manage":"courses.manage"},"tables":[
+  {"name":"better_supabase.courses","table":"\"better_supabase\".\"courses\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.course_modules","table":"\"better_supabase\".\"course_modules\"","tenant":"tenant_id"},
+  {"name":"better_supabase.course_lessons","table":"\"better_supabase\".\"course_lessons\"","tenant":"tenant_id"},
+  {"name":"better_supabase.course_lesson_progress","table":"\"better_supabase\".\"course_lesson_progress\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.course_certificates","table":"\"better_supabase\".\"course_certificates\"","user":"user_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_courses"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_courses"() to service_role;
 
 create trigger "bsb_search_course_index"
   after insert or delete on "better_supabase"."courses"

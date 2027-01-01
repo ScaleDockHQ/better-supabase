@@ -1,6 +1,6 @@
 -- better-supabase module: lead-scoring
 -- @bsb-block lead-scoring@1 managed
--- @bsb-hash sha256:9bfd50a81848cc8c225a584c0b9ee56ceaf53b5a061e18c53384f3988b136dd8
+-- @bsb-hash sha256:bb11c4baedd3c0e37609d77092ef50e56b2b534299c56ea2e28bafeccb5f7731
 -- Scores people, and optionally companies, under a tenant-editable score model. Each record's columns, enrichment status, segments and mail opens, clicks and replies feed the model, and the record is scored again when any of them change.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -334,6 +334,25 @@ create policy bsb_tenant_scope_delete on "better_supabase"."lead_score_checks"
   for delete
   to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What lead-scoring declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_lead_scoring"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"lead-scoring","level":5,"tables":[
+  {"name":"better_supabase.lead_score_checks","table":"\"better_supabase\".\"lead_score_checks\"","tenant":"tenant_id","export":false}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_lead_scoring"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_lead_scoring"() to service_role;
 
 -- blocks.lead-scoring.api: entry points for the Data API.
 create schema if not exists "api";

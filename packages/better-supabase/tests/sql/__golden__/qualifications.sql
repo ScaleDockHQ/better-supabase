@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_143_qualifications.sql
 -- better-supabase module: qualifications
 -- @bsb-block qualifications@1 managed
--- @bsb-hash sha256:f3dce7a36c2d579c72912e5ce100c89996886b1c1bfec61e048c943852a466af
+-- @bsb-hash sha256:7cbe78fc34187427e7e4312f0218824f91db2753ff5578c11fd113099f87584c
 -- Qualification types (certifications, licences, skills) with a validity in months and optional evidence, requirements naming who must hold them (a role, a team, a job title, an asset kind, a segment or one holder), holdings of members, companies and assets that expire, a gap report, the holders qualified on a date, expiry notifications, and holdings granted from course certificates.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1019,6 +1019,19 @@ create trigger bsb_updated_at before update on "better_supabase"."qualifications
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What qualifications declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_qualifications"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"qualifications","level":4,"operations":{"read":"qualifications.read","grant":"qualifications.grant","manage":"qualifications.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_qualifications"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_qualifications"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_143_qualifications.sql
 -- better-supabase module: qualifications
 -- @bsb-block-data qualifications
@@ -1036,7 +1049,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_143_qualifications.sql
 -- better-supabase module: qualifications
 -- @bsb-block qualifications@1 managed
--- @bsb-hash sha256:e381eb47cd2dec0621a668c829326566eb04fc54c8a7005040cccff44c551800
+-- @bsb-hash sha256:7665076978e31d2280c359098fcf0ff93ff87ee26b048952897a294486a946b3
 -- Qualification types (certifications, licences, skills) with a validity in months and optional evidence, requirements naming who must hold them (a role, a team, a job title, an asset kind, a segment or one holder), holdings of members, companies and assets that expire, a gap report, the holders qualified on a date, expiry notifications, and holdings granted from course certificates.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2215,6 +2228,23 @@ create trigger bsb_updated_at before update on "better_supabase"."qualifications
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What qualifications declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_qualifications"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"qualifications","level":4,"operations":{"read":"qualifications.read","grant":"qualifications.grant","manage":"qualifications.manage"},"tables":[
+  {"name":"better_supabase.qualification_types","table":"\"better_supabase\".\"qualification_types\"","tenant":"tenant_id"},
+  {"name":"better_supabase.qualification_requirements","table":"\"better_supabase\".\"qualification_requirements\"","tenant":"tenant_id"},
+  {"name":"better_supabase.qualifications","table":"\"better_supabase\".\"qualifications\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_qualifications"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_qualifications"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.qualifications deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"qualification","event_prefix":"qualification"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.qualification_types deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"qualification_type","event_prefix":"qualification_type","archive_column":"archived_at"}');
@@ -2237,7 +2267,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_143_qualifications.sql
 -- better-supabase module: qualifications
 -- @bsb-block qualifications@1 managed
--- @bsb-hash sha256:7bf831c22afd61d19060c612bbb09e077b45934f7e0c00985ef44c446b4f2d21
+-- @bsb-hash sha256:3cba806c627ada98cf6562b3982e97533975f63f5249b72cb14374a2558429ff
 -- Qualification types (certifications, licences, skills) with a validity in months and optional evidence, requirements naming who must hold them (a role, a team, a job title, an asset kind, a segment or one holder), holdings of members, companies and assets that expire, a gap report, the holders qualified on a date, expiry notifications, and holdings granted from course certificates.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3260,6 +3290,19 @@ create trigger bsb_updated_at before update on "app_private"."qualifications"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What qualifications declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_qualifications"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"qualifications","level":4,"operations":{"read":"qualifications.read","grant":"qualifications.grant","manage":"qualifications.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_qualifications"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_qualifications"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_143_qualifications.sql
 -- better-supabase module: qualifications
 -- @bsb-block-data qualifications
@@ -3277,7 +3320,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_143_qualifications.sql
 -- better-supabase module: qualifications
 -- @bsb-block qualifications@1 managed
--- @bsb-hash sha256:f3ddf2792b3bf4eeaf4b17641b501159b475163adcc30d2a6e9f4c7ad2a90d2e
+-- @bsb-hash sha256:e944489ce5e14ae985110e2245ec988af8b7091692963035128b0b598b84275b
 -- Qualification types (certifications, licences, skills) with a validity in months and optional evidence, requirements naming who must hold them (a role, a team, a job title, an asset kind, a segment or one holder), holdings of members, companies and assets that expire, a gap report, the holders qualified on a date, expiry notifications, and holdings granted from course certificates.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4295,6 +4338,19 @@ create trigger bsb_updated_at before update on "better_supabase"."qualifications
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What qualifications declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_qualifications"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"qualifications","level":4,"operations":{"read":"qualifications.read","grant":"qualifications.grant","manage":"qualifications.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_qualifications"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_qualifications"() to service_role;
+
 -- blocks.qualifications.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -4458,7 +4514,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_143_qualifications.sql
 -- better-supabase module: qualifications
 -- @bsb-block qualifications@1 managed
--- @bsb-hash sha256:296cdfc62ee700449aa0f7b3c49689fcf918cf2d4cb575df8b8d9f4ae9042640
+-- @bsb-hash sha256:91768c4c17c27963a2cbee791ee650a29299a25f17055c01312ba474f057641f
 -- Qualification types (certifications, licences, skills) with a validity in months and optional evidence, requirements naming who must hold them (a role, a team, a job title, an asset kind, a segment or one holder), holdings of members, companies and assets that expire, a gap report, the holders qualified on a date, expiry notifications, and holdings granted from course certificates.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5463,6 +5519,19 @@ create trigger bsb_updated_at before update on "better_supabase"."qualifications
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What qualifications declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_qualifications"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"qualifications","level":4,"operations":{"read":"qualifications.read","grant":"qualifications.grant","manage":"qualifications.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_qualifications"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_qualifications"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_143_qualifications.sql
 -- better-supabase module: qualifications
 -- @bsb-block-data qualifications
@@ -5480,7 +5549,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_143_qualifications.sql
 -- better-supabase module: qualifications
 -- @bsb-block qualifications@1 managed
--- @bsb-hash sha256:2dd7aa36578a65e0a4ef2bab1508fe3449330d78bd40a5cf807c277c70ecafea
+-- @bsb-hash sha256:6740b24da9e43dece5b34dabd72eb594639bd364511a325a665bd43ac4fd9a40
 -- Qualification types (certifications, licences, skills) with a validity in months and optional evidence, requirements naming who must hold them (a role, a team, a job title, an asset kind, a segment or one holder), holdings of members, companies and assets that expire, a gap report, the holders qualified on a date, expiry notifications, and holdings granted from course certificates.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6497,6 +6566,19 @@ create trigger bsb_updated_at before update on "better_supabase"."qualification_
 create trigger bsb_updated_at before update on "better_supabase"."qualifications"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What qualifications declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_qualifications"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"qualifications","level":4,"operations":{"read":"qualifications.read","grant":"qualifications.grant","manage":"qualifications.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_qualifications"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_qualifications"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_143_qualifications.sql
 -- better-supabase module: qualifications

@@ -58,6 +58,7 @@ describe.skipIf(!live)("db diff against the Supabase platform baseline", () => {
       schemasDir: "supabase/schemas",
       migrations: [],
       allowDataLoss: true,
+      allowAccessWidening: true,
       strictCoverage: false,
       allowPlatformStatements: options.allow === true,
       ...(options.cached === true

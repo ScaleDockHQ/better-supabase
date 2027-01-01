@@ -226,8 +226,10 @@ describe("blocks.memberships.names.organization", () => {
     // Function parameters keep their names, so the TypeScript clients pass
     // the same arguments under any tenant name. The rate-limit module's
     // organization rules take the organization as an argument, not as the
-    // tenant, so set_organization_rate_limit keeps its name too.
+    // tenant, so set_organization_rate_limit keeps its name too. A manifest
+    // is named after its block, which no entity rename changes.
     expect([...found].toSorted()).toEqual([
+      "block_manifest_organizations",
       "except_organization",
       "organization",
       "organization_id",

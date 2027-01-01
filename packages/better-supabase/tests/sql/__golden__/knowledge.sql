@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@11 managed
--- @bsb-hash sha256:4ff88477760f32ff9bd38b182b0a60a0ac39ef82bd2af325d0bfd81bd44fe59b
+-- @bsb-hash sha256:f1b483e1eed5a1a18b07a85e8e326488213383187eaf119b5d38cc36064260e1
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1947,6 +1947,19 @@ create trigger bsb_updated_at before update on "better_supabase"."knowledge_coll
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What knowledge declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_knowledge"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"knowledge","level":3,"operations":{"read":"knowledge.read","write":"knowledge.write","manage":"knowledge.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_knowledge"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_knowledge"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block-data knowledge
@@ -1964,7 +1977,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@11 managed
--- @bsb-hash sha256:47563b5f8d8067e6178dedfc7a5768dd9e52a34c137af8d2a569b7a7e7ebbb43
+-- @bsb-hash sha256:9e1f1a4193d552e89cae4f845c8e79a18412633b684887ce3883bdff0cd62b91
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3959,6 +3972,25 @@ create trigger bsb_updated_at before update on "better_supabase"."knowledge_coll
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What knowledge declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_knowledge"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"knowledge","level":3,"operations":{"read":"knowledge.read","write":"knowledge.write","manage":"knowledge.manage"},"tables":[
+  {"name":"better_supabase.knowledge_documents","table":"\"better_supabase\".\"knowledge_documents\"","user":"owner_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.knowledge_document_reviews","table":"\"better_supabase\".\"knowledge_document_reviews\"","tenant":"tenant_id"},
+  {"name":"better_supabase.knowledge_feedback","table":"\"better_supabase\".\"knowledge_feedback\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.knowledge_collections","table":"\"better_supabase\".\"knowledge_collections\"","tenant":"tenant_id"},
+  {"name":"better_supabase.knowledge_collection_grants","table":"\"better_supabase\".\"knowledge_collection_grants\"","user":"user_id","tenant":"tenant_id","restore":false}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_knowledge"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_knowledge"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.knowledge_documents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"knowledge_document","event_prefix":"knowledge_document"}');
 
@@ -3979,7 +4011,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@11 managed
--- @bsb-hash sha256:404dad3625d76d5c883e692b90b8459f33ec6d291d44b0e5b191bdc7157283e7
+-- @bsb-hash sha256:d339e13b06adb6852e6e660b4cf49d004a3eb62ffaf6d3e63545aae437e8eaa0
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5930,6 +5962,19 @@ create trigger bsb_updated_at before update on "app_private"."knowledge_collecti
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What knowledge declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_knowledge"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"knowledge","level":3,"operations":{"read":"knowledge.read","write":"knowledge.write","manage":"knowledge.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_knowledge"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_knowledge"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block-data knowledge
@@ -5947,7 +5992,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@11 managed
--- @bsb-hash sha256:4dfab240dca3292f915528d69b1eea6e67a858ae51e38de9dff39621a7e1b7c0
+-- @bsb-hash sha256:29e948aa6c3665957d17c6b13f579cee9175ea14af14bdb7990901df1e568cce
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7893,6 +7938,19 @@ create trigger bsb_updated_at before update on "better_supabase"."knowledge_coll
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What knowledge declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_knowledge"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"knowledge","level":3,"operations":{"read":"knowledge.read","write":"knowledge.write","manage":"knowledge.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_knowledge"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_knowledge"() to service_role;
+
 -- blocks.knowledge.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -8180,7 +8238,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@11 managed
--- @bsb-hash sha256:c692d7c05ed9985a35a7b3e596b65d9cc341684610e0789f96da4b51bb0aa3f5
+-- @bsb-hash sha256:1f35d911cd22f787b5701526036c47b82da89a75696d64730e250146464f5ebe
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10108,6 +10166,19 @@ create trigger bsb_updated_at before update on "better_supabase"."knowledge_coll
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What knowledge declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_knowledge"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"knowledge","level":3,"operations":{"read":"knowledge.read","write":"knowledge.write","manage":"knowledge.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_knowledge"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_knowledge"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block-data knowledge
@@ -10125,7 +10196,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@11 managed
--- @bsb-hash sha256:a1c993ed3e1e2c9e0583bca2e51acffb8fb7109b96fe9f4e9931332010098f59
+-- @bsb-hash sha256:a24226393b1547b0d21a414b3b9cc966f2b269695ab72f23bd9a82b05f7da4e1
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12070,6 +12141,19 @@ create trigger bsb_updated_at before update on "better_supabase"."knowledge_docu
 create trigger bsb_updated_at before update on "better_supabase"."knowledge_collections"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What knowledge declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_knowledge"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"knowledge","level":3,"operations":{"read":"knowledge.read","write":"knowledge.write","manage":"knowledge.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_knowledge"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_knowledge"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_058_teams.sql
 -- better-supabase module: teams
 -- @bsb-block teams@3 managed
--- @bsb-hash sha256:73f45347e43c4f6fb52f08e3329e77b9ba8d23db71f03acc8deefa5d681c7197
+-- @bsb-hash sha256:bc930b8733594e44bdf69a303f1ffbcf2c5a9c25b396704e977b7837b70dae06
 -- Tenant teams and their members. Inbox assignment uses these rows instead of its own team tables.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -673,6 +673,19 @@ create trigger bsb_updated_at before update on "better_supabase"."teams"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What teams declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_teams"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"teams","level":3,"operations":{"manage":"teams.manage","read":"teams.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_teams"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_teams"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_058_teams.sql
 -- better-supabase module: teams
 -- @bsb-block-data teams
@@ -690,7 +703,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_058_teams.sql
 -- better-supabase module: teams
 -- @bsb-block teams@3 managed
--- @bsb-hash sha256:79022a8cefd48a44aab19c1662212bb75bb007b40f31a371568ddd363aa82e84
+-- @bsb-hash sha256:65c4f32429399edb0760fd8ce007e117bd009cd146f1dc85637db333a3a67aa1
 -- Tenant teams and their members. Inbox assignment uses these rows instead of its own team tables.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1525,6 +1538,22 @@ create trigger bsb_updated_at before update on "better_supabase"."teams"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What teams declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_teams"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"teams","level":3,"operations":{"manage":"teams.manage","read":"teams.read"},"tables":[
+  {"name":"better_supabase.teams","table":"\"better_supabase\".\"teams\"","user":"created_by","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.team_members","table":"\"better_supabase\".\"team_members\"","user":"user_id","tenant":"tenant_id","restore":false}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_teams"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_teams"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.teams deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"team","event_prefix":"team"}');
 
@@ -1565,7 +1594,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_058_teams.sql
 -- better-supabase module: teams
 -- @bsb-block teams@3 managed
--- @bsb-hash sha256:cf88eaaa786ce428b47f098117bd1e9db057f1796c2b43e011925fb94c4fe7a3
+-- @bsb-hash sha256:eb07270c29ab85801718e4662d707268a33242b19078934e096a980b5e748168
 -- Tenant teams and their members. Inbox assignment uses these rows instead of its own team tables.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2242,6 +2271,19 @@ create trigger bsb_updated_at before update on "app_private"."teams"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What teams declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_teams"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"teams","level":3,"operations":{"manage":"teams.manage","read":"teams.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_teams"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_teams"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_058_teams.sql
 -- better-supabase module: teams
 -- @bsb-block-data teams
@@ -2259,7 +2301,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_058_teams.sql
 -- better-supabase module: teams
 -- @bsb-block teams@3 managed
--- @bsb-hash sha256:e439b5664456a2392d12d4ca046eaf4bced20f4f894aaa995e9b6709362449a0
+-- @bsb-hash sha256:5979d89951a57730e869dbcac728496370758dccc5b4b21383a4a2f67e6b4b21
 -- Tenant teams and their members. Inbox assignment uses these rows instead of its own team tables.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2931,6 +2973,19 @@ create trigger bsb_updated_at before update on "better_supabase"."teams"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What teams declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_teams"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"teams","level":3,"operations":{"manage":"teams.manage","read":"teams.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_teams"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_teams"() to service_role;
+
 -- blocks.teams.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -3045,7 +3100,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_058_teams.sql
 -- better-supabase module: teams
 -- @bsb-block teams@3 managed
--- @bsb-hash sha256:f667dfe25198204f82d394c9f2ef8df008d1850e0e57229e42a3d8689b720eee
+-- @bsb-hash sha256:3b3cead983785c128e4fe11b2d353163f5e56a24d44d5877c115d7fab78e9d39
 -- Tenant teams and their members. Inbox assignment uses these rows instead of its own team tables.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3702,6 +3757,19 @@ create trigger bsb_updated_at before update on "better_supabase"."teams"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What teams declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_teams"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"teams","level":3,"operations":{"manage":"teams.manage","read":"teams.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_teams"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_teams"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_058_teams.sql
 -- better-supabase module: teams
 -- @bsb-block-data teams
@@ -3719,7 +3787,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_058_teams.sql
 -- better-supabase module: teams
 -- @bsb-block teams@3 managed
--- @bsb-hash sha256:86368b1268fe3d4f791791b81f75094b86c0cf639c1480157a4619efb16cd001
+-- @bsb-hash sha256:391b8d7d839a34b270866aea4cb99a3eb1498c28d5047a3b10078a8307dca76f
 -- Tenant teams and their members. Inbox assignment uses these rows instead of its own team tables.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4390,6 +4458,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."team_members" as res
 create trigger bsb_updated_at before update on "better_supabase"."teams"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What teams declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_teams"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"teams","level":3,"operations":{"manage":"teams.manage","read":"teams.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_teams"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_teams"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_058_teams.sql
 -- better-supabase module: teams

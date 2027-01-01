@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { renderBlocks } from "../../../src/sql/render.ts";
+import { lifecycleRows, readLifecycle } from "../../fixtures/lifecycle-rows.ts";
 import { ownTablesOf } from "../../fixtures/own-tables.ts";
 import { unnamedChecks } from "../unnamed-checks.ts";
 
@@ -21,16 +22,26 @@ const sqlOf = (
     .map((file) => file.contents)
     .join("\n");
 
+/** The rows of `data_lifecycle_tables()` with these `options`. */
+const rowsOf = (
+  names: readonly string[],
+  options?: Readonly<Record<string, unknown>>,
+): Promise<readonly string[]> =>
+  lifecycleRows(
+    names,
+    options ? { modules: { "data-lifecycle": { options } } } : {},
+  );
+
 describe("data-lifecycle module", () => {
-  it("leaves share link token hashes out of exports", () => {
-    expect(sqlOf(["data-lifecycle", "share-links"])).toContain(
-      `'"better_supabase"."share_links"', 'created_by', true, array['token_hash', 'password_hash']::text[]`,
+  it("leaves share link token hashes out of exports", async () => {
+    expect(await rowsOf(["data-lifecycle", "share-links"])).toContain(
+      "user better_supabase.share_links.created_by -token_hash -password_hash",
     );
   });
 
-  it("purges calendar events itself, so an app's restricting calendar foreign key holds no purge back", () => {
-    expect(sqlOf(["data-lifecycle", "calendar"])).toContain(
-      `('organization', 'better_supabase.calendar_events', '"better_supabase"."calendar_events"', 'tenant_id', true, '{}'::text[], true)`,
+  it("purges calendar events itself, so an app's restricting calendar foreign key holds no purge back", async () => {
+    expect(await rowsOf(["data-lifecycle", "calendar"])).toContain(
+      "organization better_supabase.calendar_events.tenant_id",
     );
   });
 
@@ -85,13 +96,12 @@ describe("data-lifecycle module", () => {
     );
   });
 
-  it("lists the tables of installed modules and creates the exports bucket", () => {
+  it("lists the tables of installed modules and creates the exports bucket", async () => {
     const sql = sqlOf(["data-lifecycle"]);
+    const rows = await rowsOf(["data-lifecycle"]);
 
-    expect(sql).toContain(
-      `('user', 'better_supabase.memberships', '"better_supabase"."memberships"', 'user_id', true, '{}'::text[], true)`,
-    );
-    expect(sql).not.toContain("better_supabase.profiles");
+    expect(rows).toContain("user better_supabase.memberships.user_id");
+    expect(rows.join("\n")).not.toContain("better_supabase.profiles");
     expect(sql).toContain("values ('data-exports', 'data-exports', false)");
     expect(sql).toContain("v_disabled := false;");
     expect(sql).toContain("'30 days'::interval");
@@ -99,31 +109,33 @@ describe("data-lifecycle module", () => {
     expect(sql).toContain('"public"."on_organization_purge"');
   });
 
-  it("adds every module's tables, keeps the audit trail and disables managed organizations", () => {
-    const sql = sqlOf(
-      [
-        "organizations",
-        "outbox",
-        "audit",
-        "profiles",
-        "settings",
-        "timeline",
-        "attachments",
-        "api-keys",
-        "usage",
-        "notifications",
-        "data-lifecycle",
-      ],
-      {
-        bucket: "exports",
-        grace: "14 days",
-        exportTtl: "1 day",
-        tables: {
-          projects: { tenant: "organization_id", user: "owner_id" },
-          "app.notes": { user: "author_id", purge: false },
-        },
+  it("adds every module's tables, keeps the audit trail and disables managed organizations", async () => {
+    const names = [
+      "organizations",
+      "outbox",
+      "audit",
+      "profiles",
+      "settings",
+      "timeline",
+      "attachments",
+      "api-keys",
+      "usage",
+      "notifications",
+      "data-lifecycle",
+    ];
+
+    const options = {
+      bucket: "exports",
+      grace: "14 days",
+      exportTtl: "1 day",
+      tables: {
+        projects: { tenant: "organization_id", user: "owner_id" },
+        "app.notes": { user: "author_id", purge: false },
       },
-    );
+    };
+
+    const sql = sqlOf(names, options);
+    const rows = await rowsOf(names, options);
 
     for (const table of [
       "better_supabase.profiles",
@@ -134,21 +146,18 @@ describe("data-lifecycle module", () => {
       "better_supabase.usage_quotas",
       "better_supabase.notification_recipients",
     ]) {
-      expect(sql).toContain(`'${table}'`);
+      expect(rows.some((row) => row.includes(` ${table}.`))).toBe(true);
     }
 
-    expect(sql).toMatch(
-      /\('organization', '[a-z_]+\.audit_events', .*, false, array\['old_record', 'new_record', 'impersonated_by', 'impersonation_reason', 'support_session_id'\]::text\[\], true\)/,
-    );
-    expect(sql).toContain(
-      `('organization', 'public.projects', '"public"."projects"', 'organization_id', true, '{}'::text[], true)`,
-    );
-    expect(sql).toContain(
-      `('user', 'public.projects', '"public"."projects"', 'owner_id', true, '{}'::text[], true)`,
-    );
-    expect(sql).toContain(
-      `('user', 'app.notes', '"app"."notes"', 'author_id', false, '{}'::text[], true)`,
-    );
+    for (const row of [
+      "organization better_supabase.audit_events.tenant_id -old_record -new_record -impersonated_by -impersonation_reason -support_session_id no-purge",
+      "organization public.projects.organization_id",
+      "user public.projects.owner_id",
+      "user app.notes.author_id no-purge",
+    ]) {
+      expect(rows).toContain(row);
+    }
+
     expect(sql).toContain("values ('exports', 'exports', false)");
     expect(sql).toContain("'14 days'::interval");
     expect(sql).toContain("'1 day'::interval");
@@ -160,8 +169,8 @@ describe("data-lifecycle module", () => {
     expect(sql).toMatch(/emit_event\('data_export\.completed'/);
   });
 
-  it("reads the tables from each module's lifecycle declarations", () => {
-    const sql = sqlOf([
+  it("reads the tables from each module's lifecycle declarations", async () => {
+    const rows = await rowsOf([
       "usage",
       "sso",
       "webhooks",
@@ -170,27 +179,38 @@ describe("data-lifecycle module", () => {
     ]);
 
     for (const row of [
-      `('organization', 'better_supabase.usage_history', '"better_supabase"."usage_history"', 'tenant_id', true, '{}'::text[], true)`,
-      `('user', 'better_supabase.usage_history', '"better_supabase"."usage_history"', 'actor_id', true, '{}'::text[], true)`,
-      `('organization', 'better_supabase.sso_providers', '"better_supabase"."sso_providers"', 'tenant_id', true, '{}'::text[], true)`,
-      `('organization', 'better_supabase.webhook_endpoints', '"better_supabase"."webhook_endpoints"', 'tenant_id', true, array['credential_ref']::text[], true)`,
-      `('user', 'better_supabase.notification_preferences', '"better_supabase"."notification_preferences"', 'user_id', true, '{}'::text[], true)`,
+      "organization better_supabase.usage_history.tenant_id",
+      "user better_supabase.usage_history.actor_id",
+      "organization better_supabase.sso_providers.tenant_id",
+      "organization better_supabase.webhook_endpoints.tenant_id -credential_ref",
+      "user better_supabase.notification_preferences.user_id",
+      "organization better_supabase.webhook_endpoint_secrets.tenant_id no-export",
     ]) {
-      expect(sql).toContain(row);
+      expect(rows).toContain(row);
     }
 
-    expect(sql).toContain(
-      `('organization', 'better_supabase.webhook_endpoint_secrets', '"better_supabase"."webhook_endpoint_secrets"', 'tenant_id', true, '{}'::text[], false)`,
-    );
-    expect(sql).not.toContain("'better_supabase.data_exports'");
+    expect(rows.join("\n")).not.toContain("better_supabase.data_exports");
+
     expect(
-      renderBlocks(["usage", "data-lifecycle"], {
+      await lifecycleRows(["usage", "data-lifecycle"], {
         modules: { usage: { tables: { history: "app.usage_log" } } },
-      })
-        .filter((file) => file.module === "data-lifecycle")
-        .map((file) => file.contents)
-        .join("\n"),
-    ).toContain(`'app.usage_log', '"app"."usage_log"', 'tenant_id'`);
+      }),
+    ).toContain("organization app.usage_log.tenant_id");
+  });
+
+  it("lists users first, and a block after every block it requires", async () => {
+    const rows = await rowsOf(["invoices", "usage", "data-lifecycle"]);
+
+    const at = (table: string): number =>
+      rows.findIndex((row) => row.startsWith(`organization ${table}.`));
+
+    expect(rows.findLastIndex((row) => row.startsWith("user "))).toBeLessThan(
+      rows.findIndex((row) => row.startsWith("organization ")),
+    );
+    expect(at("better_supabase.memberships")).toBeGreaterThan(-1);
+    expect(at("better_supabase.memberships")).toBeLessThan(
+      at("better_supabase.invoices"),
+    );
   });
 
   it("disables the tenant through access.disabled.tenant when set", () => {
@@ -241,12 +261,12 @@ describe("data-lifecycle module", () => {
     expect(sql).toContain("n.nspname in ('public', 'app')");
     expect(sql).toContain("a.attname = 'organization_id'");
     expect(sql).toContain("a.attname = 'owner_id'");
-    expect(sql).toContain(
-      "not in ('better_supabase.memberships', 'better_supabase.platform_roles', 'better_supabase.permission_overrides', 'better_supabase.retention_policies', 'better_supabase.retention_log', 'better_supabase.data_subject_requests', 'better_supabase.fiscal_retention_settings', 'better_supabase.fiscal_retained', 'better_supabase.fiscal_archive', 'app.notes')",
+    expect(sql).toContain("not in ('app.notes')");
+    expect(sql).toMatch(
+      /not exists \([\s\S]*?from better_supabase\.block_manifests\(\)/,
     );
     expect(sql).toContain("like 'public.%\\_log'");
     expect(sql).toMatch(/returns table \(subject text[^$]*\nstable\n/);
-    expect(sqlOf(["data-lifecycle"])).toMatch(/\nimmutable\n/);
     expect(sqlOf(["data-lifecycle"], { tables: "auto" })).toContain(
       "a.attname = 'organization_id'",
     );
@@ -382,17 +402,20 @@ describe("data-lifecycle module", () => {
     );
   });
 
-  it("exports and purges incoming webhooks without their secrets", () => {
-    const sql = sqlOf(["data-lifecycle", "incoming-webhooks"], {
-      tables: { "app.keys": { tenant: "organization_id", omit: ["hash"] } },
-    });
+  it("exports and purges incoming webhooks without their secrets", async () => {
+    const names = ["data-lifecycle", "incoming-webhooks"];
 
-    expect(sql).toContain(
-      `('organization', 'better_supabase.incoming_webhooks', '"better_supabase"."incoming_webhooks"', 'tenant', true, array['token_hash', 'secret', 'secret_id', 'previous_secret', 'previous_secret_id']::text[], true)`,
+    const options = {
+      tables: { "app.keys": { tenant: "organization_id", omit: ["hash"] } },
+    };
+
+    const sql = sqlOf(names, options);
+    const rows = await rowsOf(names, options);
+
+    expect(rows).toContain(
+      "organization better_supabase.incoming_webhooks.tenant -token_hash -secret -secret_id -previous_secret -previous_secret_id",
     );
-    expect(sql).toContain(
-      `('organization', 'app.keys', '"app"."keys"', 'organization_id', true, array['hash']::text[], true)`,
-    );
+    expect(rows).toContain("organization app.keys.organization_id -hash");
     expect(sql).toContain(
       "jsonb_agg((to_jsonb(p.*) - ''_ctid'') - $4::text[] order by p._ctid)",
     );
@@ -416,8 +439,10 @@ describe("data-lifecycle module", () => {
     ).toThrow(/can't be renamed/);
   });
 
-  it("never exports API keys or invitation token hashes, and lets the app keep a table out of exports", () => {
-    const sql = sqlOf(["data-lifecycle", "api-keys", "invitations"], {
+  it("never exports API keys or invitation token hashes, and lets the app keep a table out of exports", async () => {
+    const names = ["data-lifecycle", "api-keys", "invitations"];
+
+    const options = {
       tables: {
         "app.secrets": { tenant: "organization_id", export: false },
         "better_supabase.invitations": {
@@ -425,20 +450,24 @@ describe("data-lifecycle module", () => {
           omit: ["token_hash", "email"],
         },
       },
-    });
+    };
 
-    expect(sql).toContain(
-      `('organization', 'better_supabase.api_keys', '"better_supabase"."api_keys"', 'tenant_id', true, '{}'::text[], false)`,
+    const sql = sqlOf(names, options);
+    const rows = await rowsOf(names, options);
+
+    expect(rows).toContain(
+      "organization better_supabase.api_keys.tenant_id no-export",
     );
-    expect(sql).toContain(
-      `('organization', 'app.secrets', '"app"."secrets"', 'organization_id', true, '{}'::text[], false)`,
-    );
-    expect(sql).toContain(
-      `('organization', 'better_supabase.invitations', '"better_supabase"."invitations"', 'organization_id', true, array['token_hash', 'email']::text[], true)`,
+    expect(rows).toContain(
+      "organization app.secrets.organization_id no-export",
     );
     expect(
-      sql.match(/\('organization', 'better_supabase\.invitations'/g),
-    ).toHaveLength(1);
+      rows.filter((row) =>
+        row.startsWith("organization better_supabase.invitations."),
+      ),
+    ).toEqual([
+      "organization better_supabase.invitations.organization_id -token_hash -email",
+    ]);
     expect(sql).toContain(
       'where t.subject = v_row."subject" and t.exported and to_regclass(t.tbl) is not null',
     );
@@ -449,44 +478,51 @@ describe("data-lifecycle module", () => {
       "t.subject = 'organization' and t.purge and to_regclass(t.tbl) is not null",
     );
 
-    const defaults = sqlOf(["data-lifecycle", "invitations"]);
-
-    expect(defaults).toContain(
-      `('organization', 'better_supabase.invitations', '"better_supabase"."invitations"', 'tenant_id', true, array['token_hash']::text[], true)`,
+    expect(await rowsOf(["data-lifecycle", "invitations"])).toContain(
+      "organization better_supabase.invitations.tenant_id -token_hash",
     );
   });
 
-  it("leaves credential_refs out of exports and lists them for revocation before the purge", () => {
-    const sql = sqlOf([
+  it("leaves credential_refs out of exports and lists them for revocation before the purge", async () => {
+    const names = [
       "data-lifecycle",
       "ai-keys",
       "connectors",
       "workflow-editor",
       "chat-sdk-state",
-    ]);
+    ];
 
-    for (const [subject, table, column] of [
-      ["organization", "ai_provider_keys", "tenant_id"],
-      ["organization", "connector_servers", "tenant_id"],
-      ["organization", "connector_grants", "tenant_id"],
-      ["user", "connector_grants", "user_id"],
-      ["organization", "workflow_credentials", "tenant_id"],
-    ]) {
-      expect(sql).toContain(
-        `('${subject}', 'better_supabase.${table}', '"better_supabase"."${table}"', '${column}', true, array['credential_ref']::text[], true)`,
-      );
-    }
-
-    expect(sql).toContain(
-      `('organization', 'better_supabase.chat_installations', '"better_supabase"."chat_installations"', 'tenant_id', false, array['credential_ref']::text[], true)`,
-    );
+    const sql = sqlOf(names);
+    const rows = await rowsOf(names);
 
     for (const row of [
-      `('better_supabase.ai_provider_keys', '"better_supabase"."ai_provider_keys"', 'credential_ref', null::text)`,
-      `('better_supabase.connector_grants', '"better_supabase"."connector_grants"', 'credential_ref', 'user_id')`,
-      `('better_supabase.workflow_credentials', '"better_supabase"."workflow_credentials"', 'credential_ref', null::text)`,
+      "organization better_supabase.ai_provider_keys.tenant_id -credential_ref",
+      "organization better_supabase.connector_servers.tenant_id -credential_ref",
+      "organization better_supabase.connector_grants.tenant_id -credential_ref",
+      "user better_supabase.connector_grants.user_id -credential_ref",
+      "organization better_supabase.workflow_credentials.tenant_id -credential_ref",
+      "organization better_supabase.chat_installations.tenant_id -credential_ref no-purge",
     ]) {
-      expect(sql).toContain(row);
+      expect(rows).toContain(row);
+    }
+
+    const credentials = await readLifecycle(
+      names,
+      {},
+      "select * from better_supabase.data_lifecycle_credentials()",
+    );
+
+    for (const [table, user_col] of [
+      ["ai_provider_keys", null],
+      ["connector_grants", "user_id"],
+      ["workflow_credentials", null],
+    ]) {
+      expect(credentials).toContainEqual({
+        name: `better_supabase.${String(table)}`,
+        tbl: `"better_supabase"."${String(table)}"`,
+        col: "credential_ref",
+        user_col,
+      });
     }
 
     expect(sql).toContain(
@@ -499,14 +535,18 @@ describe("data-lifecycle module", () => {
     expect(sql).toContain(
       'grant execute on function "better_supabase"."organization_credential_refs"(uuid) to service_role;',
     );
-    expect(sqlOf(["data-lifecycle"])).toContain(
-      "select null::text, null::text, null::text, null::text where false",
-    );
+    expect(
+      await readLifecycle(
+        ["data-lifecycle"],
+        {},
+        "select * from better_supabase.data_lifecycle_credentials()",
+      ),
+    ).toEqual([]);
   });
 
-  it("leaves the audit snapshots and impersonation details out of exports", () => {
-    expect(sqlOf(["data-lifecycle", "audit"])).toContain(
-      `('user', 'better_supabase.audit_events', '"better_supabase"."audit_events"', 'actor_id', false, array['old_record', 'new_record', 'impersonated_by', 'impersonation_reason', 'support_session_id']::text[], true)`,
+  it("leaves the audit snapshots and impersonation details out of exports", async () => {
+    expect(await rowsOf(["data-lifecycle", "audit"])).toContain(
+      "user better_supabase.audit_events.actor_id -old_record -new_record -impersonated_by -impersonation_reason -support_session_id no-purge",
     );
   });
 
@@ -529,7 +569,17 @@ describe("data-lifecycle module", () => {
       note: { table: "public.notes" },
     } as const;
 
-    it("reads each subject type's record and the rows that point at it", () => {
+    /** The tables `request_subject_export` reads rows of a record from. */
+    const recordTables = async (names: readonly string[]) =>
+      (
+        await readLifecycle<{ readonly name: string }>(
+          names,
+          { modules: {}, subjects: SUBJECTS },
+          "select t.value ->> 'name' as name from better_supabase.block_manifests() s, jsonb_array_elements(s.manifest -> 'tables') t where t.value ? 'record'",
+        )
+      ).map((row) => row.name);
+
+    it("reads each subject type's record and the rows that point at it", async () => {
       const sql = subjectSql(["subjects", "comments", "data-lifecycle"], {
         subjects: SUBJECTS,
       });
@@ -542,24 +592,25 @@ describe("data-lifecycle module", () => {
       expect(sql).toContain("v_reveal := 'charts_reveal';");
       expect(sql).toContain(`when 'note' then`);
       expect(sql).toContain(
-        "v_parts := v_parts || jsonb_build_object('better_supabase.conversations', v_rows);",
+        "v_parts := v_parts || jsonb_build_object(v_entry.name, v_rows);",
       );
+      expect(
+        await recordTables(["subjects", "comments", "data-lifecycle"]),
+      ).toContain("better_supabase.conversations");
       expect(sql).toContain(
         'create table "better_supabase"."data_export_contents"',
       );
     });
 
-    it("skips a managed table whose configuration leaves its subject columns out", () => {
-      const sql = subjectSql(["subjects", "calendar", "data-lifecycle"], {
-        subjects: SUBJECTS,
-      });
+    it("skips a managed table whose configuration leaves its subject columns out", async () => {
+      const tables = await recordTables([
+        "subjects",
+        "calendar",
+        "data-lifecycle",
+      ]);
 
-      expect(sql).toContain(
-        "jsonb_build_object('better_supabase.calendar_events', v_rows)",
-      );
-      expect(sql).not.toContain(
-        "jsonb_build_object('better_supabase.calendar_attendees', v_rows)",
-      );
+      expect(tables).toContain("better_supabase.calendar_events");
+      expect(tables).not.toContain("better_supabase.calendar_attendees");
     });
 
     it("lets the record's manage action stand in for the export permission", () => {
@@ -639,6 +690,9 @@ describe("data-lifecycle module", () => {
 
       expect(sql).toContain(
         `- array(select o from "better_supabase"."data_lifecycle_tables"() t, unnest(t.omit) o where t.name = v_name)
+    - array(select jsonb_array_elements_text(t.value -> 'omit')
+        from better_supabase.block_manifests() s, jsonb_array_elements(s.manifest -> 'tables') t
+        where t.value ->> 'name' = v_name)
     - array(select k from jsonb_object_keys(v_record) k where k ~* 'token|secret|_hash|password|api_key|license_key');`,
       );
     });

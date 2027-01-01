@@ -8455,6 +8455,44 @@ export const BLOCK_CATALOG: BlockCatalog = {
           "costs"
         ]
       }
+    },
+    {
+      "name": "database-signature",
+      "title": "Which contract the database matches",
+      "category": "Database primitives",
+      "description": "The database records which contract its schema matches. Migrations sign it as they run, and the CLI compares the signature, the live schema and the contract your app was built from.",
+      "requires": [],
+      "integrates": [],
+      "modes": [
+        "managed"
+      ],
+      "events": [],
+      "subpath": null,
+      "react": null,
+      "docs": "/docs/blocks/database-signature",
+      "mapping": {
+        "level": "none",
+        "tables": []
+      }
+    },
+    {
+      "name": "database-policies",
+      "title": "Rules about how the database may change",
+      "category": "Database primitives",
+      "description": "The database records how it may change: only through migrations or with direct changes too, and whether losing data or widening access is forbidden, needs consent or is permitted. The CLI obeys the record, and optional event triggers refuse forbidden changes from raw SQL.",
+      "requires": [],
+      "integrates": [],
+      "modes": [
+        "managed"
+      ],
+      "events": [],
+      "subpath": null,
+      "react": null,
+      "docs": "/docs/blocks/database-policies",
+      "mapping": {
+        "level": "none",
+        "tables": []
+      }
     }
   ],
   "presets": [
@@ -10776,7 +10814,9 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "payments",
         "credits",
         "custom-objects",
-        "owner-statements"
+        "owner-statements",
+        "database-signature",
+        "database-policies"
       ]
     }
   ]

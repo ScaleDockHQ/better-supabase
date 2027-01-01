@@ -36,6 +36,37 @@
         "changes": {
           "type": "boolean"
         },
+        "policy": {
+          "type": "object",
+          "properties": {
+            "recorded": {
+              "type": "boolean"
+            },
+            "change": {
+              "type": "array",
+              "items": {
+                "enum": ["migrate", "reconcile"],
+                "type": "string"
+              }
+            },
+            "dataLoss": {
+              "enum": ["forbidden", "consent", "permitted"],
+              "type": "string"
+            },
+            "accessWidening": {
+              "enum": ["forbidden", "consent", "permitted"],
+              "type": "string"
+            },
+            "updatedAt": {
+              "type": "string"
+            },
+            "updatedBy": {
+              "type": "string"
+            }
+          },
+          "required": ["recorded", "change", "dataLoss", "accessWidening"],
+          "additionalProperties": false
+        },
         "issues": {
           "type": "array",
           "items": {
@@ -71,6 +102,25 @@
               "table",
               "message"
             ],
+            "additionalProperties": false
+          }
+        },
+        "accessWidening": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "object": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": ["kind", "object", "message"],
             "additionalProperties": false
           }
         },
@@ -293,7 +343,9 @@
         "fellBack",
         "cache",
         "changes",
+        "policy",
         "issues",
+        "accessWidening",
         "warnings",
         "diagnostics",
         "skipped",

@@ -15449,6 +15449,22 @@ export const PRESET_CATALOG: PresetCatalog = {
           "manage": "owner_statements.manage"
         }
       }
+    },
+    {
+      "name": "database-signature",
+      "title": "Which contract the database matches",
+      "category": "database",
+      "requires": [],
+      "integrates": [],
+      "manifest": "database-signature"
+    },
+    {
+      "name": "database-policies",
+      "title": "Rules about how the database may change",
+      "category": "database",
+      "requires": [],
+      "integrates": [],
+      "manifest": "database-policies"
     }
   ],
   "manifests": [
@@ -19766,6 +19782,16 @@ export const PRESET_CATALOG: PresetCatalog = {
       }
     },
     {
+      "name": "database-signature",
+      "sql": [
+        "database-signature"
+      ],
+      "category": "database",
+      "client": null,
+      "consumes": {},
+      "provides": []
+    },
+    {
       "name": "data-lifecycle",
       "sql": [
         "data-lifecycle"
@@ -19822,6 +19848,16 @@ export const PRESET_CATALOG: PresetCatalog = {
           ]
         }
       }
+    },
+    {
+      "name": "database-policies",
+      "sql": [
+        "database-policies"
+      ],
+      "category": "database",
+      "client": null,
+      "consumes": {},
+      "provides": []
     },
     {
       "name": "deals",

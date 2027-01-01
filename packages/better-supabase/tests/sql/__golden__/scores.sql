@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_115_scores.sql
 -- better-supabase module: scores
 -- @bsb-block scores@1 managed
--- @bsb-hash sha256:ef370157e7171c049be87beb13153f61fd893b54c0ada78bc7eb7c754cf32634
+-- @bsb-hash sha256:36cc111ef8a0c6905120e506aa27c75a96c9b0edcf3fc11433406975f61aaa78
 -- Tenant-editable scoring models: rules (a filter tree over the rules field catalog worth points) and metrics (a number times a weight, or a record's vote score) that write versioned scores with bands to any subject. Lead scoring and health scoring are models.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -909,6 +909,19 @@ create trigger bsb_updated_at before update on "better_supabase"."score_models"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What scores declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_scores"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"scores","level":4,"operations":{"read":"scores.read","manage":"scores.manage","compute":"scores.compute"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_scores"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_scores"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_115_scores.sql
 -- better-supabase module: scores
 -- @bsb-block-data scores
@@ -926,7 +939,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_115_scores.sql
 -- better-supabase module: scores
 -- @bsb-block scores@1 managed
--- @bsb-hash sha256:749de524040ae80eb9f8852dab2fd9a17272a3677489110e1a0143c18d150adb
+-- @bsb-hash sha256:d4cb2209ce85452de8c4d7a04bb5c8331739734223cc2dec68a90ca4898f194a
 -- Tenant-editable scoring models: rules (a filter tree over the rules field catalog worth points) and metrics (a number times a weight, or a record's vote score) that write versioned scores with bands to any subject. Lead scoring and health scoring are models.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1884,6 +1897,23 @@ create trigger bsb_updated_at before update on "better_supabase"."score_models"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What scores declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_scores"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"scores","level":4,"operations":{"read":"scores.read","manage":"scores.manage","compute":"scores.compute"},"tables":[
+  {"name":"better_supabase.score_models","table":"\"better_supabase\".\"score_models\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.score_model_versions","table":"\"better_supabase\".\"score_model_versions\"","user":"saved_by","tenant":"tenant_id"},
+  {"name":"better_supabase.scores","table":"\"better_supabase\".\"scores\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_scores"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_scores"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.score_models deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"score_model","event_prefix":"score_model","archive_column":"archived_at"}');
 
@@ -1904,7 +1934,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_115_scores.sql
 -- better-supabase module: scores
 -- @bsb-block scores@1 managed
--- @bsb-hash sha256:bcefbcfc0232a7e1388a2f7c429e6ff2f5ab92778efc56df9a28cd2c115acfbf
+-- @bsb-hash sha256:dd65b49ae808d19d42870cc32ad364953f590b4119c98a32455933aac8530cd8
 -- Tenant-editable scoring models: rules (a filter tree over the rules field catalog worth points) and metrics (a number times a weight, or a record's vote score) that write versioned scores with bands to any subject. Lead scoring and health scoring are models.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2817,6 +2847,19 @@ create trigger bsb_updated_at before update on "app_private"."score_models"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What scores declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_scores"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"scores","level":4,"operations":{"read":"scores.read","manage":"scores.manage","compute":"scores.compute"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_scores"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_scores"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_115_scores.sql
 -- better-supabase module: scores
 -- @bsb-block-data scores
@@ -2834,7 +2877,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_115_scores.sql
 -- better-supabase module: scores
 -- @bsb-block scores@1 managed
--- @bsb-hash sha256:7ca172679935f9c243634ba36c62a9de011e98c41cadf978a24bd9e95b6bb3da
+-- @bsb-hash sha256:d0d8ec7ae8b9ab336707484c6781b596960d34f652e62691447415d9d9da9124
 -- Tenant-editable scoring models: rules (a filter tree over the rules field catalog worth points) and metrics (a number times a weight, or a record's vote score) that write versioned scores with bands to any subject. Lead scoring and health scoring are models.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3742,6 +3785,19 @@ create trigger bsb_updated_at before update on "better_supabase"."score_models"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What scores declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_scores"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"scores","level":4,"operations":{"read":"scores.read","manage":"scores.manage","compute":"scores.compute"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_scores"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_scores"() to service_role;
+
 -- blocks.scores.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -3868,7 +3924,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_115_scores.sql
 -- better-supabase module: scores
 -- @bsb-block scores@1 managed
--- @bsb-hash sha256:3d5a8cd7034aebbbc2192c3624550c9eb00e785cb2964ca3ea04b1f481cb3d9a
+-- @bsb-hash sha256:6c64afd6ef6c33508dd604b8fee5b745f686b249ff4e4e6151623409907606e4
 -- Tenant-editable scoring models: rules (a filter tree over the rules field catalog worth points) and metrics (a number times a weight, or a record's vote score) that write versioned scores with bands to any subject. Lead scoring and health scoring are models.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4766,6 +4822,19 @@ create trigger bsb_updated_at before update on "better_supabase"."score_models"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What scores declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_scores"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"scores","level":4,"operations":{"read":"scores.read","manage":"scores.manage","compute":"scores.compute"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_scores"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_scores"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_115_scores.sql
 -- better-supabase module: scores
 -- @bsb-block-data scores
@@ -4783,7 +4852,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_115_scores.sql
 -- better-supabase module: scores
 -- @bsb-block scores@1 managed
--- @bsb-hash sha256:05c05beadac72d27e87580aed3a9145b6963d359277ef8c9307215a0ed98dca4
+-- @bsb-hash sha256:9fc2120ac183349dc0e75fb864fda0e5185b4712e8e3402311bfdda1bbd612c9
 -- Tenant-editable scoring models: rules (a filter tree over the rules field catalog worth points) and metrics (a number times a weight, or a record's vote score) that write versioned scores with bands to any subject. Lead scoring and health scoring are models.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5690,6 +5759,19 @@ create index "scores_tenant_idx" on "better_supabase"."scores" ("org_id");
 create trigger bsb_updated_at before update on "better_supabase"."score_models"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What scores declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_scores"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"scores","level":4,"operations":{"read":"scores.read","manage":"scores.manage","compute":"scores.compute"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_scores"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_scores"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_115_scores.sql
 -- better-supabase module: scores

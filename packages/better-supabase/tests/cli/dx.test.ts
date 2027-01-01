@@ -393,17 +393,23 @@ describe("templates", () => {
       )
     )
       .replaceAll('"../../src/index.ts"', '"better-supabase"')
-      .replace("./generated-camel.meta.js", "./generated.meta.js");
+      .replace("./generated-camel.contract.js", "./contract.js");
 
-    const metaFiles = await Promise.all(
-      ["generated-camel.meta.js", "generated-camel.meta.d.ts"].map(
-        async (name) => ({
-          path: `src/lib/supabase/${name.replace("generated-camel", "generated")}`,
-          contents: (
-            await readFile(join(packageRoot, "tests/fixtures", name), "utf-8")
-          ).replaceAll('"../../src/index.ts"', '"better-supabase"'),
-        }),
-      ),
+    const contractModules = await Promise.all(
+      ["json", "js", "d.ts"].map(async (extension) => ({
+        path: `src/lib/supabase/contract.${extension}`,
+        contents: (
+          await readFile(
+            join(
+              packageRoot,
+              `tests/fixtures/generated-camel.contract.${extension}`,
+            ),
+            "utf-8",
+          )
+        )
+          .replaceAll('"../../src/index.ts"', '"better-supabase"')
+          .replace("./generated-camel.contract.json", "./contract.json"),
+      })),
     );
 
     const databaseTypes = await readFile(
@@ -421,7 +427,7 @@ describe("templates", () => {
           path: context.generated.replace(/\.ts$/, "-schema.ts"),
           contents: 'export { schema } from "./generated.ts";\n',
         },
-        ...metaFiles,
+        ...contractModules,
         {
           path: context.generated.replace(/[^/]+$/, "database.types.ts"),
           contents: databaseTypes,

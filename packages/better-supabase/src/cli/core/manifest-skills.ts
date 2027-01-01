@@ -1,4 +1,4 @@
-import type { CommandSpec } from "./manifest.ts";
+import type { CommandSpec } from "./command-spec.ts";
 
 /** The `skills` commands of `COMMANDS`. */
 export const SKILLS_SPEC: CommandSpec = {

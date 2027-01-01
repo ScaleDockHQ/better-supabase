@@ -118,6 +118,8 @@ export { PRELUDE_FUNCTIONS, PRELUDE_MODULE } from "./pipeline/prelude.ts";
 
 export { UNSCOPED_MODULE } from "./pipeline/unscoped.ts";
 
+export { DATABASE_POLICY_TRIGGERS } from "./modules/database-policies.ts";
+
 export { resolveBlock } from "../config/blocks.ts";
 
 export { appTableEventTypes } from "../config/app-tables.ts";

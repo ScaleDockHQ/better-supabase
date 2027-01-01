@@ -6,6 +6,7 @@ import type { ResolvedConfig } from "../../config/index.ts";
 import type { ConsentRequest } from "../core/agent.ts";
 import type { AnyCommand, CliOptions } from "../core/command.ts";
 import type { CommandResult } from "../core/io.ts";
+import type { DatabasePolicy } from "../database-policy.ts";
 import type { CliEnv } from "../env.ts";
 import type {
   InStackDiffOptions,
@@ -22,6 +23,14 @@ import { CliError, errorText } from "../core/errors.ts";
 import { display } from "../core/io.ts";
 import { commandMeta } from "../core/manifest.ts";
 import { negatedFlag } from "../core/negated.ts";
+import {
+  holdToPolicy,
+  getDatabasePolicy,
+  getPolicyOf,
+  refuseForbidden,
+  requireStrategy,
+  strictestPolicy,
+} from "../database-policy.ts";
 import { connect } from "../db.ts";
 import { assertCliVersion, parseCliVersion, supabaseCli } from "../exec.ts";
 import {
@@ -37,6 +46,8 @@ import {
   BASELINE_REASON,
   platformSummary,
 } from "../platform-statements.ts";
+import { sqlEffects } from "../sql-effects.ts";
+import { readerOptions } from "../sql-facts.ts";
 import {
   declarativeSchemasDir,
   readSupabaseConfig,
@@ -61,6 +72,21 @@ const ARGS = {
 type DbQueryFlags = CliOptions<
   typeof ARGS & typeof DB_URL_STDIN_ARG & typeof STACK_ARG
 > & { readonly _: readonly string[] };
+
+/** What each script does, for a database that records a policy. */
+async function queryEffects(
+  root: string,
+  scripts: readonly { readonly name: string; readonly sql: string }[],
+): Promise<Parameters<typeof holdToPolicy>[2]> {
+  const options = await readerOptions(root);
+
+  return Promise.all(
+    scripts.map(async ({ name, sql }) => ({
+      source: name,
+      ...(await sqlEffects(sql, { path: name, ...options })),
+    })),
+  );
+}
 
 /** Runs each file as one multi-statement script and reports the files it ran. */
 export async function runDbQuery(
@@ -104,18 +130,30 @@ export async function runDbQuery(
     args.stack ?? env.BETTER_SUPABASE_STACK,
   );
 
-  if (!isLocalDatabaseUrl(url)) {
-    requireConsent({
-      effect: "database-write",
-      detail: `db query runs ${String(files.length)} file(s) against ${databaseHost(url)}`,
-    });
-  }
+  const remote = isLocalDatabaseUrl(url)
+    ? []
+    : [
+        `db query runs ${String(files.length)} file(s) against ${databaseHost(url)}`,
+      ];
 
   const single = args["single-transaction"] === true;
   const { client, close } = await open(url);
   const ran: string[] = [];
 
   try {
+    const policy = await getDatabasePolicy(client);
+
+    // Without a recorded policy the files run as they are, unparsed.
+    const effects = policy.recorded
+      ? await queryEffects(config.root, scripts)
+      : [];
+
+    const consents = [...remote, ...holdToPolicy(policy, "db query", effects)];
+
+    if (consents.length > 0) {
+      requireConsent({ effect: "database-write", detail: consents.join(". ") });
+    }
+
     if (single) {
       await client.query("begin");
     }
@@ -182,6 +220,16 @@ const DIFF_ARGS = {
     description:
       "Write the migration even when it drops tables or columns, or changes a column type",
   },
+  "allow-access-widening": {
+    type: "boolean",
+    description:
+      "Write the migration even when it lets more people read or write rows: a dropped or loosened policy, row level security off, a grant to an API role",
+  },
+  "policy-url-stdin": {
+    type: "boolean",
+    description:
+      "Also obey the policy of the database whose connection string is read from stdin, such as production",
+  },
   "allow-platform-statements": {
     type: "boolean",
     description:
@@ -224,6 +272,8 @@ export interface DbDiffDeps {
   readonly inStackDiff: (
     options: InStackDiffOptions,
   ) => Promise<InStackDiffResult>;
+  /** Reads the policy of a database the plan does not run in. */
+  readonly readPolicy: (url: string) => Promise<DatabasePolicy>;
   readonly log: (line: string) => void;
   /** Test seam invoked immediately before linking each exclusive migration file. */
   readonly beforeWriteMigration?: (path: string) => Promise<void>;
@@ -232,6 +282,7 @@ export interface DbDiffDeps {
 const DEFAULT_DIFF_DEPS: DbDiffDeps = {
   supabase: (args, root, env) => supabaseCli(args, root, env),
   inStackDiff,
+  readPolicy: (url) => getPolicyOf(url),
   log: () => {},
 };
 
@@ -458,11 +509,29 @@ function unsupportedFallbackFlags(args: DbDiffFlags): readonly string[] {
     flags.push("--allow-data-loss");
   }
 
+  if (args["allow-access-widening"] === true) {
+    flags.push("--allow-access-widening");
+  }
+
   if (args["allow-platform-statements"] === true) {
     flags.push("--allow-platform-statements");
   }
 
   return flags;
+}
+
+/**
+ * The Supabase CLI's diff says neither what a statement destroys nor what it
+ * opens, so a policy that forbids one can't be held against it.
+ */
+function refuseUnclassified(policy: DatabasePolicy): void {
+  const reason =
+    "the whole diff: the Supabase CLI does not say which statements these are. Start a local stack and use the pg-delta workflow, or pass --in-stack";
+
+  refuseForbidden(policy, "db diff", {
+    dataLoss: [reason],
+    accessWidening: [reason],
+  });
 }
 
 /**
@@ -476,6 +545,7 @@ export async function runDbDiff(
   args: DbDiffFlags,
   env: CliEnv,
   deps: DbDiffDeps = DEFAULT_DIFF_DEPS,
+  policyUrl?: string,
 ): Promise<CommandResult> {
   const name = args.file;
 
@@ -520,6 +590,9 @@ export async function runDbDiff(
     args["in-stack"] === true ||
     (workflow === "pg-delta" && url !== null && isLocalDatabaseUrl(url));
 
+  const meant =
+    policyUrl === undefined ? undefined : await deps.readPolicy(policyUrl);
+
   if (!library) {
     const unsupported = unsupportedFallbackFlags(args);
 
@@ -528,6 +601,19 @@ export async function runDbDiff(
         "usage",
         `db diff cannot enforce ${unsupported.join(", ")} through the Supabase CLI fallback. Start a local stack or pass --in-stack.`,
       );
+    }
+
+    // The policy of the project's own database, when its URL is known.
+    const own = url === null ? undefined : await deps.readPolicy(url);
+
+    const policy =
+      own === undefined || meant === undefined
+        ? (own ?? meant)
+        : strictestPolicy(own, meant);
+
+    if (policy !== undefined) {
+      requireStrategy(policy, "migrate", "db diff");
+      refuseUnclassified(policy);
     }
 
     const command = cliDiffCommand(workflow, name, strictCoverage);
@@ -589,6 +675,8 @@ export async function runDbDiff(
     schemasDir: declarativeSchemasDir(toml, workflow),
     migrations,
     allowDataLoss: args["allow-data-loss"] === true,
+    allowAccessWidening: args["allow-access-widening"] === true,
+    ...(meant === undefined ? {} : { policy: meant }),
     allowPlatformStatements: args["allow-platform-statements"] === true,
     ...(config.sql.assumed === undefined
       ? {}
@@ -651,7 +739,9 @@ export async function runDbDiff(
     fellBack,
     cache: result.cache,
     changes: sql !== "",
+    policy: result.policy,
     issues: result.issues,
+    accessWidening: result.gate.widening,
     warnings,
     diagnostics: result.diagnostics,
     skipped,
@@ -742,29 +832,7 @@ export async function runDbDiff(
   }
 
   if (result.gate.blocked) {
-    const ambiguous = result.gate.ambiguousHints;
-
-    if (ambiguous.length > 0 && result.gate.destructive.length === 0) {
-      return {
-        code: 1,
-        errorCode: "check_failed",
-        error: `Ambiguous rename hint(s), so nothing was written:\n${ambiguous
-          .map((hint) => `  ${hint.from} -> ${hint.to}`)
-          .join("\n")}\nQualify each rename hint with schema and table.`,
-        data,
-      };
-    }
-
-    return {
-      code: 1,
-      errorCode: "check_failed",
-      error: `The diff destroys data, so nothing was written:\n${result.gate.destructive
-        .map((action) => `  ${action.sql.split("\n")[0] ?? ""}`)
-        .join(
-          "\n",
-        )}\nRename with \`-- bsb: rename old -> new\` in a migration, or run again with --allow-data-loss.`,
-      data,
-    };
+    return { code: 1, ...gateRefusal(result, args), data };
   }
 
   if (sql === "") {
@@ -797,6 +865,65 @@ export async function runDbDiff(
   };
 }
 
+/** Why the gate stopped the plan, and what gets past it. */
+function gateRefusal(
+  result: InStackDiffResult,
+  args: DbDiffFlags,
+): Pick<CommandResult, "errorCode" | "error"> {
+  const { gate, policy } = result;
+
+  const destroyed = gate.destructive.map(
+    (action) => action.sql.split("\n")[0] ?? "",
+  );
+
+  const opened = gate.widening.map(({ message }) => message);
+
+  refuseForbidden(policy, "db diff", {
+    dataLoss: destroyed,
+    accessWidening: opened,
+  });
+
+  const parts: string[] = [];
+
+  if (gate.ambiguousHints.length > 0) {
+    parts.push(
+      `Ambiguous rename hint(s), so nothing was written:\n${gate.ambiguousHints
+        .map((hint) => `  ${hint.from} -> ${hint.to}`)
+        .join("\n")}\nQualify each rename hint with schema and table.`,
+    );
+  }
+
+  if (
+    destroyed.length > 0 &&
+    policy.dataLoss === "consent" &&
+    args["allow-data-loss"] !== true
+  ) {
+    parts.push(
+      `The diff destroys data, so nothing was written:\n${destroyed
+        .map((line) => `  ${line}`)
+        .join(
+          "\n",
+        )}\nRename with \`-- bsb: rename old -> new\` in a migration, or run again with --allow-data-loss.`,
+    );
+  }
+
+  if (
+    opened.length > 0 &&
+    policy.accessWidening === "consent" &&
+    args["allow-access-widening"] !== true
+  ) {
+    parts.push(
+      `The diff lets more people read or write rows, so nothing was written:\n${opened
+        .map((line) => `  ${line}`)
+        .join(
+          "\n",
+        )}\nCheck each one, then run again with --allow-access-widening.`,
+    );
+  }
+
+  return { errorCode: "check_failed", error: parts.join("\n\n") };
+}
+
 /** Why the plan was refused, what it holds, and what to use instead. */
 function platformRefusal(result: InStackDiffResult): string {
   const warnings = result.diagnostics.flatMap((diagnostic) =>
@@ -818,8 +945,21 @@ function platformRefusal(result: InStackDiffResult): string {
 export const dbDiffCommand: AnyCommand = defineCliCommand({
   meta: commandMeta("db diff"),
   args: { ...DIFF_ARGS, ...STACK_ARG },
-  run: (args, { config, env, log }) =>
-    log.progress("Diffing the schema files", () =>
-      runDbDiff(config, args, env, { ...DEFAULT_DIFF_DEPS, log: log.info }),
-    ),
+  run: async (args, { config, env, io, log }) => {
+    const policyUrl = await stdinDatabaseUrl(
+      args["policy-url-stdin"],
+      io,
+      "--policy-url-stdin",
+    );
+
+    return log.progress("Diffing the schema files", () =>
+      runDbDiff(
+        config,
+        args,
+        env,
+        { ...DEFAULT_DIFF_DEPS, log: log.info },
+        policyUrl,
+      ),
+    );
+  },
 });

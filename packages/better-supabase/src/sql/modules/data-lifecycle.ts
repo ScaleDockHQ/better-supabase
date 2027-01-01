@@ -6,6 +6,8 @@ import type {
 import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { BLOCK_MANIFESTS, blockManifestsSql } from "../block-manifest-sql.ts";
+import { manifestJson, unwrittenManifests } from "../block-manifest.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   SERVICE_CALLER,
@@ -29,10 +31,11 @@ import {
 } from "./data-lifecycle-credentials.ts";
 import { DSAR_CONTRACT, DSAR_TABLES, dsarSql } from "./data-lifecycle-dsar.ts";
 import {
-  entries,
+  appEntries,
   bucketOf,
-  tenantRowOf,
   disabling,
+  lifecycleRowsSql,
+  tenantRowOf,
 } from "./data-lifecycle-entries.ts";
 import { DATA_LIFECYCLE_EVENTS } from "./data-lifecycle-events.ts";
 import {
@@ -179,27 +182,14 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
   );
 
   const disable = disabling(ctx);
-  const list = entries(ctx);
-
-  const values = list
-    .map(
-      (entry) =>
-        `(${sqlString(entry.subject)}, ${sqlString(entry.name)}, ${sqlString(entry.table)}, ${sqlString(entry.column)}, ${String(entry.purge)}, ${entry.omit.length === 0 ? "'{}'::text[]" : `array[${entry.omit.map(sqlString).join(", ")}]::text[]`}, ${String(entry.export)})`,
-    )
-    .join(",\n    ");
-
   const auto = autoTablesOf(ctx);
 
-  const explicitBody =
-    list.length === 0
-      ? "select null::text, null::text, null::text, null::text, null::boolean, null::text[], null::boolean where false"
-      : `select * from (values\n    ${values}\n  ) as t(subject, name, tbl, col, purge, omit, exported)`;
-
-  const autoBody = auto ? autoTablesSql(auto, list) : "";
-
-  const listedBody = autoBody
-    ? `${explicitBody}\n  union all${autoBody}`
-    : explicitBody;
+  const listedBody = `${lifecycleRowsSql(ctx)}${
+    auto
+      ? `
+  union all${autoTablesSql(auto, appEntries(ctx), BLOCK_MANIFESTS)}`
+      : ""
+  }`;
 
   const omitPattern = omitPatternOf(ctx);
 
@@ -412,13 +402,14 @@ ${dsarSql(ctx)}
 
 ${restoreSql(ctx)}
 
+${blockManifestsSql(unwrittenManifests(ctx).map(manifestJson))}
 -- What an export reads and the purge clears: subject, display name,
 -- quoted table, column and whether the purge deletes it.
 drop function if exists ${fn("data_lifecycle_tables")}();
 create or replace function ${fn("data_lifecycle_tables")}()
 returns table (subject text, name text, tbl text, col text, purge boolean, omit text[], exported boolean)
 language sql
-${auto || omitPattern !== undefined ? "stable" : "immutable"}
+stable
 set search_path = ''
 as $$
   ${tablesBody}
@@ -761,6 +752,7 @@ declare
   v_count bigint;
   v_deleted jsonb := '{}'::jsonb;
   v_pending text[];
+  v_tables jsonb;
   v_left text[];
   v_name text;
   v_pass integer;
@@ -780,19 +772,18 @@ begin
   ${ctx.hook("on_organization_purge", [[id, "purge_organization.tenant"]])}
   -- Tables go in reverse order; a table whose rows another table still
   -- references (a restricting foreign key) waits for a later pass.
-  v_pending := array(
-    select t.name from ${fn("data_lifecycle_tables")}() t
-    where t.subject = 'organization' and t.purge and to_regclass(t.tbl) is not null
-      and ${skipTables}
-    order by (row_number() over ()) desc
-  );
+  select coalesce(array_agg(t.name order by t.n desc), '{}'),
+    coalesce(jsonb_object_agg(t.name, jsonb_build_object('tbl', t.tbl, 'col', t.col) order by t.n desc), '{}'::jsonb)
+  into v_pending, v_tables
+  from ${fn("data_lifecycle_tables")}() with ordinality as t(subject, name, tbl, col, purge, omit, exported, n)
+  where t.subject = 'organization' and t.purge and to_regclass(t.tbl) is not null
+      and ${skipTables};
   perform set_config('better_supabase.purge_tenant', purge_organization.tenant::text, true);
   for v_pass in 1..10 loop
     exit when cardinality(v_pending) = 0;
     v_left := '{}';
     foreach v_name in array v_pending loop
-      select * into v_table from ${fn("data_lifecycle_tables")}() t
-      where t.subject = 'organization' and t.name = v_name;
+      select x.tbl, x.col into v_table from jsonb_to_record(v_tables -> v_name) as x(tbl text, col text);
       select pg_catalog.format_type(a.atttypid, a.atttypmod) into v_type
       from pg_catalog.pg_attribute a
       where a.attrelid = to_regclass(v_table.tbl) and a.attname = v_table.col and not a.attisdropped;
@@ -948,7 +939,7 @@ function contract(): readonly BlockSqlContractFunction[] {
 }
 
 export const DATA_LIFECYCLE: BlockSqlDefinition = {
-  internal: ["data_export_object_allowed", "fiscal_stamp"],
+  internal: ["block_manifests", "data_export_object_allowed", "fiscal_stamp"],
   name: "data-lifecycle",
   scopes: ["tenant"],
   title: "Data lifecycle",

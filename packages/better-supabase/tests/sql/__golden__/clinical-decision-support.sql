@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
--- @bsb-hash sha256:830d2e8089f772763398d0709d392528dcec16e99be5d349456e2a2068b498b8
+-- @bsb-hash sha256:72c5f58bef2105ca48060e503c4940e2d38e5bebb40c9d9c9321521134873e05
 -- Tenant rules for dose range, duplicate therapy and interactions over a record's medication orders, alerts that members acknowledge or override with a reason, and a decision context for external engines whose alerts are stored the same way.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -713,6 +713,19 @@ create trigger bsb_updated_at before update on "better_supabase"."care_alerts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What clinical-decision-support declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_clinical_decision_support"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"clinical-decision-support","level":5,"operations":{"read":"clinical_decision_support.read","write":"clinical_decision_support.write","manage":"clinical_decision_support.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_clinical_decision_support"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_clinical_decision_support"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block-data clinical-decision-support
@@ -730,7 +743,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
--- @bsb-hash sha256:0a4d77f35f8ff87f408b99fbcc4e8b033114eaa38c5bd099277f72a9d7e03ec6
+-- @bsb-hash sha256:5eab536dc46818261d92ba4d3b76dfbefcff213e34cbfaad15b1a58f7448f6b2
 -- Tenant rules for dose range, duplicate therapy and interactions over a record's medication orders, alerts that members acknowledge or override with a reason, and a decision context for external engines whose alerts are stored the same way.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1531,6 +1544,22 @@ create trigger bsb_updated_at before update on "better_supabase"."care_alerts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What clinical-decision-support declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_clinical_decision_support"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"clinical-decision-support","level":5,"operations":{"read":"clinical_decision_support.read","write":"clinical_decision_support.write","manage":"clinical_decision_support.manage"},"tables":[
+  {"name":"better_supabase.care_rules","table":"\"better_supabase\".\"care_rules\"","tenant":"tenant_id"},
+  {"name":"better_supabase.care_alerts","table":"\"better_supabase\".\"care_alerts\"","user":"decided_by","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_clinical_decision_support"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_clinical_decision_support"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.care_alerts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"care_alert","event_prefix":"care_alert"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.care_rules deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"care_rule","event_prefix":"care_rule","archive_column":"archived_at"}');
@@ -1552,7 +1581,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
--- @bsb-hash sha256:229dd3e750c3fb3d2ce8e6250834b2e0f9b55c833f11ddb2852dae93f41de06c
+-- @bsb-hash sha256:348283d164d22501f5fad9bfb1c778401b5a0c16febb0a5f9d437a9eb901f81d
 -- Tenant rules for dose range, duplicate therapy and interactions over a record's medication orders, alerts that members acknowledge or override with a reason, and a decision context for external engines whose alerts are stored the same way.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2269,6 +2298,19 @@ create trigger bsb_updated_at before update on "app_private"."care_alerts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What clinical-decision-support declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_clinical_decision_support"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"clinical-decision-support","level":5,"operations":{"read":"clinical_decision_support.read","write":"clinical_decision_support.write","manage":"clinical_decision_support.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_clinical_decision_support"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_clinical_decision_support"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block-data clinical-decision-support
@@ -2286,7 +2328,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
--- @bsb-hash sha256:ab4ce7d7981b8776271c352baba49d6f264b4a07a5cb6981c26821575beec105
+-- @bsb-hash sha256:05155e37946784f0ba3ec954d797061dd959415ccb88f36ee8dcdcb9944ced1c
 -- Tenant rules for dose range, duplicate therapy and interactions over a record's medication orders, alerts that members acknowledge or override with a reason, and a decision context for external engines whose alerts are stored the same way.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2998,6 +3040,19 @@ create trigger bsb_updated_at before update on "better_supabase"."care_alerts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What clinical-decision-support declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_clinical_decision_support"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"clinical-decision-support","level":5,"operations":{"read":"clinical_decision_support.read","write":"clinical_decision_support.write","manage":"clinical_decision_support.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_clinical_decision_support"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_clinical_decision_support"() to service_role;
+
 -- blocks.clinical-decision-support.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -3112,7 +3167,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
--- @bsb-hash sha256:b38c9c007676845a51c8e2f88f25ede55145f89161fde6298a66a87766c12bff
+-- @bsb-hash sha256:e246ac5a3914ffd90d9af79bb1bcbe79361f04929a4dc82095f8dd72462c4b9a
 -- Tenant rules for dose range, duplicate therapy and interactions over a record's medication orders, alerts that members acknowledge or override with a reason, and a decision context for external engines whose alerts are stored the same way.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3819,6 +3874,19 @@ create trigger bsb_updated_at before update on "better_supabase"."care_alerts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What clinical-decision-support declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_clinical_decision_support"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"clinical-decision-support","level":5,"operations":{"read":"clinical_decision_support.read","write":"clinical_decision_support.write","manage":"clinical_decision_support.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_clinical_decision_support"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_clinical_decision_support"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block-data clinical-decision-support
@@ -3836,7 +3904,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
--- @bsb-hash sha256:626f2155a47433811fba8e38d27fc350f9d0c2645ad89931a8dccc1a7a362f91
+-- @bsb-hash sha256:bc5596ca3df0e15c3e41fcc18f2abade74ce26a227ba9840d19cd067b5163f80
 -- Tenant rules for dose range, duplicate therapy and interactions over a record's medication orders, alerts that members acknowledge or override with a reason, and a decision context for external engines whose alerts are stored the same way.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4547,6 +4615,19 @@ create trigger bsb_updated_at before update on "better_supabase"."care_rules"
 create trigger bsb_updated_at before update on "better_supabase"."care_alerts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What clinical-decision-support declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_clinical_decision_support"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"clinical-decision-support","level":5,"operations":{"read":"clinical_decision_support.read","write":"clinical_decision_support.write","manage":"clinical_decision_support.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_clinical_decision_support"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_clinical_decision_support"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support

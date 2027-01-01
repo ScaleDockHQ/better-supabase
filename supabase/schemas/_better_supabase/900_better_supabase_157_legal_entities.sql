@@ -1,6 +1,6 @@
 -- better-supabase module: legal-entities
 -- @bsb-block legal-entities@1 managed
--- @bsb-hash sha256:3a4238da3513568f4fc757ce773f223ff2f944d299cc9dd73a96ba47600eb850
+-- @bsb-hash sha256:fa1298ead84e97b71aa5faa4e67d602dac627957246208071d56386f9d55b60a
 -- Several legal entities inside one organization, each with its VAT and chamber numbers, bank account, logo and fiscal settings and one default per organization. Settings resolve from the legal entity to the organization to the code default, and options.on adds a nullable legal_entity_id to invoices, quotes, orders, numbering, accounting, inventory locations and settings; null means the default entity.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1465,6 +1465,26 @@ create trigger bsb_updated_at
   before update on "better_supabase"."legal_entity_settings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What legal-entities declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_legal_entities"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"legal-entities","level":4,"operations":{"read":"legal_entities.read","manage":"legal_entities.manage"},"tables":[
+  {"name":"better_supabase.legal_entities","table":"\"better_supabase\".\"legal_entities\"","tenant":"tenant_id"},
+  {"name":"better_supabase.legal_entity_settings","table":"\"better_supabase\".\"legal_entity_settings\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_legal_entities"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_legal_entities"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

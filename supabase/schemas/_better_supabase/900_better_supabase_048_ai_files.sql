@@ -1,6 +1,6 @@
 -- better-supabase module: ai-files
 -- @bsb-block ai-files@4 managed
--- @bsb-hash sha256:e49463068a1512e072b30eed7665d9b27b7fb21acf1849cf31e6c5d9de5c2f7c
+-- @bsb-hash sha256:6fc477be65038333e17be7244c32d3163856ba55611ec9ba1c9967b66bfc7c5f
 -- Files and documents for AI chats: a private bucket whose policies only accept an upload a reserved record expects, provider file references with expiry, versioned documents with suggested edits, and a purge that hands back the objects to remove.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1298,6 +1298,27 @@ create trigger bsb_updated_at
   before update on "better_supabase"."ai_documents"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What ai-files declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_ai_files"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"ai-files","level":4,"operations":{"upload":"ai_files.upload","manage":"ai_files.manage"},"tables":[
+  {"name":"better_supabase.ai_files","table":"\"better_supabase\".\"ai_files\"","user":"owner_id","tenant":"tenant_id"},
+  {"name":"better_supabase.ai_documents","table":"\"better_supabase\".\"ai_documents\"","user":"owner_id","tenant":"tenant_id"},
+  {"name":"better_supabase.ai_suggestions","table":"\"better_supabase\".\"ai_suggestions\"","user":"created_by"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_ai_files"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_ai_files"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

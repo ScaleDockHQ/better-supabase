@@ -1,6 +1,6 @@
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
--- @bsb-hash sha256:e293c36aa3b3ee81b42a6af735af5954b4addced2976e8b529b579a26508cd2e
+-- @bsb-hash sha256:9a4195c2bd53785fee0d7676aa0258a142d800b042d0e607538ff51615ed69c4
 -- Leave types, requests that go through approvals, and a balance ledger per member and year with accruals, adjustments and a year-end carryover. With employees, requests carry the employee_id of their member, or belong to an employee with owner "employee". Balances can live in the app's own table of signed amounts instead of the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2369,6 +2369,24 @@ create trigger bsb_updated_at
   before update on "better_supabase"."leave_requests"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What leave declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_leave"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"leave","level":4,"operations":{"request":"leave.request","read":"leave.read","approve":"leave.approve","manage":"leave.manage"},"tables":[
+  {"name":"better_supabase.leave_types","table":"\"better_supabase\".\"leave_types\"","tenant":"tenant_id"},
+  {"name":"better_supabase.leave_requests","table":"\"better_supabase\".\"leave_requests\"","user":"user_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute on function better_supabase."block_manifest_leave"() from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_leave"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

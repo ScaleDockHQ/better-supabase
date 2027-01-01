@@ -187,6 +187,11 @@ export function toCatalog(snapshot: Snapshot): Catalog {
 
   const viewComments = snapshot.extras.viewColumnComments ?? {};
 
+  const relationships = Map.groupBy(
+    meta.relationships,
+    (rel) => `${rel.schema}.${rel.relation}`,
+  );
+
   const foreignKeysOf = (
     schema: string,
     name: string,
@@ -196,7 +201,7 @@ export function toCatalog(snapshot: Snapshot): Catalog {
       (extra?.foreignKeys ?? []).map((fk) => [fk.name, fk]),
     );
 
-    return meta.relationships
+    return (relationships.get(`${schema}.${name}`) ?? [])
       .filter(
         (rel) =>
           rel.schema === schema &&

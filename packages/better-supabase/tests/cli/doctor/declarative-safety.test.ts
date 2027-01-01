@@ -51,6 +51,17 @@ describe("BS725 statements pg-delta cannot see", () => {
     ).toEqual([]);
   });
 
+  it("tells alter default privileges from its command tag in a string", async () => {
+    const found = await run("BS725", {
+      [schema("a.sql")]: [
+        "create event trigger e on ddl_command_end when tag in ('ALTER DEFAULT PRIVILEGES', 'GRANT') execute function f();",
+        "alter default privileges in schema public grant select on tables to anon;",
+      ].join("\n"),
+    });
+
+    expect(found.map(({ location }) => location?.line)).toEqual([2]);
+  });
+
   it("flags cron.schedule in a function body but not at the top", async () => {
     const found = await run("BS725", {
       [schema("a.sql")]: [

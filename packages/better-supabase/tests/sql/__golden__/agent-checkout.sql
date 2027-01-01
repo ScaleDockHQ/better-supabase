@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block agent-checkout@1 managed
--- @bsb-hash sha256:49685acfdf579418f3833ffcf19652f8d4b2812fcfebf702438f09583e4c9d1e
+-- @bsb-hash sha256:76864db4f2e75ec41832eac02c6a4841db2cd162d80e187163b6266b149a11a5
 -- ACP and UCP checkout sessions over an orders cart with idempotency keys, and AP2 checkout mandates verified with signing keys and used once.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -891,6 +891,19 @@ create trigger bsb_updated_at before update on "better_supabase"."checkout_sessi
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What agent-checkout declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_agent_checkout"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"agent-checkout","level":3,"operations":{"read":"agent_checkout.read","write":"agent_checkout.write","manage":"agent_checkout.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_agent_checkout"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_agent_checkout"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block-data agent-checkout
@@ -908,7 +921,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block agent-checkout@1 managed
--- @bsb-hash sha256:b5b646f2e893ce7e08766a013169f505433ff2237a352fae907e74548c629194
+-- @bsb-hash sha256:3c84a5dcfb4a6d830b9525c934ab3398fe0e726c41e04e0903f21a8c647db16a
 -- ACP and UCP checkout sessions over an orders cart with idempotency keys, and AP2 checkout mandates verified with signing keys and used once.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1871,6 +1884,22 @@ create trigger bsb_updated_at before update on "better_supabase"."checkout_sessi
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What agent-checkout declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_agent_checkout"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"agent-checkout","level":3,"operations":{"read":"agent_checkout.read","write":"agent_checkout.write","manage":"agent_checkout.manage"},"tables":[
+  {"name":"better_supabase.checkout_sessions","table":"\"better_supabase\".\"checkout_sessions\"","user":"created_by","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.agent_mandates","table":"\"better_supabase\".\"agent_mandates\"","user":"created_by","tenant":"tenant_id","restore":false}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_agent_checkout"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_agent_checkout"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.checkout_sessions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"checkout_session","event_prefix":"checkout_session"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.agent_mandates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"agent_mandate","event_prefix":"agent_mandate"}');
@@ -1892,7 +1921,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block agent-checkout@1 managed
--- @bsb-hash sha256:97992b676eddcdf167233f9a9873e947d9a870d9f0e756aa6229d770283f89fb
+-- @bsb-hash sha256:1f41c7288f1a75e7978bacf8017a2cdaddd62ac0efabf33a3e39b4edbeeafd09
 -- ACP and UCP checkout sessions over an orders cart with idempotency keys, and AP2 checkout mandates verified with signing keys and used once.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2787,6 +2816,19 @@ create trigger bsb_updated_at before update on "app_private"."checkout_sessions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What agent-checkout declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_agent_checkout"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"agent-checkout","level":3,"operations":{"read":"agent_checkout.read","write":"agent_checkout.write","manage":"agent_checkout.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_agent_checkout"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_agent_checkout"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block-data agent-checkout
@@ -2804,7 +2846,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block agent-checkout@1 managed
--- @bsb-hash sha256:c0e842017857ed805cfafc24e4d08cb2ee588d150190a69bcd9e22e60c239140
+-- @bsb-hash sha256:72aad7be8828a997b9b3d7593bd8c856136a9608c5a1b80debd859c8ca4c3444
 -- ACP and UCP checkout sessions over an orders cart with idempotency keys, and AP2 checkout mandates verified with signing keys and used once.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3694,6 +3736,19 @@ create trigger bsb_updated_at before update on "better_supabase"."checkout_sessi
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What agent-checkout declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_agent_checkout"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"agent-checkout","level":3,"operations":{"read":"agent_checkout.read","write":"agent_checkout.write","manage":"agent_checkout.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_agent_checkout"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_agent_checkout"() to service_role;
+
 -- blocks.agent-checkout.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -3809,7 +3864,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block agent-checkout@1 managed
--- @bsb-hash sha256:330b797feea862130ec3c2308c19dc65bb1a6685583a2922cb06263359b1f192
+-- @bsb-hash sha256:61fa78d3f8440015b20ad46ab93fdd355efb728d9e6eb1e4d2de4752024a0222
 -- ACP and UCP checkout sessions over an orders cart with idempotency keys, and AP2 checkout mandates verified with signing keys and used once.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4696,6 +4751,19 @@ create trigger bsb_updated_at before update on "better_supabase"."checkout_sessi
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What agent-checkout declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_agent_checkout"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"agent-checkout","level":3,"operations":{"read":"agent_checkout.read","write":"agent_checkout.write","manage":"agent_checkout.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_agent_checkout"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_agent_checkout"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block-data agent-checkout
@@ -4713,7 +4781,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block agent-checkout@1 managed
--- @bsb-hash sha256:38e4768375d47b3689eb1ad9ca9e05d37d314823b1430b6e499a33382e70ab4d
+-- @bsb-hash sha256:6d15471009560f70f6aa27948fba4e189c63042806634ef12dc445381f332533
 -- ACP and UCP checkout sessions over an orders cart with idempotency keys, and AP2 checkout mandates verified with signing keys and used once.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5602,6 +5670,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."agent_mandates" as r
 create trigger bsb_updated_at before update on "better_supabase"."checkout_sessions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What agent-checkout declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_agent_checkout"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"agent-checkout","level":3,"operations":{"read":"agent_checkout.read","write":"agent_checkout.write","manage":"agent_checkout.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_agent_checkout"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_agent_checkout"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout

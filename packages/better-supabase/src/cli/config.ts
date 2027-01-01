@@ -312,18 +312,19 @@ export async function getSupabasePort(
 export async function stdinDatabaseUrl(
   enabled: boolean | undefined,
   io: CliIo,
+  flag: "--db-url-stdin" | "--policy-url-stdin" = "--db-url-stdin",
 ): Promise<string | undefined> {
   if (enabled !== true) {
     return undefined;
   }
 
-  const url = (await readStdin(io, "--db-url-stdin")).trim();
+  const url = (await readStdin(io, flag)).trim();
 
   if (!url) {
     throw new CliError(
       "missing_value",
-      '--db-url-stdin read nothing from stdin. Pipe the connection string: printf %s "$URL" | better-supabase <command> --db-url-stdin',
-      { flag: "--db-url-stdin" },
+      `${flag} read nothing from stdin. Pipe the connection string: printf %s "$URL" | better-supabase <command> ${flag}`,
+      { flag },
     );
   }
 

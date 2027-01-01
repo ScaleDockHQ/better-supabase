@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@8 managed
--- @bsb-hash sha256:a574ccc577d6cb2accf13a15136335e1b4e41dcb3abbc0999fbfec20e6b49ebd
+-- @bsb-hash sha256:35f2301837123a91d2a9517af2edda4e76b0e5fc783798d32bac0429abfca36b
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5236,6 +5236,19 @@ create trigger bsb_updated_at before update on "better_supabase"."e_invoice_deli
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What invoices declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_invoices"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"invoices","level":4,"operations":{"read":"invoices.read","write":"invoices.write","manage":"invoices.manage","purchase":"invoices.purchase","overrideMatch":"invoices.override_match","collect":"invoices.collect","approve":"invoices.approve","send":"invoices.send"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_invoices"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_invoices"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block-data invoices
@@ -5260,7 +5273,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@8 managed
--- @bsb-hash sha256:7ed09f69afaab0eefbd607a04d55623ffbf35da7d992e545de50f2b22895fe9a
+-- @bsb-hash sha256:611109e1ea71d2d741ad6da56291c9f454b3f4380a059651fe2d5c43838b5f3e
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12138,6 +12151,32 @@ create trigger bsb_updated_at before update on "better_supabase"."e_invoice_deli
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What invoices declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_invoices"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"invoices","level":4,"operations":{"read":"invoices.read","write":"invoices.write","manage":"invoices.manage","purchase":"invoices.purchase","overrideMatch":"invoices.override_match","collect":"invoices.collect","approve":"invoices.approve","send":"invoices.send"},"tables":[
+  {"name":"better_supabase.invoices","table":"\"better_supabase\".\"invoices\"","tenant":"tenant_id"},
+  {"name":"better_supabase.invoice_lines","table":"\"better_supabase\".\"invoice_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.invoice_charges","table":"\"better_supabase\".\"invoice_charges\"","tenant":"tenant_id"},
+  {"name":"better_supabase.invoice_dunning_levels","table":"\"better_supabase\".\"invoice_dunning_levels\"","tenant":"tenant_id"},
+  {"name":"better_supabase.invoice_dunning_runs","table":"\"better_supabase\".\"invoice_dunning_runs\"","tenant":"tenant_id"},
+  {"name":"better_supabase.invoice_dunning_run_items","table":"\"better_supabase\".\"invoice_dunning_run_items\"","tenant":"tenant_id"},
+  {"name":"better_supabase.invoice_dunning_history","table":"\"better_supabase\".\"invoice_dunning_history\"","tenant":"tenant_id"},
+  {"name":"better_supabase.invoice_allocations","table":"\"better_supabase\".\"invoice_allocations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.invoice_open_items","table":"\"better_supabase\".\"invoice_open_items\"","tenant":"tenant_id"},
+  {"name":"better_supabase.invoice_line_sources","table":"\"better_supabase\".\"invoice_line_sources\"","tenant":"tenant_id"},
+  {"name":"better_supabase.e_invoice_endpoints","table":"\"better_supabase\".\"e_invoice_endpoints\"","tenant":"tenant_id"},
+  {"name":"better_supabase.e_invoice_deliveries","table":"\"better_supabase\".\"e_invoice_deliveries\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_invoices"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_invoices"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.invoices deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"invoice","event_prefix":"invoice","archive_column":"archived_at"}');
 
@@ -12170,7 +12209,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@8 managed
--- @bsb-hash sha256:500806db0e8dd8f4059ec3c9b8210f2f49921dcb70967e0dbfbdae58e24dee91
+-- @bsb-hash sha256:9383dc5d13848a6505399ee87f90c2d39620075dade9c35efa77257d4a9f3bed
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17410,6 +17449,19 @@ create trigger bsb_updated_at before update on "app_private"."e_invoice_deliveri
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What invoices declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_invoices"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"invoices","level":4,"operations":{"read":"invoices.read","write":"invoices.write","manage":"invoices.manage","purchase":"invoices.purchase","overrideMatch":"invoices.override_match","collect":"invoices.collect","approve":"invoices.approve","send":"invoices.send"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_invoices"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_invoices"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block-data invoices
@@ -17434,7 +17486,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@8 managed
--- @bsb-hash sha256:cff73aad3a36a9b11a107a4b872b5e8e76dd5ca0d7c6d28b3aaaf71ee37cbedd
+-- @bsb-hash sha256:3ecdb1fff8954e44c941586f7a8817ad058a6f6f2eb6ed5c468bf2d9e26bbb6f
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22669,6 +22721,19 @@ create trigger bsb_updated_at before update on "better_supabase"."e_invoice_deli
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What invoices declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_invoices"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"invoices","level":4,"operations":{"read":"invoices.read","write":"invoices.write","manage":"invoices.manage","purchase":"invoices.purchase","overrideMatch":"invoices.override_match","collect":"invoices.collect","approve":"invoices.approve","send":"invoices.send"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_invoices"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_invoices"() to service_role;
+
 -- blocks.invoices.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -23286,7 +23351,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@8 managed
--- @bsb-hash sha256:ab4cb1de95f605d90a4bf9b3300d0316d6e41d3b9296ecc35800f785119cd767
+-- @bsb-hash sha256:a50a980ba96fe938c739bf45c01334a6b084fecafa88de907fde00225ad14ec8
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -28488,6 +28553,19 @@ create trigger bsb_updated_at before update on "better_supabase"."e_invoice_deli
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What invoices declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_invoices"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"invoices","level":4,"operations":{"read":"invoices.read","write":"invoices.write","manage":"invoices.manage","purchase":"invoices.purchase","overrideMatch":"invoices.override_match","collect":"invoices.collect","approve":"invoices.approve","send":"invoices.send"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_invoices"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_invoices"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block-data invoices
@@ -28512,7 +28590,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@8 managed
--- @bsb-hash sha256:3aeac64ab0e1ef7bdfc3c9a22f32b89e12b7af44208827feb5868c7d605fa091
+-- @bsb-hash sha256:8cc1bfce3aeca30968680ba66069273d7c515d304571f5e692f620a9befb2641
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -33746,6 +33824,19 @@ create trigger bsb_updated_at before update on "better_supabase"."e_invoice_endp
 create trigger bsb_updated_at before update on "better_supabase"."e_invoice_deliveries"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What invoices declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_invoices"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"invoices","level":4,"operations":{"read":"invoices.read","write":"invoices.write","manage":"invoices.manage","purchase":"invoices.purchase","overrideMatch":"invoices.override_match","collect":"invoices.collect","approve":"invoices.approve","send":"invoices.send"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_invoices"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_invoices"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices

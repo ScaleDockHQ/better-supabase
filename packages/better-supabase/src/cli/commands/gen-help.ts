@@ -42,7 +42,7 @@ export const GEN_OWN_ARGS: {
   offline: {
     type: "boolean",
     description:
-      "Never connect: read the saved snapshot (--snapshot or source.snapshot) and fail without one",
+      "Never connect: read a saved snapshot (--snapshot or database.source.snapshot) or the SQL files (database.source.sql), and fail without either",
   },
   force: {
     type: "boolean",

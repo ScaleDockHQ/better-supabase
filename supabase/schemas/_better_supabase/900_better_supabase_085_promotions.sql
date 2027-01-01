@@ -1,6 +1,6 @@
 -- better-supabase module: promotions
 -- @bsb-block promotions@3 managed
--- @bsb-hash sha256:bac92d8ae19183a6e77abaea4fb001023b899befa2aacb1c3e5d3c24b20f5e34
+-- @bsb-hash sha256:ee0cc8a3df555ff3ba33e00d8c885ddce049a263f3c615b4dd826acf5b1d253f
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1510,6 +1510,29 @@ create trigger bsb_updated_at
   before update on "better_supabase"."promotions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What promotions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_promotions"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"promotions","level":5,"operations":{"manage":"promotions.manage","read":"promotions.read"},"tables":[
+  {"name":"better_supabase.promotions","table":"\"better_supabase\".\"promotions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.promotion_codes","table":"\"better_supabase\".\"promotion_codes\"","tenant":"tenant_id"},
+  {"name":"better_supabase.cart_promotion_codes","table":"\"better_supabase\".\"cart_promotion_codes\"","tenant":"tenant_id"},
+  {"name":"better_supabase.promotion_redemptions","table":"\"better_supabase\".\"promotion_redemptions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.document_discounts","table":"\"better_supabase\".\"document_discounts\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_promotions"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_promotions"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

@@ -1,6 +1,6 @@
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:26ab4af47fe3d9024c02ef0fca0b25e9762b04a64cb660f609488447f601359e
+-- @bsb-hash sha256:4e01574f62c95014fa40e318060a1965560636113bb570547c88a6c0b77bbca0
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1882,6 +1882,31 @@ create trigger bsb_updated_at
   before update on "better_supabase"."appraisals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What appraisals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_appraisals"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"appraisals","level":4,"operations":{"read":"appraisals.read","review":"appraisals.review","manage":"appraisals.manage"},"tables":[
+  {"name":"better_supabase.appraisal_cycles","table":"\"better_supabase\".\"appraisal_cycles\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.appraisals","table":"\"better_supabase\".\"appraisals\"","user":"appraisee_id","tenant":"tenant_id"},
+  {"name":"better_supabase.appraisal_reviews","table":"\"better_supabase\".\"appraisal_reviews\"","user":"reviewer_id","tenant":"tenant_id"},
+  {"name":"better_supabase.appraisal_calibrations","table":"\"better_supabase\".\"appraisal_calibrations\"","user":"calibrated_by","tenant":"tenant_id"},
+  {"name":"better_supabase.appraisal_competencies","table":"\"better_supabase\".\"appraisal_competencies\"","tenant":"tenant_id"},
+  {"name":"better_supabase.appraisal_review_ratings","table":"\"better_supabase\".\"appraisal_review_ratings\"","tenant":"tenant_id"},
+  {"name":"better_supabase.appraisal_goals","table":"\"better_supabase\".\"appraisal_goals\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_appraisals"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_appraisals"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

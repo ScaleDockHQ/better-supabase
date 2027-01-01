@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/db-policy-show.json",
+  "title": "better-supabase db policy show data",
+  "description": "The `data` of `better-supabase db policy show --json`, in the result and in an error document.",
+  "type": "object",
+  "properties": {
+    "policy": {
+      "type": "object",
+      "properties": {
+        "recorded": {
+          "type": "boolean"
+        },
+        "change": {
+          "type": "array",
+          "items": {
+            "enum": ["migrate", "reconcile"],
+            "type": "string"
+          }
+        },
+        "dataLoss": {
+          "enum": ["forbidden", "consent", "permitted"],
+          "type": "string"
+        },
+        "accessWidening": {
+          "enum": ["forbidden", "consent", "permitted"],
+          "type": "string"
+        },
+        "updatedAt": {
+          "type": "string"
+        },
+        "updatedBy": {
+          "type": "string"
+        }
+      },
+      "required": ["recorded", "change", "dataLoss", "accessWidening"],
+      "additionalProperties": false
+    },
+    "installed": {
+      "type": "boolean"
+    },
+    "enforced": {
+      "type": "boolean"
+    }
+  },
+  "required": ["policy", "installed", "enforced"],
+  "additionalProperties": false
+}

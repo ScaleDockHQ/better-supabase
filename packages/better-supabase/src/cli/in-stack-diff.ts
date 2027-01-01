@@ -15,6 +15,7 @@ import { basename, dirname, join } from "node:path";
 
 import type { Issue, PlanGate, RenameHint } from "../create/index.ts";
 import type { PlanCache, StoredPlan } from "./cache/plan-store.ts";
+import type { DatabasePolicy } from "./database-policy.ts";
 import type { PgQueryable } from "./db.ts";
 import type { CliEnv } from "./env.ts";
 import type { DiffWarning, SchemaDmlFinding } from "./in-stack-segments.ts";
@@ -25,6 +26,12 @@ import { gatePlan } from "../create/index.ts";
 import { isStoredPlan, planKey } from "./cache/plan-store.ts";
 import { targetFingerprint } from "./cache/target-fingerprint.ts";
 import { CliError } from "./core/errors.ts";
+import {
+  levelAllows,
+  getDatabasePolicy,
+  requireStrategy,
+  strictestPolicy,
+} from "./database-policy.ts";
 import { connect } from "./db.ts";
 import {
   extractDiffWarnings,
@@ -157,6 +164,13 @@ export interface InStackDiffOptions {
   readonly migrations: readonly string[];
   /** Let destructive actions through (`--allow-data-loss`). */
   readonly allowDataLoss?: boolean;
+  /** Let access widening through (`--allow-access-widening`). */
+  readonly allowAccessWidening?: boolean;
+  /**
+   * The policy of another database the migration is meant for. The plan obeys
+   * the stricter of it and the stack's own.
+   */
+  readonly policy?: DatabasePolicy;
   /**
    * Let the statements the co-located shadow invents through
    * (`--allow-platform-statements`): default privilege changes, extension drops
@@ -218,6 +232,8 @@ export interface InStackDiffResult {
    */
   readonly warnings: readonly DiffWarning[];
   readonly gate: PlanGate;
+  /** What the databases the plan is for allow (ADR 1463). */
+  readonly policy: DatabasePolicy;
   /** The gate's findings, as `Issue`s with `source: "plan"`. */
   readonly issues: readonly Issue[];
   /** What pg-delta reported while it loaded and read the databases. */
@@ -380,6 +396,17 @@ export async function openPgPool(url: string): Promise<PoolHandle> {
   }
 }
 
+/** The stack's restrictive policies, as `schema.table.policy`. */
+async function restrictivePolicies(
+  client: PgQueryable,
+): Promise<ReadonlySet<string>> {
+  const { rows } = await client.query<{ policy: string }>(
+    "select concat_ws('.', schemaname, tablename, policyname) as policy from pg_catalog.pg_policies where permissive = 'RESTRICTIVE'",
+  );
+
+  return new Set(rows.map((row) => row.policy));
+}
+
 async function appliedVersions(client: PgQueryable): Promise<Set<string>> {
   const rows = await client
     .query<{ version: string }>(
@@ -425,8 +452,8 @@ function renderMigrationFiles(
  * would look empty. The plan: it creates a shadow database on the stack's
  * cluster, loads the files into it, and plans the changes from the stack to the
  * shadow. Renames are applied only when a hint confirms them, and destructive
- * actions are blocked unless `allowDataLoss` is set. The shadow is always
- * dropped.
+ * actions and access widening are blocked unless the policy of the database and
+ * the caller's flags let them through. The shadow is always dropped.
  */
 export async function inStackDiff(
   options: InStackDiffOptions,
@@ -439,8 +466,17 @@ export async function inStackDiff(
   const cache = options.prove === true ? undefined : options.planCache;
   const main = await open(options.url);
   let before: string | undefined;
+  let policy: DatabasePolicy;
+  let restrictive: ReadonlySet<string>;
 
   try {
+    const own = await getDatabasePolicy(main.client);
+
+    policy =
+      options.policy === undefined ? own : strictestPolicy(own, options.policy);
+    requireStrategy(policy, "migrate", "db diff");
+    restrictive = await restrictivePolicies(main.client);
+
     const behind = pendingMigrations(
       options.migrations,
       await appliedVersions(main.client),
@@ -462,6 +498,17 @@ export async function inStackDiff(
 
   const delta = await loadDelta();
   const hints = options.hints ?? [];
+
+  const gateOptions = {
+    hints,
+    allowDataLoss: levelAllows(policy.dataLoss, options.allowDataLoss === true),
+    allowAccessWidening: levelAllows(
+      policy.accessWidening,
+      options.allowAccessWidening === true,
+    ),
+    restrictivePolicies: restrictive,
+  };
+
   const scope = normalizeScope(options.assumed);
   const profile = scopedProfile(delta.supabaseProfile, scope);
 
@@ -478,13 +525,15 @@ export async function inStackDiff(
 
   let target: PoolHandle | undefined;
   let scratch: PoolHandle | undefined;
+  /** Whether a plan loaded files into the shadow. */
+  let loaded = false;
 
   /** The shadow and both pools, made on the first plan the cache can't serve. */
   const pools = async (): Promise<{
     target: PoolHandle;
     scratch: PoolHandle;
   }> => {
-    if (target === undefined || scratch === undefined) {
+    if (scratch === undefined) {
       log("Creating a shadow database on the stack");
 
       shadow = await delta
@@ -496,11 +545,29 @@ export async function inStackDiff(
           );
         });
 
-      target = await openPool(options.url);
       scratch = await openPool(shadow.url);
     }
 
+    target ??= await openPool(options.url);
+
     return { target, scratch };
+  };
+
+  /**
+   * Drops a shadow a plan already filled, so the next plan gets an empty one:
+   * pg-delta creates the stack's platform schemas in it and fails when they are
+   * there.
+   */
+  const emptyShadow = async (): Promise<void> => {
+    if (!loaded) {
+      return;
+    }
+
+    await scratch?.end();
+    await shadow?.cleanup();
+    scratch = undefined;
+    shadow = undefined;
+    loaded = false;
   };
 
   const pending = new Map<string, StoredPlan>();
@@ -538,7 +605,10 @@ export async function inStackDiff(
 
     fresh += 1;
 
+    await emptyShadow();
+
     const pair = await pools();
+    loaded = true;
 
     log(`Planning ${String(files.length)} schema file(s) with pg-delta`);
 
@@ -566,10 +636,7 @@ export async function inStackDiff(
   try {
     let result = await planFiles([]);
 
-    let gate = gatePlan(describePlan(delta, result.plan), {
-      hints,
-      allowDataLoss: options.allowDataLoss === true,
-    });
+    let gate = gatePlan(describePlan(delta, result.plan), gateOptions);
 
     if (gate.accepted.length > 0) {
       const pairs = result.plan.renameCandidates.filter((candidate) =>
@@ -581,10 +648,7 @@ export async function inStackDiff(
       );
 
       result = await planFiles(pairs);
-      gate = gatePlan(describePlan(delta, result.plan), {
-        hints,
-        allowDataLoss: options.allowDataLoss === true,
-      });
+      gate = gatePlan(describePlan(delta, result.plan), gateOptions);
     }
 
     const diagnostics = [
@@ -669,6 +733,7 @@ export async function inStackDiff(
       schemaDml,
       warnings,
       gate,
+      policy,
       issues: gate.issues,
       diagnostics,
       skipped: [...result.skipped],
@@ -1179,6 +1244,7 @@ function describePlan(
 ): Parameters<typeof gatePlan>[0] {
   return {
     actions: plan.actions,
+    deltas: plan.deltas,
     renameCandidates: plan.renameCandidates.map((candidate) => ({
       kind: candidate.kind,
       from: delta.encodeId(candidate.from),

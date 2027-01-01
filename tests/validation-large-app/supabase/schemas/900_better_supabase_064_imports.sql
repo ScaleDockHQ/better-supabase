@@ -1,6 +1,6 @@
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:109b2549eb9e3d62db38a5df9a93974402bd8a7d2bd96dc72b3a8cda3045eaf1
+-- @bsb-hash sha256:6013ebb13ef539bee530feb200a2dcfd72e60c565d4042095db15f3c3ca8197e
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3037,3 +3037,27 @@ create policy bsb_tenant_scope_delete on "better_supabase"."import_records"
   for delete
   to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What imports declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_imports"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"imports","level":3,"operations":{"manage":"imports.manage"},"tables":[
+  {"name":"large_app.import_runs","table":"\"large_app\".\"import_runs\"","user":"created_by","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.import_records","table":"\"better_supabase\".\"import_records\"","tenant":"tenant_id","restore":false,"record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.import_chunks","table":"\"better_supabase\".\"import_chunks\"","tenant":"tenant_id","export":false,"restore":false},
+  {"name":"better_supabase.import_refs","table":"\"better_supabase\".\"import_refs\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.import_run_issues","table":"\"better_supabase\".\"import_run_issues\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.import_dry_run_keys","table":"\"better_supabase\".\"import_dry_run_keys\"","tenant":"tenant_id","restore":false,"record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_imports"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_imports"() to service_role;

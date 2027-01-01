@@ -1976,6 +1976,12 @@
     "message": "no such usage right"
   },
   {
+    "code": "DATABASE_POLICY_ACCESS_WIDENING"
+  },
+  {
+    "code": "DATABASE_POLICY_DATA_LOSS"
+  },
+  {
     "code": "DATA_ANONYMIZE_FORBIDDEN",
     "message": "Only the service role anonymizes rows"
   },
@@ -4384,6 +4390,9 @@
   {
     "code": "LIFECYCLE_FISCAL_FORBIDDEN",
     "message": "Only the service role sets fiscal retention"
+  },
+  {
+    "code": "LIFECYCLE_MANIFEST_OWNER"
   },
   {
     "code": "LIMS_METHOD_NOT_FOUND",

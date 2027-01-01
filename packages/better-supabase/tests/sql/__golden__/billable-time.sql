@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@2 managed
--- @bsb-hash sha256:d2fb4a7e902637a744d06504c33da5948b8429aa7c2df96691ed9903f617ee06
+-- @bsb-hash sha256:f305547e5677be4838ee428e36890bda9f9993660054e9e19eebc9b6a715f0a9
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2150,6 +2150,19 @@ create index "hours_card_debits_tenant_idx" on "better_supabase"."hours_card_deb
 create index "hours_approval_entries_tenant_idx" on "better_supabase"."hours_approval_entries" ("tenant_id");
 create index "billing_charge_rules_tenant_id_idx" on "better_supabase"."billing_charge_rules" ("tenant_id");
 
+-- What billable-time declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_billable_time"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"billable-time","level":5,"operations":{"read":"billable_time.read","manage":"billable_time.manage","invoice":"billable_time.invoice","approve":"billable_time.approve"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_billable_time"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_billable_time"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block-data billable-time
@@ -2167,7 +2180,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@2 managed
--- @bsb-hash sha256:cc0183d7d99a6c47744f6eed66a36d02992edcf07f2e5245ac64e2587bdd9edd
+-- @bsb-hash sha256:a6a088a85b11cdccfbff59412b327c749cfd226acdd57055b72ff49d9fbcf9f1
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4714,6 +4727,28 @@ create index "hours_card_debits_tenant_idx" on "better_supabase"."hours_card_deb
 create index "hours_approval_entries_tenant_idx" on "better_supabase"."hours_approval_entries" ("tenant_id");
 create index "billing_charge_rules_tenant_id_idx" on "better_supabase"."billing_charge_rules" ("tenant_id");
 
+-- What billable-time declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_billable_time"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"billable-time","level":5,"operations":{"read":"billable_time.read","manage":"billable_time.manage","invoice":"billable_time.invoice","approve":"billable_time.approve"},"tables":[
+  {"name":"better_supabase.time_rates","table":"\"better_supabase\".\"time_rates\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.time_invoice_entries","table":"\"better_supabase\".\"time_invoice_entries\"","tenant":"tenant_id"},
+  {"name":"better_supabase.hours_cards","table":"\"better_supabase\".\"hours_cards\"","user":"created_by","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.hours_card_debits","table":"\"better_supabase\".\"hours_card_debits\"","tenant":"tenant_id"},
+  {"name":"better_supabase.hours_approvals","table":"\"better_supabase\".\"hours_approvals\"","user":"requested_by","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.hours_approval_entries","table":"\"better_supabase\".\"hours_approval_entries\"","tenant":"tenant_id"},
+  {"name":"better_supabase.billing_charge_rules","table":"\"better_supabase\".\"billing_charge_rules\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.billing_charges","table":"\"better_supabase\".\"billing_charges\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_billable_time"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_billable_time"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.time_rates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"time_rate","event_prefix":"time_rate"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.billing_charge_rules deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"billing_charge_rule","event_prefix":"billing_charge_rule"}');
@@ -4736,7 +4771,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@2 managed
--- @bsb-hash sha256:308cf93abb219267a7528b5a7c3fd52e2c2e6a9b6a56243d3f3cf1a98bb29c43
+-- @bsb-hash sha256:f325b6f115749658dfd2de5e78d5f578345b4c00e16da7777b082fb6c092476a
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6890,6 +6925,19 @@ create index "hours_card_debits_tenant_idx" on "app_private"."hours_card_debits"
 create index "hours_approval_entries_tenant_idx" on "app_private"."hours_approval_entries" ("tenant_id");
 create index "billing_charge_rules_tenant_id_idx" on "app_private"."billing_charge_rules" ("tenant_id");
 
+-- What billable-time declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_billable_time"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"billable-time","level":5,"operations":{"read":"billable_time.read","manage":"billable_time.manage","invoice":"billable_time.invoice","approve":"billable_time.approve"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_billable_time"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_billable_time"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block-data billable-time
@@ -6907,7 +6955,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@2 managed
--- @bsb-hash sha256:a9b7ad38e3a901e18067df259491b9dca35a341779b55b62b98a4d69d9e73ce0
+-- @bsb-hash sha256:a2596e1eb28048603f9ba16b5719475547ae0895815fb0f29016b90988624d40
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9056,6 +9104,19 @@ create index "hours_card_debits_tenant_idx" on "better_supabase"."hours_card_deb
 create index "hours_approval_entries_tenant_idx" on "better_supabase"."hours_approval_entries" ("tenant_id");
 create index "billing_charge_rules_tenant_id_idx" on "better_supabase"."billing_charge_rules" ("tenant_id");
 
+-- What billable-time declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_billable_time"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"billable-time","level":5,"operations":{"read":"billable_time.read","manage":"billable_time.manage","invoice":"billable_time.invoice","approve":"billable_time.approve"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_billable_time"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_billable_time"() to service_role;
+
 -- blocks.billable-time.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -9341,7 +9402,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@2 managed
--- @bsb-hash sha256:d8c7beb2eb5ce7b4229dafa1d790caa29652ca6c76394064c04eff6a523f8df5
+-- @bsb-hash sha256:56611dbcb0040ffad477d0dabd03fc9d2b1353ce3009e20186c3cff2065095b6
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11443,6 +11504,19 @@ create index if not exists "hours_card_debits_tenant_idx" on "better_supabase"."
 create index if not exists "hours_approval_entries_tenant_idx" on "better_supabase"."hours_approval_entries" ("tenant_id");
 create index if not exists "billing_charge_rules_tenant_id_idx" on "better_supabase"."billing_charge_rules" ("tenant_id");
 
+-- What billable-time declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_billable_time"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"billable-time","level":5,"operations":{"read":"billable_time.read","manage":"billable_time.manage","invoice":"billable_time.invoice","approve":"billable_time.approve"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_billable_time"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_billable_time"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block-data billable-time
@@ -11460,7 +11534,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@2 managed
--- @bsb-hash sha256:46534a05fd09d0e343299aa02348050bbcbf986e3d201dd9f609707f7e145901
+-- @bsb-hash sha256:574e4172a249bd49ebab05d50c908b4bd1ede90026346ab1fd6210b00bbc4249
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13608,6 +13682,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."billing_charges" as 
 create index "hours_card_debits_tenant_idx" on "better_supabase"."hours_card_debits" ("org_id");
 create index "hours_approval_entries_tenant_idx" on "better_supabase"."hours_approval_entries" ("org_id");
 create index "billing_charge_rules_org_id_idx" on "better_supabase"."billing_charge_rules" ("org_id");
+
+-- What billable-time declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_billable_time"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"billable-time","level":5,"operations":{"read":"billable_time.read","manage":"billable_time.manage","invoice":"billable_time.invoice","approve":"billable_time.approve"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_billable_time"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_billable_time"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time

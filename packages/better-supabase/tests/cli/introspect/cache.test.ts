@@ -22,6 +22,7 @@ import {
 import {
   CACHE_DIR,
   cachedDatabaseTypes,
+  cachedStorage,
   cachedIntrospect,
   cachedTypesModule,
   lastTypesModule,
@@ -407,5 +408,43 @@ describe("writeAtomic", () => {
     expect(await readdir(root)).toEqual(
       expect.not.arrayContaining([expect.stringMatching(/\.tmp$/)]),
     );
+  });
+});
+
+describe("cachedStorage", () => {
+  it("reuses the hashes until the snapshot, the scope or the code changes", async () => {
+    let calls = 0;
+
+    const produce = () => {
+      calls += 1;
+
+      return { hash: `sha256:${calls}`, objects: { "table public.a": "1" } };
+    };
+
+    const first = await cachedStorage(root, ["a"], produce);
+
+    expect(first.hash).toBe("sha256:1");
+    expect(await cachedStorage(root, ["a"], produce)).toEqual(first);
+    expect(calls).toBe(1);
+
+    // Held in memory, so another folder reads it without a file.
+    expect(await cachedStorage(join(root, "other"), ["a"], produce)).toBe(
+      await cachedStorage(root, ["a"], produce),
+    );
+    expect((await cachedStorage(root, ["b"], produce)).hash).toBe("sha256:2");
+
+    implHash = "impl-v2";
+
+    expect((await cachedStorage(root, ["b"], produce)).hash).toBe("sha256:3");
+
+    // A new process starts with the file alone.
+    vi.resetModules();
+
+    const fresh = await import("../../../src/cli/introspect/cache.ts");
+
+    expect((await fresh.cachedStorage(root, ["b"], produce)).hash).toBe(
+      "sha256:3",
+    );
+    expect(calls).toBe(3);
   });
 });

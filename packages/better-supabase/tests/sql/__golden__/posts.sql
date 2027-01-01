@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@2 managed
--- @bsb-hash sha256:369c231ba94a80854562ee4cdd90898f3db2f416d81e4ee9540a2e39c48928b0
+-- @bsb-hash sha256:f04a0efda8f4c7e046961175333ff8f0f539829b7d08040de401d8241a06f934
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1408,6 +1408,19 @@ create trigger bsb_updated_at before update on "better_supabase"."posts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What posts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_posts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"posts","level":6,"operations":{"read":"posts.read","write":"posts.write","moderate":"posts.moderate","manage":"posts.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_posts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_posts"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block-data posts
@@ -1425,7 +1438,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@2 managed
--- @bsb-hash sha256:30983251dc9a410ae6818172d09fbcbcfb90c5f2e8c840cc8d53857db98420c9
+-- @bsb-hash sha256:33c5ddfa75960b2e6a56cf400bed19f8d652b2c83514b96d3e4c7bf4cce93be4
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2912,6 +2925,22 @@ create trigger bsb_updated_at before update on "better_supabase"."posts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What posts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_posts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"posts","level":6,"operations":{"read":"posts.read","write":"posts.write","moderate":"posts.moderate","manage":"posts.manage"},"tables":[
+  {"name":"better_supabase.post_boards","table":"\"better_supabase\".\"post_boards\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.posts","table":"\"better_supabase\".\"posts\"","user":"author_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_posts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_posts"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.post_boards deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"post_board","event_prefix":"post_board","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.posts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"post","event_prefix":"post","archive_column":"archived_at"}');
@@ -2933,7 +2962,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@2 managed
--- @bsb-hash sha256:a95d674caa16db9481fcb9a3269739f208c46145422a1fd8d6eb6ce5ef5b159c
+-- @bsb-hash sha256:dccb331e2b232dfd430538b51f5f2c7b144378894e8320980bffc3bd0557b750
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4345,6 +4374,19 @@ create trigger bsb_updated_at before update on "app_private"."posts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What posts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_posts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"posts","level":6,"operations":{"read":"posts.read","write":"posts.write","moderate":"posts.moderate","manage":"posts.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_posts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_posts"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block-data posts
@@ -4362,7 +4404,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@2 managed
--- @bsb-hash sha256:d8f4f8f5cc5f539e7cb7113787f99ff661425da7d5c43ecfbd19e4f5a1381989
+-- @bsb-hash sha256:e4ba2a49e4e3a28bc075047253506db8662e65ab3b59278a1b4484864e69bcba
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5769,6 +5811,19 @@ create trigger bsb_updated_at before update on "better_supabase"."posts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What posts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_posts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"posts","level":6,"operations":{"read":"posts.read","write":"posts.write","moderate":"posts.moderate","manage":"posts.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_posts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_posts"() to service_role;
+
 -- blocks.posts.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5921,7 +5976,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@2 managed
--- @bsb-hash sha256:437ef9174505cb5c02e5b031bfafa5189997d89abc79dde194d4493e2e9b2998
+-- @bsb-hash sha256:6e9437403a361dc6fcff9bf7055d3562055a2f46b093c41fe1d22e24ebe78489
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7321,6 +7376,19 @@ create trigger bsb_updated_at before update on "better_supabase"."posts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What posts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_posts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"posts","level":6,"operations":{"read":"posts.read","write":"posts.write","moderate":"posts.moderate","manage":"posts.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_posts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_posts"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block-data posts
@@ -7338,7 +7406,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@2 managed
--- @bsb-hash sha256:3a08761b5257d567252c7c0cabe7b8b125ea2219afa612c5c9356d596f8ec65f
+-- @bsb-hash sha256:7f192b67ab8e838f1c34efa71920a27de1b99ac77bd520b6a6fd514f3f1b1392
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8744,6 +8812,19 @@ create trigger bsb_updated_at before update on "better_supabase"."post_boards"
 create trigger bsb_updated_at before update on "better_supabase"."posts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What posts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_posts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"posts","level":6,"operations":{"read":"posts.read","write":"posts.write","moderate":"posts.moderate","manage":"posts.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_posts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_posts"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_140_posts.sql
 -- better-supabase module: posts

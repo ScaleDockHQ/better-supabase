@@ -7,9 +7,11 @@ import type { PgConnection, PgQueryable } from "../../../src/cli/db.ts";
 import type { CliEnv } from "../../../src/cli/env.ts";
 import type { ExecResult } from "../../../src/cli/exec.ts";
 import type { PgDelta } from "../../../src/cli/in-stack-diff.ts";
+import type { FakePolicyRow } from "./fake-policy.ts";
 
 import { PROCESS_ENV, parseEnv } from "../../../src/cli/env.ts";
 import { runProcess } from "../../../src/cli/exec.ts";
+import { policyAnswer } from "./fake-policy.ts";
 
 interface Queue {
   readonly queue_name: string;
@@ -28,6 +30,8 @@ export interface DbState {
   readonly triggers: readonly string[];
   readonly fingerprint: Readonly<Record<string, string>>;
   readonly migrations: number;
+  /** The recorded database policy; none when unset. */
+  readonly policy?: FakePolicyRow;
 }
 
 const queue = (name: string, unlogged = false): Queue => ({
@@ -85,6 +89,15 @@ const SEEDED: DbState = {
 };
 
 function answer(state: DbState, text: string): unknown[] {
+  const policy = policyAnswer(
+    text,
+    state.policy === undefined ? {} : { row: state.policy },
+  );
+
+  if (policy !== undefined) {
+    return [...policy];
+  }
+
   if (text.includes("query_to_xml")) {
     return Object.entries(state.signatures).map(([key, sig]) => {
       const [schema, name] = key.split(".");

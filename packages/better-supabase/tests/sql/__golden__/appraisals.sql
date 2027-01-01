@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:72deb503f61fed75c6733ffeed30c5dfed1e3ebcc48fe09c9a56b22b4fc59e3e
+-- @bsb-hash sha256:0cc522d09b9fd1edacbff2fe9c5399afa6ebeed4f7d1c7ddf759360861703359
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1399,6 +1399,19 @@ create trigger bsb_updated_at before update on "better_supabase"."appraisals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What appraisals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_appraisals"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"appraisals","level":4,"operations":{"read":"appraisals.read","review":"appraisals.review","manage":"appraisals.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_appraisals"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_appraisals"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block-data appraisals
@@ -1416,7 +1429,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:bab18638d8891f38deb740665d81e65d471dd4b61ea8f2d7e6a6eb3dfe98e505
+-- @bsb-hash sha256:08356dbd5c000e95becab5346db6a6ed78d1f0391d49f8dddf042f9a1c61fdb2
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2983,6 +2996,27 @@ create trigger bsb_updated_at before update on "better_supabase"."appraisals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What appraisals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_appraisals"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"appraisals","level":4,"operations":{"read":"appraisals.read","review":"appraisals.review","manage":"appraisals.manage"},"tables":[
+  {"name":"better_supabase.appraisal_cycles","table":"\"better_supabase\".\"appraisal_cycles\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.appraisals","table":"\"better_supabase\".\"appraisals\"","user":"appraisee_id","tenant":"tenant_id"},
+  {"name":"better_supabase.appraisal_reviews","table":"\"better_supabase\".\"appraisal_reviews\"","user":"reviewer_id","tenant":"tenant_id"},
+  {"name":"better_supabase.appraisal_calibrations","table":"\"better_supabase\".\"appraisal_calibrations\"","user":"calibrated_by","tenant":"tenant_id"},
+  {"name":"better_supabase.appraisal_competencies","table":"\"better_supabase\".\"appraisal_competencies\"","tenant":"tenant_id"},
+  {"name":"better_supabase.appraisal_review_ratings","table":"\"better_supabase\".\"appraisal_review_ratings\"","tenant":"tenant_id"},
+  {"name":"better_supabase.appraisal_goals","table":"\"better_supabase\".\"appraisal_goals\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_appraisals"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_appraisals"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.appraisals deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"appraisal","event_prefix":"appraisal"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.appraisal_cycles deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"appraisal_cycle","event_prefix":"appraisal_cycle"}');
@@ -3009,7 +3043,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:ff9bba924140ee5f16a0d814c8a9575dd057355f1f4a47c79b80344e6afed129
+-- @bsb-hash sha256:d59739a315ce34a9f20fbcbf06acdd0219f4068aab62faec9bda19c665822a6a
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4412,6 +4446,19 @@ create trigger bsb_updated_at before update on "app_private"."appraisals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What appraisals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_appraisals"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"appraisals","level":4,"operations":{"read":"appraisals.read","review":"appraisals.review","manage":"appraisals.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_appraisals"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_appraisals"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block-data appraisals
@@ -4429,7 +4476,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:89cac519db994878327700210e1189519f2877f536a80b1995c87617018488e7
+-- @bsb-hash sha256:2caa356d890a4ed99117b86d01bb0f92fa52820dfd3cab2d3b2af0658c7fee64
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5827,6 +5874,19 @@ create trigger bsb_updated_at before update on "better_supabase"."appraisals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What appraisals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_appraisals"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"appraisals","level":4,"operations":{"read":"appraisals.read","review":"appraisals.review","manage":"appraisals.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_appraisals"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_appraisals"() to service_role;
+
 -- blocks.appraisals.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5969,7 +6029,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:f8c95254a6d26834c0f5dd32c608a3bdc8fe2e6e1a387e72f45b9d2b6c111e97
+-- @bsb-hash sha256:57a7a4e8ab8c50bcf0f9bafe68bdaeed39f8cc19b0218ae571f3ea2da4b1f8cd
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7332,6 +7392,19 @@ create trigger bsb_updated_at before update on "better_supabase"."appraisals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What appraisals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_appraisals"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"appraisals","level":4,"operations":{"read":"appraisals.read","review":"appraisals.review","manage":"appraisals.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_appraisals"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_appraisals"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block-data appraisals
@@ -7349,7 +7422,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:1ec623a8c5c216a77a2952e09be5a0c9984ffa2737aa44cf057b103446a28360
+-- @bsb-hash sha256:f149171dadf2b24361c99006413e98e12fe594b0719014fc71df7dc0ea1cf919
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8746,6 +8819,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_goals" as 
 create trigger bsb_updated_at before update on "better_supabase"."appraisals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What appraisals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_appraisals"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"appraisals","level":4,"operations":{"read":"appraisals.read","review":"appraisals.review","manage":"appraisals.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_appraisals"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_appraisals"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals

@@ -1,6 +1,6 @@
 -- better-supabase module: reactions
 -- @bsb-block reactions@3 managed
--- @bsb-hash sha256:ca03f3a1f929fabf143b48d293489a1e2b0b3599ddb3af20ba4a3eef11534651
+-- @bsb-hash sha256:6d62d5ccd786c5698e3abfa59d2fe4415716bfb411d62e73b6e6283defa3be45
 -- Emoji reactions and up or down votes on any subject and on messages, with per-tenant custom emoji, counts and a vote score per subject under the subject's own read rules and a realtime topic per tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1048,6 +1048,27 @@ create trigger bsb_updated_at
   before update on "better_supabase"."reaction_scores"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What reactions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_reactions"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"reactions","level":3,"operations":{"read":"reactions.read","create":"reactions.create","manage":"reactions.manage"},"tables":[
+  {"name":"better_supabase.reactions","table":"\"better_supabase\".\"reactions\"","user":"user_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.reaction_scores","table":"\"better_supabase\".\"reaction_scores\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.custom_emoji","table":"\"better_supabase\".\"custom_emoji\"","user":"created_by","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_reactions"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_reactions"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

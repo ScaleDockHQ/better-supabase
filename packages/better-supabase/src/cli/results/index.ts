@@ -1,9 +1,11 @@
 import type * as v from "valibot";
 
 import * as catalog from "./catalog.ts";
+import * as contract from "./contract.ts";
 import * as database from "./database.ts";
 import * as generate from "./generate.ts";
 import * as local from "./local.ts";
+import * as policy from "./policy.ts";
 import * as setup from "./setup.ts";
 import { fileChange } from "./shared.ts";
 
@@ -33,6 +35,13 @@ export const COMMAND_DATA: Readonly<Record<string, v.GenericSchema>> = {
   "migrate schema-first": setup.migrateSchemaFirst,
   gen: generate.gen,
   "gen api": generate.genApi,
+  "contract emit": generate.gen,
+  "contract show": contract.show,
+  "contract diff": contract.diff,
+  "contract verify": contract.verify,
+  "contract sign": contract.sign,
+  "contract stamp": contract.stamp,
+  "contract pending": contract.pending,
   doctor: generate.doctor,
   codes: catalog.codes,
   "db query": database.dbQuery,
@@ -40,6 +49,8 @@ export const COMMAND_DATA: Readonly<Record<string, v.GenericSchema>> = {
   "db seed": database.dbSeed,
   "db backfill": database.dbBackfill,
   "db verify": database.dbVerify,
+  "db policy show": policy.show,
+  "db policy set": policy.set,
   "db partition": database.dbPartition,
   "db rows": database.dbRows,
   "db squash": database.dbSquash,

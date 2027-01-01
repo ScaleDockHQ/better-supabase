@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:e97ca94da05d3982621452852c5ba6017363c3ffaea5830799ba6fb71aacd0b6
+-- @bsb-hash sha256:5c441b2e21ae26277f431f14430b82daef288109c94d8dcfa7c92f1e28e63814
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2050,6 +2050,19 @@ create trigger bsb_updated_at before update on "better_supabase"."commission_pay
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What commissions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_commissions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"commissions","level":4,"operations":{"read":"commissions.read","write":"commissions.write","manage":"commissions.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_commissions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_commissions"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block-data commissions
@@ -2067,7 +2080,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:7c7cc5ade1b24361d8977e19f3db7a0f976e7bb16c02278be2034805d37b342d
+-- @bsb-hash sha256:2c2874ea126732aa4a50f7b6480cbc68affcb57eeb3565e3a84d50e880270698
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4181,6 +4194,28 @@ create trigger bsb_updated_at before update on "better_supabase"."commission_pay
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What commissions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_commissions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"commissions","level":4,"operations":{"read":"commissions.read","write":"commissions.write","manage":"commissions.manage"},"tables":[
+  {"name":"better_supabase.commission_plans","table":"\"better_supabase\".\"commission_plans\"","tenant":"tenant_id"},
+  {"name":"better_supabase.commission_plan_versions","table":"\"better_supabase\".\"commission_plan_versions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.commission_payout_plans","table":"\"better_supabase\".\"commission_payout_plans\"","tenant":"tenant_id"},
+  {"name":"better_supabase.commission_payout_assignments","table":"\"better_supabase\".\"commission_payout_assignments\"","user":"seller_id","tenant":"tenant_id"},
+  {"name":"better_supabase.commission_clawbacks","table":"\"better_supabase\".\"commission_clawbacks\"","user":"seller_id","tenant":"tenant_id"},
+  {"name":"better_supabase.commission_assignments","table":"\"better_supabase\".\"commission_assignments\"","user":"seller_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.commissions","table":"\"better_supabase\".\"commissions\"","user":"seller_id","tenant":"tenant_id"},
+  {"name":"better_supabase.commission_statements","table":"\"better_supabase\".\"commission_statements\"","user":"seller_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_commissions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_commissions"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.commission_plans deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"commission_plan","event_prefix":"commission_plan","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.commission_assignments deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"commission_assignment","event_prefix":"commission_assignment"}');
@@ -4204,7 +4239,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:2b0d6dee157f349b0cb872dcce0af024d9fe28e9cd5c3d7a3d1500f21b840213
+-- @bsb-hash sha256:9d82d64a9b4f6f747779293eb3bfc73e01f08183b1d48d4fcdb29f185e5731bd
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6257,6 +6292,19 @@ create trigger bsb_updated_at before update on "app_private"."commission_payout_
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What commissions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_commissions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"commissions","level":4,"operations":{"read":"commissions.read","write":"commissions.write","manage":"commissions.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_commissions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_commissions"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block-data commissions
@@ -6274,7 +6322,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:fcd1346620bdbf7f55e5aac2224da98397be01fbf2e9d4667d91d660a86bebe6
+-- @bsb-hash sha256:ea170e50f5e437be22099b892e23b23155ec97232a9cb805c0451d4faf1de6ad
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8323,6 +8371,19 @@ create trigger bsb_updated_at before update on "better_supabase"."commission_pay
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What commissions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_commissions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"commissions","level":4,"operations":{"read":"commissions.read","write":"commissions.write","manage":"commissions.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_commissions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_commissions"() to service_role;
+
 -- blocks.commissions.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -8598,7 +8659,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:01d9380394c3cf52483d8aa6b8bc973e7670d15f4d2739639ee1070e0db22124
+-- @bsb-hash sha256:0f77f99ac83494d585982d2afab805c376a3d29971a757f5a097cfe5ae66b3c3
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10616,6 +10677,19 @@ create trigger bsb_updated_at before update on "better_supabase"."commission_pay
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What commissions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_commissions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"commissions","level":4,"operations":{"read":"commissions.read","write":"commissions.write","manage":"commissions.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_commissions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_commissions"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block-data commissions
@@ -10633,7 +10707,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:16191d136982be2e33cd2e1ff153516ede4057c6ab3a51db20f379b697a07a19
+-- @bsb-hash sha256:d354e9af0c9145c3bfd36b343526da7eba3fa275265dc84f4323fd7d6710df45
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12681,6 +12755,19 @@ create trigger bsb_updated_at before update on "better_supabase"."commission_pla
 create trigger bsb_updated_at before update on "better_supabase"."commission_payout_plans"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What commissions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_commissions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"commissions","level":4,"operations":{"read":"commissions.read","write":"commissions.write","manage":"commissions.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_commissions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_commissions"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions

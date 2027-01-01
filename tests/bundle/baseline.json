@@ -234,7 +234,7 @@
   "./cache-postgres/astro": 12582,
   "./chat-sdk": 59799,
   "./claims": 20361,
-  "./cli": 1114011,
+  "./cli": 1177766,
   "./client": 100679,
   "./client/native": 110375,
   "./commerce": 48712,
@@ -345,5 +345,5 @@
   "./workflow-sdk/world": 94824,
   "./yjs": 40125,
   "better-supabase CLI (startup)": 37603,
-  "content mapper (startup)": 253378
+  "content mapper (startup)": 266133
 }

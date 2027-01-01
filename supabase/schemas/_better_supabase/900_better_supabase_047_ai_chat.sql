@@ -1,6 +1,6 @@
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@12 managed
--- @bsb-hash sha256:12110983683dcc704fdfeae78e4944e99e85e9dff40a78dca61da0645325389f
+-- @bsb-hash sha256:bc9022f7314f57cb0b328d2b0c9bc10e811efb8e1985f213afbaa4be5d1971ab
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5506,6 +5506,42 @@ create trigger bsb_updated_at
   before update on "better_supabase"."ai_harness_sessions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What ai-chat declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_ai_chat"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"ai-chat","level":3,"operations":{"read":"ai_chat.read","create":"ai_chat.create","share":"ai_chat.share","moderate":"ai_chat.moderate","manage":"ai_chat.manage"},"tables":[
+  {"name":"better_supabase.ai_projects","table":"\"better_supabase\".\"ai_projects\"","user":"owner_id","tenant":"tenant_id"},
+  {"name":"better_supabase.ai_chats","table":"\"better_supabase\".\"ai_chats\"","user":"owner_id","tenant":"tenant_id","omit":["search_tsv"],"record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.ai_chat_participants","table":"\"better_supabase\".\"ai_chat_participants\"","user":"user_id"},
+  {"name":"better_supabase.ai_chat_links","table":"\"better_supabase\".\"ai_chat_links\"","user":"created_by","omit":["salt"]},
+  {"name":"better_supabase.ai_messages","table":"\"better_supabase\".\"ai_messages\"","user":"owner_id","omit":["search_tsv"]},
+  {"name":"better_supabase.ai_runs","table":"\"better_supabase\".\"ai_runs\"","user":"owner_id","tenant":"tenant_id"},
+  {"name":"better_supabase.ai_tool_approvals","table":"\"better_supabase\".\"ai_tool_approvals\"","user":"owner_id","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.ai_tool_policies","table":"\"better_supabase\".\"ai_tool_policies\"","tenant":"tenant_id"},
+  {"name":"better_supabase.ai_pending_inputs","table":"\"better_supabase\".\"ai_pending_inputs\"","user":"owner_id"},
+  {"name":"better_supabase.ai_message_feedback","table":"\"better_supabase\".\"ai_message_feedback\"","user":"user_id"},
+  {"name":"better_supabase.ai_notice_receipts","table":"\"better_supabase\".\"ai_notice_receipts\"","user":"user_id"},
+  {"name":"better_supabase.ai_chat_shares","table":"\"better_supabase\".\"ai_chat_shares\"","user":"created_by","omit":["token_hash"]},
+  {"name":"better_supabase.ai_moderation_events","table":"\"better_supabase\".\"ai_moderation_events\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.ai_run_steps","table":"\"better_supabase\".\"ai_run_steps\"","user":"owner_id"},
+  {"name":"better_supabase.ai_run_events","table":"\"better_supabase\".\"ai_run_events\"","user":"owner_id","tenant":"tenant_id"},
+  {"name":"better_supabase.ai_run_handoffs","table":"\"better_supabase\".\"ai_run_handoffs\"","user":"owner_id","tenant":"tenant_id"},
+  {"name":"better_supabase.ai_sandboxes","table":"\"better_supabase\".\"ai_sandboxes\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.ai_harness_sessions","table":"\"better_supabase\".\"ai_harness_sessions\"","user":"owner_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_ai_chat"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_ai_chat"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

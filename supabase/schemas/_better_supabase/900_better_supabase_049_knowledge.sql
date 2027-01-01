@@ -1,6 +1,6 @@
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@11 managed
--- @bsb-hash sha256:533dfd2b49a422638a1e9b11c202f80966111c36d45f2134d5027fb1cec19b69
+-- @bsb-hash sha256:092a33a5ecb5de8a72b2498155019f1a25881be4c90b41f52008f42c699b85d2
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2608,6 +2608,29 @@ create trigger bsb_updated_at
   before update on "better_supabase"."knowledge_collections"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What knowledge declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_knowledge"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"knowledge","level":3,"operations":{"read":"knowledge.read","write":"knowledge.write","manage":"knowledge.manage"},"tables":[
+  {"name":"better_supabase.knowledge_documents","table":"\"better_supabase\".\"knowledge_documents\"","user":"owner_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.knowledge_document_reviews","table":"\"better_supabase\".\"knowledge_document_reviews\"","tenant":"tenant_id"},
+  {"name":"better_supabase.knowledge_feedback","table":"\"better_supabase\".\"knowledge_feedback\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.knowledge_collections","table":"\"better_supabase\".\"knowledge_collections\"","tenant":"tenant_id"},
+  {"name":"better_supabase.knowledge_collection_grants","table":"\"better_supabase\".\"knowledge_collection_grants\"","user":"user_id","tenant":"tenant_id","restore":false}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_knowledge"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_knowledge"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

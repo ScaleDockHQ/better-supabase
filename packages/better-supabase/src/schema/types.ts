@@ -1,5 +1,6 @@
 import type { AnyPlugin } from "../core/plugin.ts";
 import type { BucketLifecycle } from "../storage/versioning.ts";
+import type { ContractIdentity } from "./contract.ts";
 
 export type Casing = "snake" | "camel";
 
@@ -219,6 +220,8 @@ export interface ResultColumn {
 
 export interface SchemaMeta {
   readonly version: 1;
+  /** The contract this schema was built from (`contractSchema`). */
+  readonly contract?: ContractIdentity;
   readonly casing: Casing;
   readonly tables: Readonly<Record<string, TableMeta>>;
   /**
@@ -231,13 +234,13 @@ export interface SchemaMeta {
   readonly enums: Readonly<Record<string, readonly string[]>>;
   readonly functions: Readonly<Record<string, FunctionMeta>>;
   /**
-   * Loads `functions` on the first `rpc` call. The generated server schema sets
-   * it so `generated.functions.js` stays out of startup.
+   * Loads `functions` on the first `rpc` call, for a schema that keeps them out
+   * of startup.
    */
   readonly getFunctions?: () => Promise<Readonly<Record<string, FunctionMeta>>>;
   /**
-   * Loads one table the first time a repository method runs. The generated
-   * server schema sets it when `gen.serverTables` is `lazy`.
+   * Loads one table the first time a repository method runs, for a schema that
+   * keeps its tables out of startup.
    */
   readonly tableGetters?: Readonly<
     Record<string, () => Promise<TableMeta & { readonly key: string }>>

@@ -9,6 +9,7 @@
       "column",
       "compilePostgrest",
       "consoleLogger",
+      "contractSchema",
       "createErrorMessages",
       "createSupabase",
       "dbError",
@@ -135,6 +136,8 @@
       "Compiler",
       "ConflictTarget",
       "ConnectOptions",
+      "Contract",
+      "ContractIdentity",
       "CursorPage",
       "CursorPageParams",
       "Db",
@@ -622,6 +625,7 @@
   },
   "./create": {
     "values": [
+      "accessWidening",
       "addTable",
       "APP_MODULE",
       "appTableId",
@@ -12317,6 +12321,7 @@
       "contractSignature",
       "createsTable",
       "customContracts",
+      "DATABASE_POLICY_TRIGGERS",
       "dataExportPlan",
       "declareRead",
       "DEFAULT_ROLES",

@@ -1,6 +1,6 @@
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
--- @bsb-hash sha256:c100bade67b41fd24c55e39bbb294f0af53508fa2a7d46e673c5a1c3637aa40b
+-- @bsb-hash sha256:f38eebbd108d48174f0d48c5424ee6b853eba4e0b940513a2a32308d80a81a08
 -- Conversations and messages shared by channels, record discussions and the inbox: channels, direct and group messages, one conversation per record, members with read markers and notification levels, threads, mentions, edits with history, pins, resolved threads, scheduled sends, files and reactions. Members, the tenant or the record's readers read a conversation; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2827,6 +2827,31 @@ create trigger bsb_updated_at
   before update on "better_supabase"."thread_summaries"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What messaging declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_messaging"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"messaging","level":4,"operations":{"read":"comments.read","send":"comments.create","moderate":"comments.moderate"},"tables":[
+  {"name":"better_supabase.conversations","table":"\"better_supabase\".\"conversations\"","user":"created_by","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.conversation_members","table":"\"better_supabase\".\"conversation_members\"","user":"user_id","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.messages","table":"\"better_supabase\".\"messages\"","user":"author_id","tenant":"tenant_id"},
+  {"name":"better_supabase.message_edits","table":"\"better_supabase\".\"message_edits\"","user":"edited_by","tenant":"tenant_id"},
+  {"name":"better_supabase.thread_reads","table":"\"better_supabase\".\"thread_reads\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.message_record_mentions","table":"\"better_supabase\".\"message_record_mentions\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.thread_summaries","table":"\"better_supabase\".\"thread_summaries\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_messaging"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_messaging"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

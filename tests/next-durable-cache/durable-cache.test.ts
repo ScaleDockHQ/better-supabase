@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 const ROOT = resolve(import.meta.dirname, "../..");
 const APP = join(ROOT, "apps/examples/nextjs");
 const NEXT = join(APP, ".next");
-const META = join(APP, "src/lib/supabase/generated.meta.js");
+const META = join(APP, "src/lib/supabase/contract.json");
 const LIBRARY = join(ROOT, "packages/better-supabase/dist/next/index.js");
 const RESULTS = resolve(import.meta.dirname, "results.json");
 const ENV_FILE = join(ROOT, ".env.development.local");
