@@ -10,11 +10,11 @@ catalog:
   # The AI SDK set shares one @ai-sdk/provider-utils, so ai, mcp, react,
   # sandbox-vercel and workflow move together.
   "@ai-sdk/anthropic": 4.0.129
-  "@ai-sdk/harness": 2.0.15
+  "@ai-sdk/harness": 2.0.17
   "@ai-sdk/mcp": 2.0.122
-  "@ai-sdk/react": 4.0.217
-  "@ai-sdk/sandbox-vercel": 1.0.227
-  "@ai-sdk/workflow": 2.0.143
+  "@ai-sdk/react": 4.0.219
+  "@ai-sdk/sandbox-vercel": 1.0.229
+  "@ai-sdk/workflow": 2.0.145
   # Released 2026-10-15, past minimumReleaseAge; the example runs axe over its declared pages.
   "@axe-core/playwright": 4.14.1
   # The library's unit tests compile the hooks with the React Compiler; 7.x is
@@ -27,7 +27,7 @@ catalog:
   "@changesets/config": 4.1.0
   "@changesets/pre": 3.0.1
   "@changesets/read": 1.1.0
-  "@clack/prompts": 1.9.0
+  "@clack/prompts": 1.9.1
   "@commitlint/cli": 21.3.0
   "@commitlint/config-conventional": 21.3.0
   "@commitlint/types": 21.3.0
@@ -56,31 +56,31 @@ catalog:
   "@powersync/common": 2.5.1
   "@powersync/react-native": 2.4.4
   "@react-native-async-storage/async-storage": 3.2.1
-  "@react-native-community/netinfo": 12.1.2
+  "@react-native-community/netinfo": 12.1.6
   "@react-native/metro-config": 0.88.2
   "@shopify/flash-list": 2.3.3
-  "@solidjs/start": 2.2.5
-  "@streamdown/code": 2.0.1
+  "@solidjs/start": 2.2.6
+  "@streamdown/code": 2.0.2
   "@supabase-labs/middleware-openfeature": 0.2.0
-  "@supabase/config": 2.0.0
+  "@supabase/config": 2.1.1
   "@supabase/lite": 0.11.0
-  "@supabase/mcp-server-supabase": 0.22.0
+  "@supabase/mcp-server-supabase": 0.23.0
   "@supabase/middleware": 1.0.0
   "@supabase/postgrest-typegen": 0.11.0
   "@supabase/server": 1.10.0
   "@supabase/ssr": 0.12.7
-  "@supabase/supabase-js": 2.120.1
-  "@sveltejs/kit": 3.5.3
+  "@supabase/supabase-js": 2.121.0
+  "@sveltejs/kit": 3.7.0
   "@t3-oss/env-core": 0.13.11
   "@t3-oss/env-nextjs": 0.13.11
   "@tailwindcss/postcss": 4.3.5
-  "@tanstack/query-async-storage-persister": 5.108.9
-  "@tanstack/query-core": 5.108.9
-  "@tanstack/react-query": 5.108.9
+  "@tanstack/query-async-storage-persister": 5.109.0
+  "@tanstack/query-core": 5.109.0
+  "@tanstack/react-query": 5.109.0
   "@tanstack/react-query-persist-client": 5.108.9
-  "@tanstack/react-start": 1.170.1
-  "@tanstack/react-table": 9.3.1
-  "@tanstack/react-virtual": 3.15.4
+  "@tanstack/react-start": 1.170.3
+  "@tanstack/react-table": 9.3.8
+  "@tanstack/react-virtual": 3.15.5
   "@types/babel__core": 7.20.5
   "@types/express": 5.0.6
   "@types/koa": 3.0.6
@@ -92,19 +92,19 @@ catalog:
   "@valibot/to-json-schema": 1.8.1
   "@vercel/analytics": 2.0.1
   "@vercel/blob": 2.9.0
-  "@vercel/connect": 3.0.5
-  "@vercel/detect-agent": 2.0.0
+  "@vercel/connect": 3.0.9
+  "@vercel/detect-agent": 2.0.2
   "@vercel/firewall": 2.0.2
   # @workflow/core depends on ^3.11.1.
   "@vercel/functions": 4.0.5
-  "@vercel/kms": 1.0.5
+  "@vercel/kms": 1.0.9
   "@vercel/passport": 2.0.0
   "@vercel/queue": 0.12.1
   "@vercel/sandbox": 5.4.1
   "@vercel/schedules": 0.1.0
-  "@vercel/sdk": 1.28.79
+  "@vercel/sdk": 1.28.82
   "@vercel/speed-insights": 2.1.1
-  "@vitejs/plugin-react": 6.3.1
+  "@vitejs/plugin-react": 6.4.0
   # The World's `if not exists` DDL can't alter existing columns, so a
   # world-postgres migration that does needs its own upgrade step in the
   # workflow-sdk SQL module before these move. Move the set together, with
@@ -116,17 +116,17 @@ catalog:
   "@workflow/world-testing": 5.1.18
   "@wrksz/themes": 2.1.2
   "@xyflow/react": 13.1.0
-  ai: 7.1.21
-  ajv: 8.20.0
+  ai: 7.1.23
+  ajv: 8.21.0
   ajv-formats: 3.0.1
-  astro: 7.5.2
+  astro: 7.5.5
   babel-plugin-react-compiler: 1.0.0
   "@vitest/coverage-v8": 5.1.2
   better-result: 3.0.1
-  botid: 1.5.16
+  botid: 1.5.17
   # 4.0 is the `latest` dist-tag; it makes jiti optional, so .ts configs load
   # through Node's type stripping (docs/decisions/0003-cli-package.md).
-  c12: 4.0.0-rc.4
+  c12: 4.0.0-rc.5
   "@chat-adapter/catalog": 4.49.0
   "@chat-adapter/state-pg": 4.49.0
   "@chat-adapter/tests": 4.49.0
@@ -138,23 +138,23 @@ catalog:
   # The version c12 resolves, so the CLI bundle holds one copy.
   confbox: 0.3.2
   date-fns: 4.4.0
-  diff: 9.0.0
+  diff: 10.0.1
   dotenv-cli: 11.1.0
   # @supabase/config 0.15 and earlier fail to load on effect 4.0.7 and 4.1
   # (Schema.optionalKey with index signatures); 1.x loads, so it moves with
   # @effect/platform-node.
-  effect: 4.2.1
+  effect: 4.2.2
   elysia: 1.4.34
   # Bundles its own Workflow core and world, so it moves with the World set
   # (tests/eve/eve.test.ts checks its spec against the World's). It peers on
   # ai ^7.1.20. 1.30.0 (2026-12-28 16:02 UTC) was under minimumReleaseAge when
   # this was set, so the pin is the release before it.
   eve: 1.29.0
-  expo: 58.1.4
+  expo: 58.1.5
   expo-constants: 58.0.16
-  expo-linking: 58.0.17
+  expo-linking: 58.0.18
   expo-notifications: 58.1.12
-  expo-router: 58.1.1
+  expo-router: 58.1.2
   expo-secure-store: 58.0.4
   # Moves with expo-router: 58.x depends on expo-server 58, and a second copy
   # breaks the example's loader types.
@@ -166,8 +166,8 @@ catalog:
   fastify: 5.12.10
   flags: 4.7.0
   fumadocs-core: 17.0.2
-  fumadocs-mdx: 16.1.6
-  fumadocs-typescript: 6.0.1
+  fumadocs-mdx: 16.1.7
+  fumadocs-typescript: 6.0.2
   # Base UI build of fumadocs-ui, kept on the fumadocs-core version.
   fumadocs-ui: npm:@fumadocs/base-ui@17.0.2
   h3: 2.1.2
@@ -178,25 +178,25 @@ catalog:
   input-otp: 1.5.0
   jsonc-parser: 3.3.1
   jsonpath-rfc9535: 1.3.0
-  knip: 6.57.0
+  knip: 6.59.0
   koa: 3.3.1
   lefthook: 2.3.3
-  lucide-react: 1.94.0
-  magic-string: 1.5.1
+  lucide-react: 1.96.0
+  magic-string: 1.5.4
   next: 16.5.3
-  next-intl: 4.17.4
+  next-intl: 4.17.5
   next-themes: 0.4.6
   nuqs: 2.10.3
   nuxt: 4.7.1
   oxfmt: 0.83.0
   oxc-walker: 1.1.1
   "@shadcn/lint": 0.2.5
-  eslint-plugin-turbo: 2.11.17
+  eslint-plugin-turbo: 2.11.18
   oxlint-plugin-react-doctor: 0.9.23
-  oxlint: 1.98.0
+  oxlint: 1.100.0
   oxlint-tsgolint: 7.1.2000
   react-router: 8.5.5
-  ultracite: 8.4.0
+  ultracite: 8.4.2
   pg: 8.23.1
   portless: 0.19.0
   postcss: 8.5.35
@@ -210,43 +210,43 @@ catalog:
   unpdf: 2.2.3
   mammoth: 1.13.1
   yjs: 13.6.33
-  fast-xml-parser: 5.12.1
+  fast-xml-parser: 5.12.2
   react-dom: 19.3.1
   # The versions in expo@58 bundledNativeModules.json; Expo SDK 58 supports
   # React Native 0.88 only.
   react-native: 0.88.2
   react-native-safe-area-context: 5.11.1
   react-native-screens: 4.31.0
-  react-native-web: 0.21.4
-  rolldown: 1.5.1
+  react-native-web: 0.22.0
+  rolldown: 1.6.0
   server-only: 0.0.1
   shadcn: 4.24.1
-  shiki: 4.6.1
-  simple-icons: 16.41.0
+  shiki: 4.8.3
+  simple-icons: 16.42.0
   smol-toml: 1.9.1
   solid-js: 1.9.19
   sonner: 2.0.8
   # Lints new migrations in database.yml (`pnpm exec squawk`, .squawk.toml).
-  squawk-cli: 2.75.0
-  streamdown: 2.8.3
+  squawk-cli: 2.77.0
+  streamdown: 2.8.4
   stripe: 23.4.0
   # debug's optional peer. Pinned to the copy the examples resolve, so
   # better-supabase and the Next.js examples share one next instance.
   supports-color: 11.0.0
   # CI runs this copy (`pnpm exec supabase`). It is also the Supabase CLI floor
   # (docs/decisions/1291).
-  supabase: 3.7.0
-  svelte: 5.62.0
+  supabase: 3.8.0
+  svelte: 5.63.1
   tailwind-merge: 3.7.3
   tailwindcss: 4.3.5
   temporal-polyfill: 1.0.9
   tinyexec: 1.6.0
-  tsdown: 0.23.11
-  turbo: 2.11.17
+  tsdown: 0.23.13
+  turbo: 2.11.18
   tw-animate-css: 1.5.0
   typescript: 7.1.2
   valibot: 1.6.0
-  vite: 8.4.4
+  vite: 8.4.6
   vitest: 5.1.2
   vue: 3.5.48
   # Moves with the World set above: core 5.13.1 goes with world 5.5.2.
@@ -259,7 +259,7 @@ catalog:
   cmdk: 1.1.1
   cn: 0.5.2
   react-day-picker: 10.0.3
-  react-resizable-panels: 4.27.5
+  react-resizable-panels: 4.28.2
   recharts: 3.11.3
   # Only the core package's zod generator fixture imports Zod, and `ai` needs it
   # as a peer (docs/decisions/0002). Lint rejects `zod` imports everywhere else.
@@ -285,10 +285,10 @@ catalogs:
     "@supabase/pg-parser": 0.1.7
     "@supabase/pg-topo": 1.0.0-alpha.10
     # The floor of the @supabase/supabase-js peer, which pins postgrest-js exactly.
-    "@supabase/postgrest-js": "^2.120.1"
+    "@supabase/postgrest-js": "^2.121.0"
     "@supabase/server": "^1.10.0"
     "@supabase/ssr": "^0.12.7"
-    oxc-parser: 0.163.0
+    oxc-parser: 0.165.1
   # Ranges the published packages declare as peers, so consumers pick the
   # version. They are deliberately not exact pins. Each floor is the newest
   # release that was older than minimumReleaseAge when it was set, which is the
