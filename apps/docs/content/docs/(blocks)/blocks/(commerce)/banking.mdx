@@ -78,7 +78,11 @@ then by name, and `accountPage({ sort: "position" })` pages in that order.
 `ParsedBankStatement`s, one per statement in the file. `parseMt940` has no
 dependency. `parseCamt053` reads camt.053.001.02 to .001.08 and loads
 [`fast-xml-parser`](/docs/getting-started/peers) on first use, so install it
-when you import camt.053 files.
+when you import camt.053 files. A bundler such as the one in Next.js leaves
+that package out of a server build, because it is loaded at run time. Import it
+yourself and pass it: `parseCamt053(xml, { xmlParser })`, with
+`import * as xmlParser from "fast-xml-parser"`. `parseBankStatementFile` and
+`syncDelivery` take the same `xmlParser`.
 
 ```ts
 const account = await db.banking

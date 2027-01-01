@@ -1,4 +1,6 @@
+import type { XmlParserModule } from "../../core/xml.ts";
 import type { BankDeliverySync, BankStatementImport } from "./banking.ts";
+import type { BankStatementParseOptions } from "./camt053.ts";
 import type {
   BankDate,
   BankStatementInput,
@@ -93,16 +95,17 @@ export function sniffBankFileFormat(content: string): BankFileFormat {
 /**
  * Reads a delivered file with the parser of its format. Rejects with a
  * `TypeError` for a file it can't read. camt.053 loads `fast-xml-parser` on
- * first use, which is why this is async.
+ * first use unless `options.xmlParser` has it, which is why this is async.
  */
 export async function parseBankStatementFile(
   file: Pick<BankStatementFile, "content" | "format">,
+  options: BankStatementParseOptions = {},
 ): Promise<ParsedBankStatement[]> {
   const format = file.format ?? sniffBankFileFormat(file.content);
 
   switch (format) {
     case "camt053": {
-      return parseCamt053(file.content);
+      return parseCamt053(file.content, options);
     }
 
     case "mt940": {
@@ -139,9 +142,10 @@ export function syncBankDelivery(
     since?: BankDate;
     iban?: string;
     maxPages?: number;
+    xmlParser?: XmlParserModule;
   },
 ): AsyncResult<BankDeliverySync> {
-  const { accountId, delivery, since, iban, maxPages } = input;
+  const { accountId, delivery, since, iban, maxPages, xmlParser } = input;
 
   return AsyncResult.from(async () => {
     const checked = bankFileDeliveryOf(delivery);
@@ -179,7 +183,10 @@ export function syncBankDelivery(
         let statements: ParsedBankStatement[];
 
         try {
-          statements = await parseBankStatementFile(file);
+          statements = await parseBankStatementFile(
+            file,
+            xmlParser === undefined ? {} : { xmlParser },
+          );
         } catch (error) {
           return err(
             dbError(

@@ -32,7 +32,7 @@ select better_supabase.open_fiscal_year('00000000-0000-4000-8000-000000f10001', 
 
 create function pg_temp.bal(identifier text) returns text language sql stable as $$
   select coalesce((select i ->> 'balance' from jsonb_array_elements(better_supabase.open_items_for_party(
-    '00000000-0000-4000-8000-000000f10001', null, '2026-12-31', null)) i where i ->> 'identifier' = $1), '0')
+    '00000000-0000-4000-8000-000000f10001', null, greatest(current_date, date '2026-12-31'), null)) i where i ->> 'identifier' = $1), '0')
 $$;
 create temporary table ids (name text primary key, id uuid) on commit drop;
 grant all on ids to authenticated, service_role;

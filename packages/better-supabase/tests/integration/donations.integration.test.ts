@@ -36,6 +36,7 @@ const layout: BlockSqlLayout = {
 const hint = (result: Result<unknown>): string =>
   result.ok ? "ok" : (result.error.hint ?? result.error.message);
 
+const today = Temporal.Now.plainDateISO();
 const day = (text: string): Temporal.PlainDate => Temporal.PlainDate.from(text);
 
 /** A provider that accepts every charge as processing, numbering payments. */
@@ -112,7 +113,7 @@ describe.skipIf(!live)("donations", () => {
           donor,
           amount: money(25_000n, "EUR"),
           fundId: roof.id,
-          receivedOn: day("2026-03-01"),
+          receivedOn: today,
           method: "bank",
         })
         .orThrow();
@@ -205,7 +206,7 @@ describe.skipIf(!live)("donations", () => {
       );
 
       const summary = await donations
-        .givingSummary({ donor, year: 2026 })
+        .givingSummary({ donor, year: today.year })
         .orThrow();
 
       expect(summary.totals).toEqual([

@@ -1548,7 +1548,7 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_098_invoices.sql",
-      "hash": "sha256:2113e42ee31d41d46b82804eb3478274b0865681f50f044b8b553b1629c3c410",
+      "hash": "sha256:096e170b0b9ada175aac97b75ef7eba7f276663118ba063194ab2265d956ab13",
       "task": "sql"
     },
     {
@@ -2508,12 +2508,12 @@
     },
     {
       "path": "src/lib/supabase/contract.json",
-      "hash": "sha256:0cc7f962ba758f886aa993534851b115d99224670cf9f1fea82ff67244df76e1",
+      "hash": "sha256:a8fa746b8627646d45ea268b62b88316b6ab8182b29771d82d85b393cce749ae",
       "task": "types"
     },
     {
       "path": "src/lib/supabase/contract.objects.json",
-      "hash": "sha256:938bebf87c8a3b9d15a61d2126ed8573b06b0cae9fd40b82e4f2d5b40c4f5ae6",
+      "hash": "sha256:72b0d426ff1941171c7e485c6dbf1c4861efa5d29a61233d93c6eb6ea26fb148",
       "task": "types"
     },
     {

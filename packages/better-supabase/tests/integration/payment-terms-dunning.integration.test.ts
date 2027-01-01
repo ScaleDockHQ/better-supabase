@@ -317,7 +317,7 @@ describe.skipIf(!live)("payment terms, credit blocks and dunning runs", () => {
         { kind: "reminder", level: 1, runId: run!.id },
       ]);
 
-      const [handed] = await invoices
+      const handed = await invoices
         .handOverToCollection({
           invoiceIds: [open[0]!.id],
           agencyPartyId: agency.id,
@@ -325,7 +325,7 @@ describe.skipIf(!live)("payment terms, credit blocks and dunning runs", () => {
         })
         .orThrow();
 
-      expect(handed).toBe(open[0]!.id);
+      expect(handed).toEqual([open[0]!.id]);
       expect(
         hint(
           await invoices.handOverToCollection({
