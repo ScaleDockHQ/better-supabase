@@ -15048,6 +15048,7 @@
       "BankStatementImport",
       "BankStatementImportedEventData",
       "BankStatementInput",
+      "BankStatementParseOptions",
       "BankTransaction",
       "BankTransactionEventData",
       "BankTransactionInput",
@@ -15082,7 +15083,8 @@
       "VatSavingsPlan",
       "VatSavingsPolicy",
       "VatSavingsReceipt",
-      "VatSavingsTarget"
+      "VatSavingsTarget",
+      "XmlParserModule"
     ]
   },
   "./blocks/funding": {

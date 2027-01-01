@@ -35462,6 +35462,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "BankStatementInput"
         },
         {
+          "name": "BankStatementParseOptions"
+        },
+        {
           "name": "BankTransaction"
         },
         {

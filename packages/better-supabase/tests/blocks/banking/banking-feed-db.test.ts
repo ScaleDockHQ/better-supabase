@@ -1,8 +1,6 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import type { CredentialProvider } from "../../../src/credentials/provider.ts";
-import type { PgliteConnection } from "../../../src/lite/runtime.ts";
-import type { SqlClient } from "../../../src/postgres/executor.ts";
 
 import {
   createBanking,
@@ -11,27 +9,11 @@ import {
 } from "../../../src/blocks/banking/index.ts";
 import { sqlTransport } from "../../../src/core/block-transport.ts";
 import { ok, AsyncResult } from "../../../src/core/result.ts";
-import { getLite, migrateLite } from "../../../src/lite/runtime.ts";
-import { renderBlocks } from "../../../src/sql/render.ts";
 import { fakeFetch } from "../../cli/fixtures/fake-fetch.ts";
+import { useLiteBlocks } from "./lite-fixture.ts";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
 const BOOT = { timeout: 120_000 };
-
-const ROLES = `
-do $$
-begin
-  if not exists (select 1 from pg_roles where rolname = 'supabase_auth_admin') then
-    create role supabase_auth_admin;
-  end if;
-end;
-$$;
-`;
-
-const SERVICE = `
-select set_config('request.jwt.claims', '{"role":"service_role"}', false);
-select set_config('request.jwt.claim.role', 'service_role', false);
-`;
 
 const CAMT = `<?xml version="1.0" encoding="UTF-8"?>
 <Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02">
@@ -157,67 +139,7 @@ function credentials(): CredentialProvider & {
 }
 
 describe("bank feed provider and file imports", BOOT, () => {
-  let connection: PgliteConnection | undefined;
-  let sql: SqlClient;
-
-  const query = async <R>(text: string, params?: unknown[]): Promise<R[]> => {
-    // SAFETY: PGlite's query takes parameters; the runtime type leaves them out.
-    const driver = connection?.driver as unknown as {
-      query(text: string, params?: unknown[]): Promise<{ rows: unknown[] }>;
-    };
-
-    // SAFETY: each caller names the row type its statement selects.
-    return (await driver.query(text, params)).rows as R[];
-  };
-
-  beforeAll(async () => {
-    const lite = await getLite();
-
-    if (!lite) {
-      throw new Error("@supabase/lite is a devDependency of these tests");
-    }
-
-    connection = await lite.createPgliteConnection();
-
-    await new lite.App({
-      connection,
-      auth: {
-        enabled: true,
-        jwt_secret: "x".repeat(32),
-        publishable_key: "sb_publishable_test",
-        secret_key: "sb_secret_test",
-      },
-    }).init();
-
-    const files = renderBlocks(["banking", "outbox"]);
-
-    await migrateLite(connection, [
-      ROLES,
-      ...files
-        .filter((file) => file.kind === "schema")
-        .map((file) =>
-          file.contents.replaceAll(
-            /^create extension[^;]*(?:btree_gist|pg_jsonschema|pgmq)[^;]*;$/gimu,
-            "",
-          ),
-        ),
-    ]);
-
-    for (const file of files.filter((each) => each.kind === "data")) {
-      await connection.driver.exec(file.contents);
-    }
-
-    await connection.driver.exec(SERVICE);
-
-    sql = {
-      queryRaw: query,
-      transaction: <T>(fn: (client: SqlClient) => Promise<T>) => fn(sql),
-    };
-  }, 120_000);
-
-  afterAll(async () => {
-    await connection?.close();
-  });
+  const { query, sql } = useLiteBlocks(["banking", "outbox"]);
 
   it("links an account, syncs two pages, takes an overlapping CAMT.053 file once and warns before the consent ends", async () => {
     const clock = { now: new Date("2026-10-04T12:00:00Z") };
