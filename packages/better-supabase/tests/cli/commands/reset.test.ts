@@ -144,7 +144,7 @@ describe("db reset and db template", () => {
 
     const listed = await runTemplateLs(stack.ctx());
 
-    expect(listed.output).toMatch(/^bsb_template_\w+ {2}1 MB {2}2026-/u);
+    expect(listed.output).toMatch(/^bsb_template_\w+ {2}1 MB {2}\d{4}-/u);
 
     cluster.add("bsb_template_c", "c", null);
 

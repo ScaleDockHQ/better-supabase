@@ -89,7 +89,9 @@ export {
   bankRuleInputSchema,
 } from "./schemas.ts";
 
-export { parseCamt053 } from "./camt053.ts";
+export { parseCamt053, type BankStatementParseOptions } from "./camt053.ts";
+
+export type { XmlParserModule } from "../../core/xml.ts";
 
 export { parseMt940 } from "./mt940.ts";
 

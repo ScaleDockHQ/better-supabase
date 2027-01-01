@@ -38,6 +38,7 @@ const layout = (readAll = true): BlockSqlLayout => ({
 const hint = (result: Result<unknown>): string =>
   result.ok ? "ok" : (result.error.hint ?? result.error.message);
 
+const today = Temporal.Now.plainDateISO();
 const day = (text: string): Temporal.PlainDate => Temporal.PlainDate.from(text);
 
 describe.skipIf(!live)("deals", () => {
@@ -257,8 +258,8 @@ describe.skipIf(!live)("deals", () => {
         .forecast({
           organizationId: org,
           period: {
-            since: day("2026-01-01"),
-            until: day("2026-12-31"),
+            since: today.with({ month: 1, day: 1 }),
+            until: today.with({ month: 12, day: 31 }),
             currency: "EUR",
           },
         })

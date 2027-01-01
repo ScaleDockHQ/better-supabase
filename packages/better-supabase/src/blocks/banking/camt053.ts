@@ -1,4 +1,5 @@
 import type { Money } from "../../commerce/money.ts";
+import type { XmlParserModule } from "../../core/xml.ts";
 import type {
   ParsedBankAccount,
   ParsedBankStatement,
@@ -6,19 +7,9 @@ import type {
 } from "./statement.ts";
 
 import { negateMoney, parseMoney } from "../../commerce/money.ts";
-import { getXmlParser } from "../../core/xml.ts";
+import { parseXml } from "../../core/xml.ts";
 
 const NAMESPACE = /urn:iso:std:iso:20022:tech:xsd:camt\.053\.001\.(\d{2})/;
-
-const REPEATED = new Set([
-  "Stmt",
-  "Bal",
-  "Ntry",
-  "NtryDtls",
-  "TxDtls",
-  "Ustrd",
-  "Strd",
-]);
 
 const OPENING = new Set(["OPBD", "PRCD"]);
 const CLOSING = new Set(["CLBD"]);
@@ -66,7 +57,7 @@ function amountOf(
   reversal = false,
 ): Money {
   const value = text(amount);
-  const currency = isNode(amount) ? text(amount["@_Ccy"]) : undefined;
+  const currency = isNode(amount) ? text(amount["@Ccy"]) : undefined;
 
   if (value === undefined || currency === undefined) {
     throw new TypeError("A CAMT.053 amount has a value and a Ccy attribute");
@@ -199,7 +190,7 @@ function statementOf(statement: unknown): ParsedBankStatement {
   const currency =
     text(at(account, "Ccy")) ??
     (isNode(at(closing ?? opening, "Amt"))
-      ? text(at(closing ?? opening, "Amt", "@_Ccy"))
+      ? text(at(closing ?? opening, "Amt", "@Ccy"))
       : undefined);
 
   if (currency === undefined) {
@@ -244,16 +235,27 @@ function statementOf(statement: unknown): ParsedBankStatement {
   };
 }
 
+/** Options of the bank statement parsers. */
+export interface BankStatementParseOptions {
+  /**
+   * The `fast-xml-parser` module, for a bundled app: a bundler doesn't include
+   * an optional peer that is loaded at run time.
+   */
+  readonly xmlParser?: XmlParserModule;
+}
+
 /**
  * Reads an ISO 20022 bank-to-customer statement (camt.053.001.02 to .001.08):
  * one statement per `Stmt`, with the opening and closing booked balances and
  * the booked entries, signed by `CdtDbtInd`. A batch entry with an amount per
  * transaction splits into its transactions. Loads the `fast-xml-parser`
- * optional peer on first use; throws a `TypeError` without it or for a file
- * that isn't a camt.053 statement.
+ * optional peer on first use, or uses `options.xmlParser`; throws a `TypeError`
+ * without either, for a file that isn't a camt.053 statement, for one with a
+ * document type declaration and for one over 32 million characters.
  */
 export async function parseCamt053(
   xml: string,
+  options: BankStatementParseOptions = {},
 ): Promise<ParsedBankStatement[]> {
   const version = NAMESPACE.exec(xml)?.[1];
 
@@ -263,16 +265,7 @@ export async function parseCamt053(
     );
   }
 
-  const { XMLParser } = await getXmlParser("parseCamt053");
-
-  const document = new XMLParser({
-    ignoreAttributes: false,
-    isArray: (name: string) => REPEATED.has(name),
-    parseAttributeValue: false,
-    parseTagValue: false,
-    processEntities: true,
-    removeNSPrefix: true,
-  }).parse(xml);
+  const document = await parseXml(xml, "parseCamt053", options.xmlParser);
 
   const statements = list(at(document, "Document", "BkToCstmrStmt", "Stmt"));
 
