@@ -1,13 +1,13 @@
 ---
-from: "0.131"
-to: "0.132"
+from: "0.132"
+to: "0.133"
 breaking:
   block-manifests: "A function under `sharedFunctions` can't call `operation_permission` or `data_lifecycle_credentials`."
   one-hashed-contract: "`gen` writes `contract.json` instead of `generated.meta.js` and `generated.functions.js`, and `gen.serverTables` is gone."
 codemods: []
 ---
 
-# 0.131 to 0.132
+# 0.132 to 0.133
 
 ## block-manifests
 
