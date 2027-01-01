@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.132.0 (2027-01-01)
+
+- Add an `onTurnTiming` hook to `createAssistant` and `runTurnStep` for `prepare`, `claim`, `save`, and `release` durations, and add an `onTiming` hook to `createMcp` reporting request latency and response bytes.
+- `parseCamt053`, `parseBankStatementFile` and `syncDelivery` of the banking block take an `xmlParser` option, like the e-invoicing readers. A bundled app, such as a Next.js server build, could not read camt.053 files: the bundler leaves out `fast-xml-parser` because it is loaded at run time. Import the package in your app and pass it:
+
+  ```ts
+  import * as xmlParser from "fast-xml-parser";
+
+  const statements = await parseCamt053(xml, { xmlParser });
+  ```
+
+  `parseCamt053` now refuses a file with a document type declaration and a file longer than 32 million characters, as the e-invoicing readers do.
+- `redecide_coverage` and `decide_coverage` in the contracts block have two checks they missed:
+
+  - An agent, an OAuth client or a support session acting for a user can't run `redecide_coverage` and gets `ACTOR_APPROVAL_FORBIDDEN`, as in `decide_coverage`. An agent with the user's scopes could change who pays for a decided work line and how much. If an agent does this in your app, let the person run it, or run it on the server with the service role after an approval.
+  - `decide_coverage` raises `COVERAGE_NOT_FOUND` when `coverage_id` names a coverage of another organization or one that doesn't exist. It stored a coverage of another organization, and failed with a foreign key error for one that doesn't exist.
+
+  Both functions are open to signed-in users since 0.131.0. Run `better-supabase upgrade` and generate a migration to get the checks.
+- An organization export now contains ten more tables. A purge already deleted their rows together with a parent row, but the export left them out, so an organization that exported its data and then left lost them. The purge report now also counts them, and a restore can write them.
+
+  - `activity_recordings`, `activity_transcript_segments`, `activity_notes` and `activity_note_actions` of the activities block, with `recordings` on. The export holds the transcript text and the notes, not the audio file.
+  - `asset_meter_readings`, `asset_due_checks` and `asset_identifiers` of the assets block.
+  - `booking_series` of the bookings block, with `recurring` on.
+  - `order_kitchen_routes` and `order_line_preparations` of the orders block, with `kitchen` on.
+
+  Exports you made before this release don't contain these rows. Request a new one if an organization is about to leave.
+
+  These tables, except `asset_meter_readings` and `asset_identifiers`, also get the restrictive `bsb_tenant_scope_*` policies that other tenant tables have. Members read them as before, and customers still see their own recurring bookings. If you added a policy of your own that shows these rows to people outside the organization, it stops working: read them through a `security definer` function instead.
+
+  Mapping one of the recordings, series or kitchen tables in `blocks.<name>.tables` now needs the option that creates it, and mapping it to `null` turns that option off.
+
+  A meter reading that an import run writes may be lower than the one before it without a reason, because a restore writes readings in any order. The meter reading import still gives such a reading the reason `import`.
+
+  Run `better-supabase upgrade`, then generate and apply a migration.
+- `handOverToCollection` returns one id per invoice. `hand_over_to_collection` added the amounts of each invoice as a separate row, so the client also returned the text `undefined` once per invoice. Run `better-supabase sync` to get the corrected function.
+
 ## 0.131.0 (2026-12-30)
 
 - Speed up AI chat and durable workflow turns and export gateway, message stability, and turn-settings helpers:
